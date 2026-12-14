@@ -36,9 +36,6 @@ permissions:
   actions: write
   statuses: write
 
-env:
-  MAX_REMEDIATION_ATTEMPTS: ${{ vars.MAX_REMEDIATION_ATTEMPTS || '1' }}
-
 jobs:
   docs-drift:
     name: Verify Documentation Coverage
@@ -146,7 +143,8 @@ jobs:
                 '### ❌ Documentation Drift Detected\n\n' +
                 'Application code changed without documentation:\n\n```\n' + process.env.SOURCE_FILES + '\n```\n\n' +
                 `> 📚 **Autonomous Remediation**: Added \`docs-required\`. Docs fixer dispatch status: **${status}**. ` +
-                'The agent semantically evaluates the diff and either opens a stacked docs PR or marks the PR `docs-not-required`.\n'
+                (status === 'disabled' ? 'Update the documentation manually.\n' :
+                  'The agent semantically evaluates the diff and either opens a stacked docs PR or marks the PR `docs-not-required`.\n')
               ).write();
               core.setFailed('Documentation drift: source code changed without documentation updates.');
               return;

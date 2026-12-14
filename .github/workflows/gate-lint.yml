@@ -36,9 +36,6 @@ permissions:
   actions: write
   statuses: write
 
-env:
-  MAX_REMEDIATION_ATTEMPTS: ${{ vars.MAX_REMEDIATION_ATTEMPTS || '1' }}
-
 jobs:
   lint:
     name: Lint & Format Codebase
@@ -174,7 +171,8 @@ jobs:
 
             const summary = '### ❌ Gate: Lint & format failed\n\n' +
               `> 🤖 **Autonomous Remediation**: Added \`lint-failed\` label. Lint fixer dispatch status: **${status}**. ` +
-              'The agent opens a **Stacked Pull Request** with formatting/style fixes, which is auto-merged into your branch before the pipeline re-runs.\n';
+              (status === 'disabled' ? 'Fix lint and formatting manually.\n' :
+                'The agent opens a **Stacked Pull Request** with formatting/style fixes, which is auto-merged into your branch before the pipeline re-runs.\n');
             await core.summary.addRaw(summary).write();
 
       - name: Handle Lint Success (Clear Remediation Label)

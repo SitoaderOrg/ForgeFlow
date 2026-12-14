@@ -77,7 +77,9 @@ describe('pr-pipeline.yml structure', () => {
     const steps = wf.jobs.autofix.steps;
     const fix = steps.find((s) => s.id === 'fix');
     expect(fix['continue-on-error']).toBe(true);
-    expect(fix.if).toBe("needs.context.outputs.same_repo == 'true'");
+    expect(fix.if).toBe(
+      "needs.context.outputs.same_repo == 'true' && needs.context.outputs.repairs == 'true'"
+    );
     expect(wf.jobs.context.outputs.same_repo).toBe(
       '${{ steps.pr.outputs.same_repo }}'
     );
@@ -222,6 +224,7 @@ describe('pr-pipeline.yml context job (Check entry point)', () => {
       revision: quality.revision(pr),
       skip: 'false',
       same_repo: 'true',
+      repairs: 'true',
       mode: 'full',
       recheck_before: '',
       recheck_gates: ''

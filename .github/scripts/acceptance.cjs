@@ -2,6 +2,7 @@ const { approvalFor, blockers, criteria, eligibility, isAgent, isReady } = requi
 const quality = require('./pr-quality.cjs');
 const review = require('./review.cjs');
 const delivery = require('./delivery.cjs');
+const { policy } = require('./factory.cjs');
 
 const STATUS = 'gate/acceptance';
 const WORKFLOW = 'gate-acceptance.lock.yml';
@@ -224,11 +225,12 @@ async function publish({ github, context, core, result }) {
   await github.rest.issues.createComment({ ...context.repo, issue_number: pr.number, body });
   await status(args, failed ? 'failure' : unknown ? 'error' : 'success', `${summary} ${binding(target)}`);
   await core.summary.addRaw(body).write();
-  if (failed && !unknown && isAgent(pr.user?.login)) core.setOutput('correct', 'true');
+  if (policy.remediation.enabled && failed && !unknown && isAgent(pr.user?.login)) core.setOutput('correct', 'true');
   if (failed || unknown) core.setFailed(summary);
 }
 
 async function correct({ github, context, core }) {
+  if (!policy.remediation.enabled) return core.notice('Automatic correction disabled by FACTORY.md.');
   // The user token can comment on a PR but need not read or publish commit statuses.
   const { pr_number, issue_number, head_sha, contract } = context.payload.inputs;
   const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: Number(pr_number) });

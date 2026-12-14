@@ -73,7 +73,7 @@ async function commentOnce({ github, context, prNumber, marker, body }) {
  * Skips when a run is already active, when an unmerged stacked remediation PR is
  * still pending, or when the retry budget for this branch is exhausted. Stacked PRs the
  * relay superseded after a merge conflict give their attempt back.
- * @returns {Promise<'dispatched'|'in-progress'|'pending-stacked-pr'|'exhausted'|'error'>}
+ * @returns {Promise<'dispatched'|'in-progress'|'pending-stacked-pr'|'exhausted'|'disabled'|'error'>}
  */
 async function dispatchRemediation({
   github,
@@ -87,7 +87,12 @@ async function dispatchRemediation({
   maxAttempts
 }) {
   const { owner, repo } = context.repo;
-  const max = Number(maxAttempts || process.env.MAX_REMEDIATION_ATTEMPTS || 2);
+  const { remediation } = require('./factory.cjs').policy;
+  if (!remediation.enabled) {
+    core.notice('Automated repairs disabled by FACTORY.md; manual changes required.');
+    return 'disabled';
+  }
+  const max = Math.min(maxAttempts ?? Infinity, remediation['max-attempts']);
 
   try {
     const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
@@ -135,7 +140,7 @@ async function dispatchRemediation({
         body:
           `### ⚠️ Autonomous remediation budget exhausted\n\n` +
           `\`${workflow}\` has already run ${attempts} time(s) on this branch without clearing the gate. ` +
-          `Manual intervention is required (or raise \`MAX_REMEDIATION_ATTEMPTS\`).`
+          `Manual intervention is required. See \`remediation.max-attempts\` in FACTORY.md.`
       });
       return 'exhausted';
     }

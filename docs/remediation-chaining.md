@@ -54,7 +54,7 @@ flowchart LR
    revision that already has a final verdict is not checked again (re-check it with `-f force=true`
    or *Re-run all jobs*).
 2. **Repair** — a failing gate labels the PR and dispatches its agent with the concrete findings,
-   at most `MAX_REMEDIATION_ATTEMPTS` (default `1`) times per agent and PR branch. Agents for
+   at most `remediation.max-attempts` (default `1`) times per agent and PR branch. Agents for
    different gates repair the PR at the same time.
 3. **Re-check one gate** — every agent run hands off to the relay when it ends, whatever its
    result. When the agent applied a repair, the relay merges its stacked PRs and then
@@ -129,8 +129,13 @@ the `pr-quality` status, which is tied to the exact commit.
 
 ## Guard rails
 
-- **Retry budget**: each agent may be dispatched at most `MAX_REMEDIATION_ATTEMPTS` times
-  (repository variable, default `1`) per PR branch. With the default, a gate that still fails after
+- **Repair switch**: `remediation.enabled: false` in [FACTORY.md](../FACTORY.md)
+  prevents new automatic lint fixes, repair agent dispatches, review fixes and
+  acceptance corrections. Checks and review continue. This does not cancel work
+  already started or disable manual workflow dispatch. Review and acceptance
+  corrections remain capped at one each, even with a larger gate budget.
+- **Retry budget**: each gate agent may be dispatched at most `remediation.max-attempts` times
+  (default `1`) per PR branch. With the default, a gate that still fails after
   its repair fails `pr-quality` instead of starting another round. After the budget is spent the PR
   gets a single "manual intervention required" comment.
 - **Serialized agents**: all agent jobs share the `gh-aw-copilot-remediation-agents` concurrency
@@ -218,7 +223,7 @@ branch rules, API errors) are blocked as before. For a real conflict the relay:
 3. if the gate passes — another repair already fixed it — nothing else happens. If it still fails,
    the gate dispatches its agent again with fresh findings for the current code. A superseded
    stacked PR gives its agent attempt back (`dispatchRemediation` subtracts superseded PRs of the
-   same label from the attempts), so this works with `MAX_REMEDIATION_ATTEMPTS=1`.
+   same label from the attempts), so this works with `remediation.max-attempts: 1`.
 
 Regenerating a small fix from fresh findings is cheaper and safer than resolving conflict markers:
 the agent keeps its scope rules (e.g. test files only) and the result is checked by the gate like

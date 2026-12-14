@@ -37,9 +37,6 @@ permissions:
   security-events: write
   statuses: write
 
-env:
-  MAX_REMEDIATION_ATTEMPTS: ${{ vars.MAX_REMEDIATION_ATTEMPTS || '1' }}
-
 jobs:
   detect-environment:
     name: Detect Dependency Manifests

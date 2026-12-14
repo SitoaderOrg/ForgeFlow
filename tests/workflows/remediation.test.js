@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
 import {
   createContext,
   createCore,
@@ -9,6 +10,9 @@ import {
 } from './helpers/harness.js';
 
 const WF = 'fix-lint.lock.yml';
+const { policy } = createRequire(import.meta.url)(
+  '../../.github/scripts/factory.cjs'
+);
 
 function setup({ pr = makePR({ number: 7 }), runs = [], pulls = [] } = {}) {
   const github = createGitHub({ pulls: [pr, ...pulls], runs });
@@ -150,14 +154,16 @@ describe('remediation.cjs dispatchRemediation', () => {
     );
   });
 
-  it('stops after the default budget of 2 attempts and comments once', async () => {
-    const runs = [1, 2].map((id) =>
-      makeRun({
-        id,
-        workflow: WF,
-        branch: 'feat/sample',
-        conclusion: 'success'
-      })
+  it('stops at the factory budget and comments once', async () => {
+    const runs = Array.from(
+      { length: policy.remediation['max-attempts'] },
+      (_, id) =>
+        makeRun({
+          id,
+          workflow: WF,
+          branch: 'feat/sample',
+          conclusion: 'success'
+        })
     );
     const env = setup({ runs });
     expect(await dispatch(env)).toBe('exhausted');
@@ -166,10 +172,10 @@ describe('remediation.cjs dispatchRemediation', () => {
     const comments = env.github.comments(7);
     expect(comments).toHaveLength(1);
     expect(comments[0]).toContain(`<!-- remediation-exhausted:${WF} -->`);
-    expect(comments[0]).toContain('MAX_REMEDIATION_ATTEMPTS');
+    expect(comments[0]).toContain('remediation.max-attempts');
   });
 
-  it('allows a second attempt when only one run happened', async () => {
+  it('cannot raise the factory budget through a caller override', async () => {
     const env = setup({
       runs: [
         makeRun({
@@ -180,7 +186,7 @@ describe('remediation.cjs dispatchRemediation', () => {
         })
       ]
     });
-    expect(await dispatch(env)).toBe('dispatched');
+    expect(await dispatch(env, { maxAttempts: 9 })).toBe('exhausted');
   });
 
   it('does not count cancelled or skipped runs against the budget', async () => {
@@ -197,33 +203,30 @@ describe('remediation.cjs dispatchRemediation', () => {
           workflow: WF,
           branch: 'feat/sample',
           conclusion: 'skipped'
-        }),
-        makeRun({
-          id: 3,
-          workflow: WF,
-          branch: 'feat/sample',
-          conclusion: 'success'
         })
       ]
     });
     expect(await dispatch(env)).toBe('dispatched');
   });
 
-  it('honours MAX_REMEDIATION_ATTEMPTS from the environment and the maxAttempts argument', async () => {
+  it('respects a larger policy budget, stricter caller limits and the off switch', async () => {
     const runs = [1, 2].map((id) =>
       makeRun({ id, workflow: WF, branch: 'feat/sample' })
     );
-    const saved = process.env.MAX_REMEDIATION_ATTEMPTS;
-    process.env.MAX_REMEDIATION_ATTEMPTS = '3';
+    const saved = policy.remediation;
     try {
+      policy.remediation = { enabled: true, 'max-attempts': 3 };
       expect(await dispatch(setup({ runs }))).toBe('dispatched');
+      expect(await dispatch(setup({ runs }), { maxAttempts: 1 })).toBe(
+        'exhausted'
+      );
+      policy.remediation.enabled = false;
+      const env = setup();
+      expect(await dispatch(env)).toBe('disabled');
+      expect(env.github.state.dispatches).toEqual([]);
     } finally {
-      if (saved === undefined) delete process.env.MAX_REMEDIATION_ATTEMPTS;
-      else process.env.MAX_REMEDIATION_ATTEMPTS = saved;
+      policy.remediation = saved;
     }
-    expect(await dispatch(setup({ runs }), { maxAttempts: '1' })).toBe(
-      'exhausted'
-    );
   });
 
   it('truncates very long findings', async () => {

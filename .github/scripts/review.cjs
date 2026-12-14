@@ -283,7 +283,7 @@ async function sweepCopilotReviews({ github, context, core }) {
       const args = { github, context, core, prNumber: pr.number, headSha: pr.head.sha };
       await reconcile(args);
       const { result, comments } = await addressCopilotReview({ github, context, core, prNumber: pr.number });
-      if (['no-comments', 'already-addressed'].includes(result)) {
+      if (['no-comments', 'already-addressed', 'disabled'].includes(result)) {
         await schedule({ ...args, waitingOnly: true });
       }
       if (result === 'dispatched') dispatched.push({ number: pr.number, comments });

@@ -6,7 +6,7 @@ run-name: "${{ format('PR Pipeline · PR #{0}{1}{2}', github.event.pull_request.
 #            every other automated change; then every gate runs in parallel and records a
 #            `gate/<id>` commit status (mirrored by a `<id>-passed` label).
 #   Repair:  each failing gate dispatches its gh-aw agent right away, so all agents of a round
-#            work in parallel (bounded by MAX_REMEDIATION_ATTEMPTS, default 1).
+#            work in parallel (bounded by remediation.max-attempts in FACTORY.md).
 #   Recheck: when an agent's stacked PR is merged while other gates still fail or other repairs
 #            are in flight, the relay (relay.yml) re-checks only that gate; the other gates keep
 #            their results. A gate that still fails after its repair fails with an error. The last
@@ -74,6 +74,7 @@ jobs:
       revision: ${{ steps.pr.outputs.revision }}
       skip: ${{ steps.pr.outputs.skip }}
       same_repo: ${{ steps.pr.outputs.same_repo }}
+      repairs: ${{ steps.pr.outputs.repairs }}
       mode: ${{ steps.pr.outputs.mode }}
       recheck_before: ${{ steps.pr.outputs.recheck_before }}
       recheck_gates: ${{ steps.pr.outputs.recheck_gates }}
@@ -205,6 +206,7 @@ jobs:
             core.setOutput('revision', rev);
             core.setOutput('skip', String(skip));
             core.setOutput('same_repo', String(sameRepo));
+            core.setOutput('repairs', require('./.github/scripts/factory.cjs').policy.remediation.enabled);
             core.setOutput('mode', mode);
             core.setOutput('recheck_before', repair ? repair.before : '');
             core.setOutput('recheck_gates', repair ? repair.gates.join(',') : '');
@@ -233,7 +235,7 @@ jobs:
     steps:
       - name: Checkout PR branch
         # A stacked PR cannot target a fork's branch (also when dispatched).
-        if: needs.context.outputs.same_repo == 'true'
+        if: needs.context.outputs.same_repo == 'true' && needs.context.outputs.repairs == 'true'
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.context.outputs.head_ref }}
@@ -241,7 +243,7 @@ jobs:
 
       - name: Auto-fix lint & formatting in changed files
         id: fix
-        if: needs.context.outputs.same_repo == 'true'
+        if: needs.context.outputs.same_repo == 'true' && needs.context.outputs.repairs == 'true'
         continue-on-error: true
         env:
           BASE_REF: ${{ needs.context.outputs.base_ref }}

@@ -224,10 +224,24 @@ describe('agent / gate wiring', () => {
     'gate-docs.yml',
     'gate-security.yml'
   ])(
-    '%s defaults to a remediation budget of 1 (fail after one repair)',
+    '%s loads repair policy from the default branch, never a PR or repository variable',
     (gate) => {
-      expect(loadWorkflow(gate).env.MAX_REMEDIATION_ATTEMPTS).toBe(
-        "${{ vars.MAX_REMEDIATION_ATTEMPTS || '1' }}"
+      const workflow = loadWorkflow(gate);
+      expect(workflow.env?.MAX_REMEDIATION_ATTEMPTS).toBeUndefined();
+      const steps = Object.values(workflow.jobs).flatMap(
+        (job) => job.steps || []
+      );
+      const checkout = steps.find((s) => s.name === 'Checkout shared scripts');
+      expect(checkout.with).toMatchObject({
+        ref: '${{ github.event.repository.default_branch }}',
+        'persist-credentials': false
+      });
+      const install = steps.findIndex(
+        (s) => s.run?.includes('npm ci') && s.run.includes('--ignore-scripts')
+      );
+      expect(install).toBeGreaterThan(steps.indexOf(checkout));
+      expect(install).toBeLessThan(
+        steps.findIndex((s) => s.with?.script?.includes('dispatchRemediation'))
       );
     }
   );

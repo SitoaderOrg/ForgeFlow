@@ -37,9 +37,6 @@ permissions:
   actions: write
   statuses: write
 
-env:
-  MAX_REMEDIATION_ATTEMPTS: ${{ vars.MAX_REMEDIATION_ATTEMPTS || '1' }}
-
 jobs:
   test:
     name: Run Test Suite & Coverage
@@ -287,7 +284,8 @@ jobs:
 
             const summary = '### ❌ Gate: Tests & coverage failed\n\n' +
               `> 🧪 **Autonomous Remediation**: Added \`test-required\` label. Tests fixer dispatch status: **${status}**. ` +
-              'The agent opens a **Stacked Pull Request** with fixed/missing tests, which is auto-merged into your branch.\n';
+              (status === 'disabled' ? 'Resolve the test or coverage failure manually.\n' :
+                'The agent opens a **Stacked Pull Request** with fixed/missing tests, which is auto-merged into your branch.\n');
             await core.summary.addRaw(summary).write();
 
       - name: Handle Test Success (Clear Remediation Label)
