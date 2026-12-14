@@ -18,13 +18,13 @@ flowchart TD
     PolyglotDetect -->|Rust| RunCargo[cargo test]
     PolyglotDetect -->|No tests configured| PassClean[Pass Cleanly / Skip]
 
-    RunNpm --> StatusCheck{All Tests Pass & >=80%?}
+    RunNpm --> StatusCheck{Tests and coverage meet policy?}
     RunPytest --> StatusCheck
     RunGo --> StatusCheck
     RunCargo --> StatusCheck
 
     StatusCheck -->|✅ Pass| NextGate[Stage 4: Review: request\n.github/workflows/review-request.yml]
-    StatusCheck -->|❌ Tests Fail / <80% Coverage| AddLabel[Apply 'test-required' Label\ngate/tests: failure]
+    StatusCheck -->|❌ Tests or coverage fail| AddLabel[Apply 'test-required' Label\ngate/tests: failure]
 
     AddLabel --> Generator[Autonomous Test Generator\n.github/workflows/fix-tests.md]
     Generator --> Inspect[Inspect PR Diff & Failed Test Logs]
@@ -42,7 +42,7 @@ flowchart TD
 Projects live in `apps/<app>/` (see [apps/README.md](../apps/README.md)). The test gate lists the app folders the PR changes and, inside each one, discovers and executes the test suite from that app's manifests; diff-scoped lookups use paths relative to the app. A PR that changes nothing under `apps/` (framework-only) passes cleanly. Each app's output starts with `📁 Testing apps/<app>`, which is passed to the tests fixer with the findings so it works in the right folder.
 
 - **Universal & Polyglot**:
-  - **Configurable Coverage Threshold**: Configured via repository variable `COVERAGE_THRESHOLD` (e.g. `vars.COVERAGE_THRESHOLD`), defaulting to `80`% if not set.
+  - **Configurable Coverage Threshold**: `quality.coverage-threshold` in the default branch's [FACTORY.md](../FACTORY.md) supplies the runner's `COVERAGE_THRESHOLD` (shipped value: 80%). It is not a repository variable.
   - **JavaScript / TypeScript**: Discovers `package.json` configurations and runner configs (`vitest` / `jest`), scoping tests and coverage to PR diff changes (`--changed` / `--changedSince=origin/<base>`) with the configurable line coverage threshold (`--coverage.thresholds.lines` or `--coverageThreshold`), with clean fallback to `npm run test:cov` / `npm test`.
   - **Python**: Scopes pytest coverage to modified source files via `git diff` with `--cov=<changed_modules> --cov-fail-under=${COVERAGE_THRESHOLD}`.
   - **Go**: Scopes `go test` to modified packages via `git diff` and validates that line coverage meets or exceeds `${COVERAGE_THRESHOLD}%`.
@@ -79,7 +79,7 @@ When unit tests fail or code changes lack test coverage, this GitHub Agentic Wor
 1. **Detect Framework & Runner**: Identifies the project's testing ecosystem and coverage commands from manifests.
 2. **Analyze Uncovered PR Diff**: Evaluates newly added/modified functions, conditional branches, error paths, and existing test file conventions (co-located vs centralized).
 3. **Implement Comprehensive Tests**: Writes clean, idiomatic unit tests covering happy paths, boundary values, error scenarios, and proper mocks.
-4. **Validate Tests Locally**: Executes the test suite locally in the sandbox using `bash` to verify zero test regressions and ≥80% coverage before opening the PR.
+4. **Validate Tests Locally**: Runs the suite in the sandbox to check for regressions and verify the gate's configured coverage threshold before opening the PR.
 5. **Propose Stacked PR**: Opens a batched stacked PR targeting the author's feature branch containing only test files, accompanied by an explanatory parent PR comment.
 
 - **🔒 Strict Guardrail: Test Files Only**:

@@ -101,7 +101,7 @@ Confirm with `gh pr view ${{ github.event.inputs.pr_number }} --json state,headR
 - Focus on the changed source files and their tests. Run the relevant tests first, then the app's coverage command. If prerequisites are unavailable, report the blocker rather than changing tests to work around it. Finish in fewer than 20 tool calls.
 
 ## Objective
-Automatically generate missing unit tests or repair broken test assertions for code introduced or modified in this pull request to achieve at least 80% test coverage and unblock the tests gate. Propose all tests in a single batched stacked pull request targeting the author's feature branch.
+Generate missing unit tests or repair broken assertions for changed code to meet the coverage threshold from the gate findings (`quality.coverage-threshold` in the default branch's `FACTORY.md`). Propose all tests in a single batched stacked pull request targeting the author's feature branch.
 
 ## 🔒 STRICT GUARDRAIL: TEST FILES ONLY
 - **YOU ARE STRICTLY PROHIBITED FROM MODIFYING PRODUCTION/APPLICATION CODE, BUSINESS LOGIC, OR CORE CONFIGURATION.**
@@ -156,7 +156,7 @@ Write clean, idiomatic unit or integration tests matching the project's existing
 1. Run the project's test suite and coverage command identified in Step 1 using bash.
 2. Verify that:
    - All tests pass with zero errors or regressions.
-   - Code coverage for modified source files meets or exceeds the required threshold (80%).
+   - Code coverage for modified source files meets or exceeds the configured threshold.
 3. If any test fails or coverage is insufficient, refine the tests and re-run until all checks pass.
 
 ## Step 5: Propose Stacked Pull Request
@@ -166,7 +166,7 @@ Apply safe outputs:
    - Set `title`: `test: add unit test coverage for PR changes`
    - Set `body`: Provide an itemized breakdown of:
      - **New Test Files & Cases**: List of test files and functions added.
-     - **Uncovered Paths Addressed**: How the new tests bring coverage above 80%.
+     - **Uncovered Paths Addressed**: How the new tests meet the gate threshold.
      - **Lifecycle**: "This stacked PR was automatically opened by the **Fix: Tests** agent and will be automatically squashed and merged into your feature branch by \`relay.yml\`."
 2. Call `add-comment` on the parent PR informing the developer that a stacked PR containing the validated unit tests has been opened and will be automatically consolidated into their branch. Include the direct link to the stacked PR.
 
