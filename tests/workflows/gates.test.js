@@ -118,6 +118,20 @@ describe('gate workflows: Resolve PR context', () => {
 // ---------------------------------------------------------------------------
 
 describe('gate-metadata.yml (Metadata gate)', () => {
+  const guide =
+    '## Review guide\nStart at apps/shop/main.js and verify the basket total.';
+  const reason =
+    '\n## Size justification\nThe versioned schema and client must change together.';
+  function metadata(overrides = {}, initial = {}) {
+    const { github, pr } = world({ body: guide, ...overrides }, initial);
+    const files = [
+      { filename: 'apps/shop/main.js', additions: 10, deletions: 2 }
+    ];
+    pr.changed_files = files.length;
+    pr.user = { login: 'author' };
+    github.rest.pulls.listFiles = async () => ({ data: files });
+    return { github, pr, files };
+  }
   const script = getScript(
     'gate-metadata.yml',
     'metadata',
@@ -131,7 +145,7 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     });
 
   it('passes valid metadata and clears needs-metadata', async () => {
-    const { github } = world({ labels: ['needs-metadata'] });
+    const { github } = metadata({ labels: ['needs-metadata'] });
     const { core } = await run(github);
     expect(core.failed).toEqual([]);
     expect(github.labels(20)).toEqual([]);
@@ -151,7 +165,7 @@ describe('gate-metadata.yml (Metadata gate)', () => {
   ])(
     'fails %s, labels the PR and dispatches Fix: PR metadata',
     async (_, change) => {
-      const { github } = world(change);
+      const { github } = metadata(change);
       const { core } = await run(github);
       expect(core.failed[0]).toContain(
         'Gate: PR metadata failed with 1 error(s)'
@@ -163,8 +177,15 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     }
   );
 
+  it('accepts generated Copilot branch names only for the coding agent', async () => {
+    const { github, pr } = metadata({ branch: 'copilot/add-controls' });
+    expect((await run(github)).core.failed).toHaveLength(1);
+    pr.user = { login: 'copilot-swe-agent[bot]' };
+    expect((await run(github)).core.failed).toEqual([]);
+  });
+
   it('fails a bad branch name without dispatching an agent (agents cannot rename branches)', async () => {
-    const { github } = world({ branch: 'my_random_branch' });
+    const { github } = metadata({ branch: 'my_random_branch' });
     const { core } = await run(github);
     expect(core.failed[0]).toContain('Branch name');
     expect(github.state.dispatches).toEqual([]);
@@ -178,7 +199,7 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     'alice-chore-cleanup',
     'ci/pipeline.v2'
   ])('accepts the branch name %s', async (branch) => {
-    const { github } = world({ branch });
+    const { github } = metadata({ branch });
     const { core } = await run(github);
     expect(core.failed).toEqual([]);
   });
@@ -189,21 +210,91 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     'chore(deps-dev): bump',
     'revert: undo'
   ])('accepts the title %s', async (title) => {
-    const { github } = world({ title });
+    const { github } = metadata({ title });
     expect((await run(github)).core.failed).toEqual([]);
   });
 
   it('reports every failing check', async () => {
-    const { github } = world({ branch: 'bad', title: 'bad', body: '' });
+    const { github } = metadata({ branch: 'bad', title: 'bad', body: '' });
     const { core } = await run(github);
     expect(core.failed[0]).toContain('3 error(s)');
+  });
+
+  it('requires a guide naming a file from the final diff, not just a placeholder', async () => {
+    const { github, pr } = metadata();
+    pr.body =
+      '## Review guide\n<!-- Start at apps/shop/main.js -->\n## Size justification\nJustification for apps/shop/main.js';
+    expect((await run(github)).core.failed[0]).toContain('Review guide');
+    expect(dispatched(github, 'fix-metadata.lock.yml')).toHaveLength(1);
+  });
+
+  it('allows a brief single-page docs change, but not a renamed source or large guide', async () => {
+    const { github, files } = metadata({
+      body: 'Correct the documented checkout steps.'
+    });
+    files[0].filename = 'apps/shop/docs/checkout.md';
+    expect((await run(github)).core.failed).toEqual([]);
+    files[0].previous_filename = 'apps/shop/payment.js';
+    expect((await run(github)).core.failed[0]).toContain('Review guide');
+    delete files[0].previous_filename;
+    files[0].additions = 201;
+    expect((await run(github)).core.failed[0]).toContain('Review guide');
+  });
+
+  it.each([
+    [200, 'Small'],
+    [201, 'Medium'],
+    [400, 'Medium'],
+    [401, 'Large'],
+    [800, 'Large'],
+    [801, 'Excessive']
+  ])('budgets %i lines and separates lockfile churn', async (lines, size) => {
+    const { github, pr, files } = metadata();
+    files[0].additions = lines - 2;
+    files.push({
+      filename: 'apps/shop/package-lock.json',
+      additions: 4000,
+      deletions: 1
+    });
+    pr.changed_files++;
+    const { core } = await run(github);
+    expect(core.summaryText).toContain(`${size}: ${lines} handwritten`);
+    expect(core.summaryText).toContain('4001 generated');
+    expect(core.failed.length).toBe(lines > 400 ? 1 : 0);
+    expect(github.state.dispatches).toEqual([]);
+  });
+
+  it('accepts only an explicit independent human exception on the current commit', async () => {
+    const { github, pr, files } = metadata({ body: guide + reason });
+    files[0].additions = 1000;
+    const review = {
+      user: { login: 'maintainer', type: 'User' },
+      body: 'ForgeFlow: allow large PR',
+      state: 'APPROVED',
+      commit_id: pr.head.sha
+    };
+    github.rest.repos.getCollaboratorPermissionLevel = async () => ({
+      data: { permission: 'write' }
+    });
+    for (const change of [
+      { commit_id: 'old' },
+      { user: { type: 'Bot', login: 'assistant' } },
+      { user: { type: 'User', login: 'author' } },
+      { body: 'Looks good' },
+      { state: 'DISMISSED' }
+    ]) {
+      github.state.reviews = { 20: [{ ...review, ...change }] };
+      expect((await run(github)).core.failed).toHaveLength(1);
+    }
+    github.state.reviews = { 20: [review] };
+    expect((await run(github)).core.failed).toEqual([]);
   });
 
   it('respects the remediation budget', async () => {
     const runs = [1, 2].map((id) =>
       makeRun({ id, workflow: 'fix-metadata.lock.yml', branch: BRANCH })
     );
-    const { github } = world({ title: 'bad title' }, { runs });
+    const { github } = metadata({ title: 'bad title' }, { runs });
     const { core } = await run(github);
     expect(github.state.dispatches).toEqual([]);
     expect(core.summaryText).toContain('**exhausted**');

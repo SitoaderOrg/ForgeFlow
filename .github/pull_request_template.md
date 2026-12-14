@@ -10,10 +10,19 @@
 - 🧪 Tests / Refactoring / Maintenance
 
 ## Linked Issues
-<!-- Link related issues using GitHub keywords, e.g., Closes #123, Fixes #456 -->
+<!-- For approved work, link one implementation issue using Closes #123. -->
+
+## Review guide
+<!-- Optional for one non-renamed app README or docs page up to 200 changed lines. Otherwise start with a changed repository-relative path. Explain the flow, risks and a manual check. Refresh after repairs. -->
+
+## Size justification
+<!-- Above 400 handwritten lines added + deleted, explain why this cannot be split. Otherwise omit. -->
+
+## Additional observations
+<!-- Optional: unrelated findings left unchanged, not part of the approved scope. -->
 
 ## Verification & Testing
-<!-- Describe the tests you ran to verify your changes. Include any instructions so reviewers can reproduce. -->
+<!-- Map each AC ID to a test or observation and state what remains unverified. Include reproduction instructions. -->
 - [ ] Unit tests pass locally
 - [ ] Linters and formatters pass locally
 

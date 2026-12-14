@@ -52,6 +52,7 @@ jobs:
         env:
           PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_REF: ${{ inputs.head_ref }}
+          HEAD_SHA: ${{ inputs.head_sha }}
         with:
           script: |
             const helpers = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/remediation.cjs`);
@@ -62,6 +63,9 @@ jobs:
               pull_number: Number(process.env.PR_NUMBER)
             });
             const branchName = pr.head.ref;
+            if (process.env.HEAD_SHA && process.env.HEAD_SHA !== pr.head.sha) {
+              return core.setFailed('PR head changed before checking reviewability.');
+            }
             const title = pr.title.trim();
             const body = (pr.body || '').trim();
 
@@ -71,7 +75,8 @@ jobs:
             // 1. Branch Naming Check
             // Convention: feat/*, fix/*, chore/*, docs/*, test/*, refactor/*, ci/* (allows optional user prefix for worktree branches)
             const branchRegex = /^([a-zA-Z0-9_\-]+[\/\-])?(feat|fix|chore|docs|test|refactor|ci|sample)[\/\-][a-zA-Z0-9_\-\.]+$/;
-            if (branchRegex.test(branchName)) {
+            const { isAgent } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/contract.cjs`);
+            if (branchRegex.test(branchName) || (isAgent(pr.user?.login) && /^copilot\/[\w.-]+$/.test(branchName))) {
               results.push({ check: 'Branch Naming', status: '✅ PASS', details: `\`${branchName}\`` });
             } else {
               const msg = `Branch name \`${branchName}\` does not follow convention \`category/description\` (allowed: feat/, fix/, chore/, docs/, test/, refactor/, ci/).`;
@@ -92,17 +97,23 @@ jobs:
             }
 
             // 3. PR Description Check (Non-empty & minimum length)
-            const descPass = body.length >= 20 && !body.toLowerCase().includes('todo') && !body.toLowerCase().includes('fill this out');
+            const { assess } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/reviewability.cjs`);
+            const budget = await assess({ github, context, pr });
+            const descPass = body.length >= 20 && !body.toLowerCase().includes('todo') && !body.toLowerCase().includes('fill this out') && !budget.missingGuide;
             if (descPass) {
               results.push({ check: 'PR Description', status: '✅ PASS', details: `${body.length} characters provided` });
             } else {
-              const msg = 'PR description is empty, contains placeholder text, or is under 20 characters.';
+              const msg = budget.missingGuide ?
+                'Replace placeholders and include a ## Review guide (20+ characters) naming a changed repository-relative path, risk and manual check.' :
+                'Provide a description of at least 20 characters without placeholders.';
               errors.push(msg);
               results.push({ check: 'PR Description', status: '❌ FAIL', details: msg });
             }
 
-            // 4. Autonomous Remediation (label + dispatch the PR metadata fixer)
-            const metadataNeedsHelp = !titlePass || !descPass;
+            results.push({ check: 'Review budget', status: budget.errors.length ? '❌ FAIL' : '✅ PASS', details: [budget.details, ...budget.errors].join(' ') });
+            errors.push(...budget.errors);
+            // A fixer may explain the diff, but cannot grant or invent an exception.
+            const metadataNeedsHelp = (!titlePass || !descPass) && !budget.errors.length;
             let remediation = 'not-needed';
             if (metadataNeedsHelp) {
               await helpers.addLabel({ github, context, core, prNumber: pr.number, label: 'needs-metadata' });
