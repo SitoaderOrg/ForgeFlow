@@ -1,0 +1,39 @@
+agentic-workflows:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/workflows/**
+          - .github/scripts/**
+          - .github/aw/**
+          - tests/workflows/**
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/*.md'
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/package.json'
+          - '**/package-lock.json'
+          - '**/npm-shrinkwrap.json'
+          - '**/pnpm-lock.yaml'
+          - '**/yarn.lock'
+          - '**/requirements*.txt'
+          - '**/pyproject.toml'
+          - '**/poetry.lock'
+          - '**/go.mod'
+          - '**/go.sum'
+          - '**/Cargo.toml'
+          - '**/Cargo.lock'
+          - '**/pom.xml'
+          - '**/build.gradle'
+          - '**/build.gradle.kts'
+
+javascript:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'apps/**/*.js'
+          - 'apps/**/*.jsx'
+          - 'apps/**/*.ts'
+          - 'apps/**/*.tsx'
