@@ -5,11 +5,13 @@ on:
     branches:
       - main
     paths:
+      - '.github/aw/actions-lock.json'
       - '.github/workflows/**/*.md'
       - '.github/workflows/aw.json'
       - '.github/workflows/agentic-workflows-compilation.yml'
   pull_request:
     paths:
+      - '.github/aw/actions-lock.json'
       - '.github/workflows/**/*.md'
       - '.github/workflows/aw.json'
       - '.github/workflows/agentic-workflows-compilation.yml'

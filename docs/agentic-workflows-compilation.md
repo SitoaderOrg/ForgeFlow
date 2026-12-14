@@ -27,11 +27,13 @@ on:
     branches:
       - main
     paths:
+      - '.github/aw/actions-lock.json'
       - '.github/workflows/**/*.md'
       - '.github/workflows/aw.json'
       - '.github/workflows/agentic-workflows-compilation.yml'
   pull_request:
     paths:
+      - '.github/aw/actions-lock.json'
       - '.github/workflows/**/*.md'
       - '.github/workflows/aw.json'
       - '.github/workflows/agentic-workflows-compilation.yml'
@@ -53,6 +55,8 @@ permissions:
 
 ### Verification & Automated Remediation Steps
 The repository's [compiler settings](../.github/workflows/aw.json) disable automatic maintenance generation to keep failure issues from expiring and avoid adding a daily cleanup workflow.
+
+The [action lock](../.github/aw/actions-lock.json) records the commit behind the `github/gh-aw-actions/setup` release tag so local and hosted builds use the same SHA. Refresh it alongside the compiler pin when upgrading.
 
 1. **Installs `gh-aw` v0.89.21**: CI fails if the pinned release cannot be installed. Newer compilers reject the `jobs.conclusion.pre-steps` used by remediation and acceptance. Migrate those steps before upgrading the pin and regenerating lockfiles together.
 2. **Executes `gh aw compile --validate --no-check-update`**: Recompiles all markdown workflows while checking GitHub Actions schema conformance, action SHA pinning, and container digests.
