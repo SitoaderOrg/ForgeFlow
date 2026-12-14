@@ -4,7 +4,6 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  ROOT,
   createContext,
   createGitHub,
   getScript,
@@ -814,31 +813,75 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
 // ---------------------------------------------------------------------------
 
 describe('gate-security.yml (Security gate)', () => {
-  function evidence() {
-    const workspace = tmp();
-    fs.mkdirSync(path.join(workspace, 'codeql-findings'));
-    fs.writeFileSync(
-      path.join(workspace, 'codeql-findings', 'javascript.txt'),
-      'PR finding at apps/demo/index.js:12\n'
-    );
-    return workspace;
-  }
+  const annotation = {
+    path: 'apps/demo/index.js',
+    start_line: 12,
+    annotation_level: 'failure',
+    message: 'sample'
+  };
+  const evidence = { conclusion: 'failure' };
   const script = getScript(
     'gate-security.yml',
     'security-status',
     'Evaluate Security Results & Label PR'
   );
-  const run = (github, env, workspace = ROOT) =>
-    runScript(script, {
+  const run = (github, env, overrides = {}, annotations = [annotation]) => {
+    const sha = github.pr(20).head.sha;
+    github.rest.checks = {
+      listForRef: vi.fn().mockResolvedValue({
+        data: {
+          check_runs: [
+            {
+              name: 'CodeQL',
+              id: 42,
+              app: { slug: 'github-advanced-security' },
+              head_sha: sha,
+              pull_requests: [{ number: 20 }],
+              status: 'completed',
+              conclusion: 'success',
+              completed_at: '2026-01-01T00:01:00Z',
+              ...overrides
+            }
+          ]
+        }
+      }),
+      listAnnotations: vi.fn().mockResolvedValue({ data: annotations })
+    };
+    return runScript(script, {
       github,
       context: gateContext(),
       env: {
         PR_NUMBER: '20',
         HEAD_REF: BRANCH,
-        GITHUB_WORKSPACE: workspace,
+        HEAD_SHA: sha,
+        STARTED: '2026-01-01T00:00:00Z',
         ...env
       }
     });
+  };
+
+  it.each([
+    { head_sha: 'old' },
+    { pull_requests: [{ number: 21 }] },
+    { app: { slug: 'github-actions' } },
+    { status: 'in_progress' },
+    { completed_at: '2025-12-31T23:59:59Z' },
+    { conclusion: 'cancelled' }
+  ])(
+    'cannot accept an unrelated or incomplete native verdict: %j',
+    async (check) => {
+      const { github } = world({ labels: ['codeql-alert'] });
+      await expect(
+        run(
+          github,
+          { DEP_REVIEW_RESULT: 'success', CODEQL_RESULT: 'success' },
+          check
+        )
+      ).rejects.toThrow('CodeQL');
+      expect(github.labels(20)).toEqual(['codeql-alert']);
+      expect(github.state.dispatches).toEqual([]);
+    }
+  );
 
   it('only runs when the PR was resolved', () => {
     const job = loadWorkflow('gate-security.yml').jobs['security-status'];
@@ -883,15 +926,11 @@ describe('gate-security.yml (Security gate)', () => {
     'does not claim a pass or request a repair without evidence (%s, %s)',
     async (dep, codeql) => {
       const { github } = world({ labels: ['codeql-alert'] });
-      const { core } = await run(
-        github,
-        {
-          DEP_REVIEW_RESULT: dep,
-          HAS_DEPENDENCIES: 'true',
-          CODEQL_RESULT: codeql
-        },
-        tmp()
-      );
+      const { core } = await run(github, {
+        DEP_REVIEW_RESULT: dep,
+        HAS_DEPENDENCIES: 'true',
+        CODEQL_RESULT: codeql
+      });
       expect(core.failed[0]).toContain('retry');
       expect(github.labels(20)).toEqual(['codeql-alert']);
       expect(github.state.dispatches).toEqual([]);
@@ -911,32 +950,38 @@ describe('gate-security.yml (Security gate)', () => {
     expect(dispatched(github, 'fix-codeql.lock.yml')).toHaveLength(0);
   });
 
-  it('dispatches the CodeQL fixer with the downloaded findings', async () => {
-    const workspace = makeTempDir();
-    tempDirs.push(workspace);
-    fs.mkdirSync(path.join(workspace, 'codeql-findings'));
-    fs.writeFileSync(
-      path.join(workspace, 'codeql-findings', 'javascript.txt'),
-      'js/sql-injection in src/db.js:12\n'
-    );
-    fs.writeFileSync(
-      path.join(workspace, 'codeql-findings', 'ignored.sarif'),
-      'nope'
-    );
+  it('hands off only failing app annotations from the native results check', async () => {
     const { github } = world();
     await run(
       github,
       {
         DEP_REVIEW_RESULT: 'skipped',
         HAS_DEPENDENCIES: 'false',
-        CODEQL_RESULT: 'failure'
+        CODEQL_RESULT: 'success'
       },
-      workspace
+      evidence,
+      [
+        annotation,
+        { ...annotation, path: '.github/scripts/helper.cjs' },
+        { ...annotation, annotation_level: 'warning', message: 'ignore' }
+      ]
     );
     expect(github.labels(20)).toEqual(['codeql-alert']);
     const { findings } = dispatched(github, 'fix-codeql.lock.yml')[0].inputs;
-    expect(findings).toContain('js/sql-injection in src/db.js:12');
-    expect(findings).not.toContain('nope');
+    expect(findings).toContain('apps/demo/index.js:12');
+    expect(findings).not.toMatch(/helper.cjs|ignore/);
+  });
+
+  it('blocks without requesting a speculative repair if a failed check has no app evidence', async () => {
+    const { github } = world();
+    const { core } = await run(
+      github,
+      { DEP_REVIEW_RESULT: 'success', CODEQL_RESULT: 'success' },
+      evidence,
+      []
+    );
+    expect(core.failed[0]).toContain('without actionable');
+    expect(github.state.dispatches).toEqual([]);
   });
 
   it('dispatches both fixers when both scans fail, sharing one stacked label', async () => {
@@ -946,9 +991,9 @@ describe('gate-security.yml (Security gate)', () => {
       {
         DEP_REVIEW_RESULT: 'failure',
         DEP_FINDINGS: 'true',
-        CODEQL_RESULT: 'failure'
+        CODEQL_RESULT: 'success'
       },
-      evidence()
+      evidence
     );
     expect(github.state.dispatches.map((d) => d.workflow_id)).toEqual([
       'fix-dependencies.lock.yml',
@@ -980,9 +1025,9 @@ describe('gate-security.yml (Security gate)', () => {
       {
         DEP_REVIEW_RESULT: 'failure',
         DEP_FINDINGS: 'true',
-        CODEQL_RESULT: 'failure'
+        CODEQL_RESULT: 'success'
       },
-      evidence()
+      evidence
     );
     expect(github.state.dispatches).toEqual([]);
     expect(core.summaryText.match(/pending-stacked-pr/g)).toHaveLength(2);
@@ -990,87 +1035,28 @@ describe('gate-security.yml (Security gate)', () => {
 });
 
 describe('scan-codeql.yml (the only CodeQL configuration)', () => {
-  const { changedLines, findings } = createRequire(import.meta.url)(
-    '../../.github/scripts/pr-findings.cjs'
-  );
-  const location = (uri, startLine) => ({
-    physicalLocation: { artifactLocation: { uri }, region: { startLine } }
-  });
-  const result = (file, line) => ({
-    ruleId: 'example',
-    message: { text: 'sample' },
-    locations: [location(file, line)]
-  });
-  const report = (...results) => [
-    {
-      tool: {
-        driver: {
-          rules: [{ id: 'example', properties: { 'security-severity': '4.0' } }]
-        }
-      },
-      results
-    }
-  ];
-
-  it('keeps inherited results on main but out of a docs-only repair request', () => {
-    const runs = report(result('.github/scripts/helper.cjs', 7));
-    const docs = changedLines('+++ b/apps/demo/help.md\n@@ -0,0 +1 @@\n+Text');
-    expect(findings(runs, 4)).toHaveLength(1);
-    expect(findings(runs, 4, docs)).toEqual([]);
-  });
-
-  it('attributes changed ranges and flow steps, not adjacent lines or removals', () => {
-    const file = 'apps/demo/game.js';
-    const changed = changedLines(
-      `+++ b/${file}\n@@ -1 +1,2 @@\n@@ -4 +5,0 @@\n@@ -8 +9 @@`
-    );
-    const crossFile = result('unchanged.js', 5);
-    crossFile.codeFlows = [
-      { threadFlows: [{ locations: [{ location: location(file, 9) }] }] }
-    ];
-    const runs = report(
-      result(file, 2),
-      result(file, 3),
-      result(file, 5),
-      crossFile
-    );
-    expect(findings(runs, 4, changed)).toEqual([
-      expect.stringContaining(`${file}:2`),
-      expect.stringContaining(`${file}:9`)
-    ]);
-    expect(findings(runs, 5, changed)).toEqual([]);
-  });
-
-  it('does not interpret missing analysis or unmappable locations as a clean comparison', () => {
-    expect(() => findings([], 4)).toThrow('Missing analysis');
-    expect(() => findings(report(result('', 0)), 4, changedLines(''))).toThrow(
-      'Cannot map'
-    );
-  });
   const scan = loadWorkflow('scan-codeql.yml');
   const steps = scan.jobs.analyze.steps;
   const step = (name) => steps.find((s) => s.name === name);
 
-  it('is the CodeQL job of the security gate, which fails on its findings', () => {
+  it('waits for GitHub to process the PR upload instead of gating local artifacts', () => {
     const job = loadWorkflow('gate-security.yml').jobs['codeql-analysis'];
     expect(job.uses).toBe('./.github/workflows/scan-codeql.yml');
     expect(job.with).toEqual({
       sha: '${{ needs.detect-environment.outputs.head_sha }}',
-      base_sha: '${{ needs.detect-environment.outputs.base_sha }}',
-      upload_ref: 'refs/pull/${{ inputs.pr_number }}/head',
-      gate: true
+      upload_ref: 'refs/pull/${{ inputs.pr_number }}/head'
     });
     expect(job.permissions['security-events']).toBe('write');
-    expect(step('Fail on CodeQL Findings').if).toMatch(/^inputs\.gate && /);
-    expect(step('Upload Findings').with.name).toBe(
-      'codeql-findings-${{ matrix.language }}'
+    expect(step('Perform CodeQL Analysis').with['wait-for-processing']).toBe(
+      true
     );
+    expect(step('Fail on CodeQL Findings')).toBeUndefined();
   });
 
   it('also scans main on push and on a schedule', () => {
     expect(scan.on.push.branches).toEqual(['main']);
     expect(scan.on.schedule).toHaveLength(1);
-    expect(scan.on.workflow_call.inputs.gate.default).toBe(false);
+    expect(scan.on.pull_request).toBeUndefined();
   });
 
   it('uploads the results of the head it analyzed, to the PR', () => {

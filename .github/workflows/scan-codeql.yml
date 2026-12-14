@@ -3,10 +3,7 @@ run-name: 'Scan: CodeQL · ${{ github.ref_name }}'
 
 # The repository's single CodeQL configuration (advanced setup). GitHub's CodeQL "default setup"
 # must stay disabled: it would scan every PR a second time and rejects uploads from workflows.
-#   Pull requests: called by gate-security.yml on the PR head. Results are uploaded to
-#                  refs/pull/<n>/head (alerts, PR annotations, Copilot Autofix) and, with
-#                  `gate: true`, a finding on a changed line at or above CODEQL_MIN_SECURITY_SEVERITY fails the
-#                  job; the findings are handed to the gate as `codeql-findings-*` artifacts.
+#   Pull requests: gate-security.yml consumes GitHub's CodeQL results check after upload.
 #   main:          every push and a weekly schedule refresh the default-branch alerts that PR
 #                  results are compared against.
 
@@ -22,28 +19,15 @@ on:
         description: 'Commit to analyze (the PR head)'
         required: true
         type: string
-      base_sha:
-        description: 'Target branch commit used to compute the PR diff'
-        required: true
-        type: string
       upload_ref:
         description: 'Ref the results are uploaded to, e.g. refs/pull/12/head'
         required: true
         type: string
-      gate:
-        description: 'Fail on findings and publish them as codeql-findings-* artifacts'
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
   actions: read
   security-events: write
-
-env:
-  # Fail the gate on CodeQL findings at or above this CVSS security-severity (medium = 4.0)
-  CODEQL_MIN_SECURITY_SEVERITY: ${{ vars.CODEQL_MIN_SECURITY_SEVERITY || '4.0' }}
 
 jobs:
   languages:
@@ -141,38 +125,4 @@ jobs:
           upload: ${{ github.event.pull_request.head.repo.fork && 'never' || 'always' }}
           ref: ${{ inputs.upload_ref }}
           sha: ${{ inputs.upload_ref && inputs.sha || '' }}
-          # The gate decides from the local SARIF below; don't wait for server-side processing.
-          wait-for-processing: false
-
-      - name: Checkout reporting helper
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          sparse-checkout: .github/scripts
-          path: .gate-scripts
-          persist-credentials: false
-
-      - name: Evaluate CodeQL Findings
-        id: findings
-        env:
-          BASE_SHA: ${{ inputs.base_sha }}
-          PR_GATE: ${{ inputs.gate }}
-          LANGUAGE: ${{ matrix.language }}
-        run: |
-          node .gate-scripts/.github/scripts/pr-findings.cjs sarif-results/*.sarif
-
-      - name: Upload Findings
-        if: always() && inputs.gate
-        uses: actions/upload-artifact@v4
-        with:
-          name: codeql-findings-${{ matrix.language }}
-          path: |
-            codeql-findings-${{ matrix.language }}.txt
-            sarif-results/*.sarif
-          if-no-files-found: ignore
-
-      - name: Fail on CodeQL Findings
-        if: inputs.gate && steps.findings.outputs.count != '0'
-        run: |
-          echo "::error::CodeQL found ${{ steps.findings.outputs.count }} security issue(s) at or above severity $CODEQL_MIN_SECURITY_SEVERITY."
-          exit 1
+          wait-for-processing: true

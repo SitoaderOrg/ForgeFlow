@@ -64,7 +64,7 @@ variables no longer override `quality.coverage-threshold` or `remediation.max-at
 Navigate to **Settings → Secrets and variables → Actions**:
 
 ### Variables (Repository Variables)
-- `CODEQL_MIN_SECURITY_SEVERITY`: (Default: `4.0`) Minimum CodeQL `security-severity` that fails the security gate.
+- **Migration:** replace `CODEQL_MIN_SECURITY_SEVERITY` with GitHub's **Code Scanning results** check threshold (security alerts: **Medium or higher** to retain the previous default). Verify the threshold before rollout. Native ruleset enforcement is configured separately.
 - `GH_AW_AGENT_MODEL`: (Default: `gpt-4.1`) Copilot model used by all remediation agents (e.g. `gpt-5.3-codex`, `gpt-4.1`).
 - `PIPELINE_WAIT_MINUTES`: (Default: `30`) How long the remediation relay waits for a running pipeline before re-checking gates.
 - `REVIEW_WAIT_MINUTES`: (Default: `15`, max `30`) How long `review-request.yml` waits for the first Copilot review before leaving the hand-over to the watchdog. It checks every 20 seconds and stops as soon as the review arrives, so the full wait is only billed when no review comes.

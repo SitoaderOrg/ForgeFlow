@@ -456,6 +456,7 @@ jobs:
       base_ref: ${{ needs.context.outputs.base_ref }}
     permissions:
       contents: read
+      checks: read
       pull-requests: write
       issues: write
       actions: write
