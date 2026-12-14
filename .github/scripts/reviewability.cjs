@@ -2,7 +2,10 @@ const generated = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yam
 const tests = /(^|\/)(tests?|spec|__tests__)(\/|$)|\.(test|spec)\.|_test\.go$|\/test_[^/]+\.py$/i;
 
 function section(body, heading) {
-  const parts = body.replace(/<!--[\s\S]*?-->/g, '').split(/^##[ \t]+(.+?)\s*$/gm);
+  // Strip balanced comments first, then drop any unterminated '<!--' and everything after it
+  // so a dangling comment marker cannot leak raw HTML into downstream rendering.
+  const stripped = body.replace(/<!--[\s\S]*?-->/g, '').replace(/<!--[\s\S]*$/, '');
+  const parts = stripped.split(/^##[ \t]+(.+?)\s*$/gm);
   const index = parts.findIndex((part, i) => i % 2 && part.toLowerCase() === heading);
   return index < 0 ? '' : parts[index + 1].trim();
 }
