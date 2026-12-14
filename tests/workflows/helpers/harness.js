@@ -492,13 +492,14 @@ export function createGitHub(initial = {}) {
       createCommitStatus: record('repos.createCommitStatus', async (args) => {
         const { sha, context, state: st, description, target_url } = args;
         (state.statuses[sha] ||= []).unshift({
+          id: state.statuses[sha].length + 1,
           context,
           state: st,
           description,
           target_url,
           updated_at: new Date().toISOString()
         });
-        return { data: {} };
+        return { data: clone(state.statuses[sha][0]) };
       })
     },
     git: {

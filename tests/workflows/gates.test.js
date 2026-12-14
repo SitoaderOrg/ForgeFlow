@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createContext,
+  createCore,
   createGitHub,
   getScript,
   loadWorkflow,
@@ -13,6 +14,7 @@ import {
   makeTempDir,
   quality,
   readWorkflow,
+  seedQualityStatus,
   runScript
 } from './helpers/harness.js';
 
@@ -50,7 +52,6 @@ describe('gate workflows: Resolve PR context', () => {
     ['gate-lint.yml', 'lint'],
     ['gate-tests.yml', 'test'],
     ['gate-docs.yml', 'docs-drift'],
-    ['gate-security.yml', 'detect-environment'],
     ['gate-build.yml', 'build']
   ];
 
@@ -825,8 +826,48 @@ describe('gate-security.yml (Security gate)', () => {
     'security-status',
     'Evaluate Security Results & Label PR'
   );
-  const run = (github, env, overrides = {}, annotations = [annotation]) => {
-    const sha = github.pr(20).head.sha;
+  const run = async (
+    github,
+    env,
+    overrides = {},
+    annotations = [annotation]
+  ) => {
+    const pr = github.pr(20);
+    const sha = pr.head.sha;
+    pr.head.repo = { full_name: 'octo/demo' };
+    pr.user = { login: 'author' };
+    github.graphql = async () => ({
+      repository: {
+        pullRequest: {
+          closingIssuesReferences: {
+            nodes: [],
+            pageInfo: { hasNextPage: false }
+          }
+        }
+      }
+    });
+    github.state.reviews = {
+      20: [
+        {
+          user: { login: 'copilot-pull-request-reviewer[bot]' },
+          commit_id: sha
+        }
+      ]
+    };
+    await seedQualityStatus(github, pr, 'success');
+    const acceptance = createRequire(import.meta.url)(
+      '../../.github/scripts/acceptance.cjs'
+    );
+    const context = createContext();
+    await acceptance.schedule({
+      github,
+      context,
+      core: createCore(),
+      prNumber: 20,
+      headSha: sha
+    });
+    const dispatch = github.state.dispatches.pop();
+    expect(dispatch.workflow_id).toBe('gate-security.yml');
     github.rest.checks = {
       listForRef: vi.fn().mockResolvedValue({
         data: {
@@ -834,7 +875,7 @@ describe('gate-security.yml (Security gate)', () => {
             {
               name: 'CodeQL',
               id: 42,
-              app: { slug: 'github-advanced-security' },
+              app: { id: 57789, slug: 'github-advanced-security' },
               head_sha: sha,
               pull_requests: [{ number: 20 }],
               status: 'completed',
@@ -849,8 +890,9 @@ describe('gate-security.yml (Security gate)', () => {
     };
     return runScript(script, {
       github,
-      context: gateContext(),
+      context,
       env: {
+        ACCEPTANCE_ID: dispatch.inputs.acceptance_id,
         PR_NUMBER: '20',
         HEAD_REF: BRANCH,
         HEAD_SHA: sha,
@@ -864,6 +906,7 @@ describe('gate-security.yml (Security gate)', () => {
     { head_sha: 'old' },
     { pull_requests: [{ number: 21 }] },
     { app: { slug: 'github-actions' } },
+    { app: { id: 123, slug: 'github-advanced-security' } },
     { status: 'in_progress' },
     { completed_at: '2025-12-31T23:59:59Z' },
     { conclusion: 'cancelled' }
@@ -883,10 +926,51 @@ describe('gate-security.yml (Security gate)', () => {
     }
   );
 
+  it('waits for processing, rejects ambiguous checks and never guesses from an empty result', async () => {
+    const { codeScanningResult } = createRequire(import.meta.url)(
+      '../../.github/scripts/code-scanning.cjs'
+    );
+    const check = {
+      id: 1,
+      name: 'CodeQL',
+      app: { id: 57789, slug: 'github-advanced-security' },
+      head_sha: 'candidate',
+      pull_requests: [{ number: 20 }],
+      status: 'completed',
+      completed_at: '2026-01-01T01:10:00Z',
+      conclusion: 'success'
+    };
+    const listForRef = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { check_runs: [] } })
+      .mockResolvedValueOnce({
+        data: { check_runs: [{ ...check, status: 'in_progress' }] }
+      })
+      .mockResolvedValueOnce({ data: { check_runs: [check] } })
+      .mockResolvedValueOnce({
+        data: { check_runs: [check, { ...check, id: 2 }] }
+      })
+      .mockResolvedValue({ data: { check_runs: [] } });
+    const sleep = vi.fn();
+    const result = () =>
+      codeScanningResult({
+        github: { rest: { checks: { listForRef } } },
+        context: createContext(),
+        prNumber: 20,
+        sha: 'candidate',
+        since: '2026-01-01T01:00:00Z',
+        sleep
+      });
+    expect(await result()).toEqual({ result: 'success' });
+    expect(sleep).toHaveBeenCalledTimes(2);
+    await expect(result()).rejects.toThrow('Ambiguous');
+    await expect(result()).rejects.toThrow('No fresh');
+  });
+
   it('only runs when the PR was resolved', () => {
     const job = loadWorkflow('gate-security.yml').jobs['security-status'];
     expect(job.if).toBe(
-      "always() && needs.detect-environment.result == 'success'"
+      "always() && needs.detect-environment.outputs.head_sha != ''"
     );
     expect(job.needs).toEqual([
       'detect-environment',
@@ -1109,19 +1193,18 @@ describe('scan-codeql.yml (the only CodeQL configuration)', () => {
 describe('review-request.yml', () => {
   const text = readWorkflow('review-request.yml');
 
-  it('blocks review on every label a gate can set', () => {
+  it('blocks review on engineering labels but not earlier security failures', () => {
     const blocking = /BLOCKING_LABELS=\(([^)]*)\)/.exec(text)[1];
     for (const label of [
       'needs-metadata',
       'lint-failed',
       'build-failed',
       'test-required',
-      'docs-required',
-      'codeql-alert',
-      'dependency-alert'
+      'docs-required'
     ]) {
       expect(blocking).toContain(`"${label}"`);
     }
+    expect(blocking).not.toMatch(/codeql-alert|dependency-alert/);
   });
 
   it('never merges the feature PR (final approval is human)', () => {
@@ -1137,7 +1220,6 @@ describe('gate workflows: per-gate status and verdict', () => {
     ['gate-lint.yml', 'lint', 'lint'],
     ['gate-build.yml', 'build', 'build'],
     ['gate-tests.yml', 'test', 'tests'],
-    ['gate-security.yml', 'security-status', 'security'],
     ['gate-docs.yml', 'docs-drift', 'docs']
   ];
 

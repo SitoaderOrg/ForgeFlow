@@ -103,7 +103,6 @@ const ALL_PASSED = {
   lint: 'success',
   build: 'success',
   tests: 'success',
-  security: 'success',
   docs: 'success'
 };
 
@@ -321,7 +320,8 @@ describe('relay.yml relay: Repair (stacked PR consolidation)', () => {
     const gates = await gatesOn(github, newSha);
     expect(gates.lint.state).toBe('pending');
     expect(gates.docs.state).toBe('pending');
-    for (const gate of ['metadata', 'build', 'tests', 'security']) {
+    expect(gates.security).toBeUndefined();
+    for (const gate of ['metadata', 'build', 'tests']) {
       expect(gates[gate].state).toBe('success');
       expect(gates[gate].carriedFrom).toBe(oldSha.slice(0, 7));
     }
@@ -393,7 +393,7 @@ describe('relay.yml relay: parallel repairs', () => {
     });
     expect(core.summaryText).toContain('Re-checking: Lint');
     expect(core.summaryText).toContain(
-      'Carried over: Metadata, Build, Tests, Security, Docs'
+      'Carried over: Metadata, Build, Tests, Docs'
     );
   });
 
@@ -452,7 +452,7 @@ describe('relay.yml relay: parallel repairs', () => {
   it('re-checks every gate that has no result anywhere (e.g. a manual merge)', async () => {
     const { github } = world({ stacked: [stackedPR(31)] });
     await relay(github);
-    expect(gateDispatches(github)).toHaveLength(6);
+    expect(gateDispatches(github)).toHaveLength(5);
   });
 });
 
@@ -726,7 +726,6 @@ describe('relay.yml relay: lost hand-offs', () => {
       lint: 'failure',
       build: 'success',
       tests: 'success',
-      security: 'success',
       docs: 'failure'
     })) {
       await quality.recordGate({
@@ -1159,9 +1158,9 @@ describe('relay.yml relay: Copilot review fixes', () => {
     const [merge] = github.state.merges;
     expect(merge.number).toBe(50);
     expect(merge.commit_message).toBe(
-      'Recheck-Gates: metadata, lint, build, tests, security, docs'
+      'Recheck-Gates: metadata, lint, build, tests, docs'
     );
-    // One full pipeline run instead of six standalone gate runs.
+    // One full pipeline run instead of five standalone gate runs.
     expect(gateDispatches(github)).toEqual([]);
     expect(pipelineDispatches(github)).toEqual([
       {
@@ -1193,8 +1192,7 @@ describe('relay.yml relay: Copilot review fixes', () => {
     await relay(github, { SOURCE, APP_TOKEN: 'app-token' });
     expect(github.state.merges[0]).toMatchObject({
       token: 'app-token',
-      commit_message:
-        'Recheck-Gates: metadata, lint, build, tests, security, docs'
+      commit_message: 'Recheck-Gates: metadata, lint, build, tests, docs'
     });
     expect(github.state.reviewReplies).toHaveLength(2);
   });

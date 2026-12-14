@@ -8,8 +8,9 @@ async function codeScanningResult({ github, context, prNumber, sha, since, sleep
     const { data } = await github.rest.checks.listForRef({
       ...context.repo, ref: sha, check_name: 'CodeQL', app_id: 57789, filter: 'latest', per_page: 100
     });
+    if (data.total_count > data.check_runs.length) throw new Error('Incomplete CodeQL check list.');
     const checks = data.check_runs.filter(check =>
-      check.name === 'CodeQL' && check.app?.slug === 'github-advanced-security' &&
+      check.name === 'CodeQL' && check.app?.slug === 'github-advanced-security' && check.app.id === 57789 &&
       check.head_sha === sha && check.pull_requests?.some(pr => pr.number === prNumber));
     if (checks.length > 1) throw new Error('Ambiguous CodeQL results for this PR.');
     const check = checks[0];

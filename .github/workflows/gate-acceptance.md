@@ -14,6 +14,9 @@ on:
       head_sha:
         type: string
         required: true
+      revision:
+        type: string
+        required: true
       contract:
         type: string
         required: true
@@ -50,6 +53,7 @@ safe-outputs:
 jobs:
   conclusion:
     permissions:
+      actions: write
       contents: read
       issues: write
       pull-requests: write

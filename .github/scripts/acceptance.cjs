@@ -13,22 +13,24 @@ const REVIEW_FAILED = 'Copilot review unavailable. Check review settings and re-
 const NO_CONTRACT = 'No ForgeFlow implementation contract linked';
 const HANDOFF = 'Review dispatch failed. Watchdog will retry once.';
 const RESUMING = 'Retrying review handoff';
+const SECURITY_RETRY = 'Security dispatch failed; watchdog will retry once';
 
 // A commit status outlives edits to the issue, its relationships and the PR.
 const binding = ({ issue, hash }) => `[#${issue.number} ${hash.slice(0, 16)}]`;
 
 async function status({ github, context, pr, issue, hash, core }, state, description) {
-  await github.rest.repos.createCommitStatus({
+  const { data } = await github.rest.repos.createCommitStatus({
     ...context.repo, sha: pr.head.sha, context: STATUS, state, description,
     target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
   });
   if (issue) {
-    const next = state === 'success' ? 'Maintainer: check the evidence and outstanding review threads, approve and merge.' :
+    const next = state === 'success' ? 'Wait for the final gate/security check before approval.' :
       state === 'failure' ? 'Inspect the failed rows on the PR. Correct only those failures; no scope expansion.' :
         state === 'pending' || description === RETRY ? 'No action while verification is running.' :
           `Maintainer: resolve the reported condition, then run \`gh workflow run review-request.yml -f pr_number=${pr.number} -f retry_acceptance=true\`.`;
     await delivery.update({ github, context, core, pr, issue, hash }, `Acceptance: ${description.split(' [#')[0]}`, next);
   }
+  return data.id;
 }
 
 async function loadPR({ github, context, prNumber, headSha, inspect = false }) {
@@ -41,7 +43,8 @@ async function loadPR({ github, context, prNumber, headSha, inspect = false }) {
   const revisionChanged = engineering?.state === 'success' && !frameworkOnly &&
     !engineering.description?.endsWith(`[rev ${quality.revision(pr)}]`);
   if (!inspect && (engineering?.state !== 'success' || frameworkOnly || revisionChanged)) return;
-  return { pr, current: data.statuses.find(s => s.context === STATUS), revisionChanged, checkedAt: engineering?.updated_at };
+  return { pr, current: data.statuses.find(s => s.context === STATUS), security: data.statuses.find(s => s.context === 'gate/security'),
+    revisionChanged, frameworkOnly, checkedAt: engineering?.updated_at };
 }
 
 // Use GitHub's actual closing relationships, not arbitrary references in a PR description.
@@ -78,13 +81,18 @@ async function checkedContract(args) {
   }
 }
 
+function matchesAcceptance({ pr, current }, contract) {
+  return current?.state === 'success' && quality.parseRevision(current.description) === quality.revision(pr) &&
+    (contract ? !contract.error && current.description.endsWith(binding(contract)) :
+      current.description.startsWith(`${NO_CONTRACT} [rev `));
+}
+
 async function reconcile({ github, context, core, prNumber, headSha, issue }) {
   const live = await loadPR({ github, context, prNumber, headSha, inspect: true });
   if (!live || live.current?.state !== 'success') return;
   const args = { github, context, core, pr: live.pr };
   const contract = await checkedContract(args);
-  const matches = contract ? !contract.error && live.current.description.endsWith(binding(contract)) :
-    live.current.description === NO_CONTRACT;
+  const matches = live.frameworkOnly ? !contract && live.current.description === NO_CONTRACT : matchesAcceptance(live, contract);
   if (!matches || live.revisionChanged) {
     await status({ ...args, issue: contract?.issue || issue }, 'error',
       contract?.error || 'Approval, closing link or PR changed. Review the contract and recheck the pipeline.');
@@ -116,6 +124,63 @@ async function framework({ github, context, core, prNumber, headSha }) {
     summary: 'Application gates not applicable: framework-only diff', targetUrl: pr.html_url
   });
   await status(args, 'success', NO_CONTRACT);
+  await quality.setGateStatus({ github, context, sha: headSha, gate: 'security', state: 'success',
+    description: 'Application security not applicable: framework-only diff', rev: quality.revision(pr), targetUrl: pr.html_url });
+}
+
+// Bind the separate workflow to one successful acceptance status, even across
+// retries, reapprovals or metadata edits on the same commit.
+async function securityTarget({ github, context, core, prNumber, headSha, acceptanceId, baseSha }) {
+  const live = await loadPR({ github, context, prNumber, headSha });
+  if (!live?.current?.id || live.current.state !== 'success' || live.pr.mergeable === false ||
+      (acceptanceId && String(live.current.id) !== acceptanceId) || (baseSha && live.pr.base.sha !== baseSha)) return;
+  const args = { github, context, core, pr: live.pr };
+  const contract = await checkedContract(args);
+  if (!matchesAcceptance(live, contract) || await review.reviewState(args) !== 'reviewed') return;
+  return { ...args, ...contract, acceptanceId: String(live.current.id), security: live.security };
+}
+
+async function securityStatus(args, state, description) {
+  const { github, context, core, pr, acceptanceId } = args;
+  await quality.setGateStatus({
+    github, context, core, prNumber: pr.number, sha: pr.head.sha, gate: 'security', state,
+    description: `${description} [acceptance ${acceptanceId}]`, rev: quality.revision(pr),
+    targetUrl: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+  });
+  if (args.issue) {
+    const next = state === 'success' ? 'Maintainer: check the evidence and outstanding review threads, approve and merge.' :
+      state === 'pending' || description === SECURITY_RETRY ? 'Wait for the final gate/security check before approval.' :
+        `Inspect gate/security and any repairs. To retry: \`gh workflow run gate-security.yml -f pr_number=${pr.number} -f head_sha=${pr.head.sha}\`.`;
+    await delivery.update(args, `Security: ${description}`, next);
+  }
+}
+
+async function dispatchSecurity(args, recovery = false) {
+  const { github, context, pr, acceptanceId } = args;
+  await securityStatus(args, 'pending', recovery ? 'Retrying security handoff' : 'Waiting for security checks');
+  try {
+    await github.rest.actions.createWorkflowDispatch({
+      ...context.repo, workflow_id: 'gate-security.yml', ref: pr.base.ref,
+      inputs: { pr_number: String(pr.number), head_sha: pr.head.sha, acceptance_id: acceptanceId }
+    });
+  } catch (error) {
+    await securityStatus(args, 'error', recovery ? 'Security dispatch failed. Retry manually.' : SECURITY_RETRY);
+    throw error;
+  }
+}
+
+async function accepted(args, description) {
+  const { github, context, core, pr } = args;
+  const suffix = args.issue ? ` ${binding(args)}` : '';
+  const rev = quality.revision(pr);
+  // Never expose a previous green security check alongside a new acceptance on the same SHA.
+  if (args.security?.state === 'success') {
+    await quality.setGateStatus({ github, context, core, prNumber: pr.number, sha: pr.head.sha,
+      gate: 'security', state: 'pending', description: 'Awaiting acceptance publication', rev, targetUrl: pr.html_url });
+  }
+  const id = await status(args, 'success', `${description} [rev ${rev}]${suffix}`);
+  if (!id) throw new Error('Missing published acceptance status ID.');
+  await dispatchSecurity({ ...args, acceptanceId: String(id) });
 }
 
 async function schedule({ github, context, core, prNumber, headSha, retry = false, waitingOnly = false, reviewFailed = false }) {
@@ -123,13 +188,25 @@ async function schedule({ github, context, core, prNumber, headSha, retry = fals
   if (!live) return;
   const { pr, current } = live;
   const args = { github, context, core, pr };
+  if (current?.state === 'success' && quality.parseRevision(current.description) === quality.revision(pr) && !retry) {
+    if (!waitingOnly) return;
+    const { security } = live;
+    const same = security?.description?.includes(`[acceptance ${current.id}]`);
+    const expired = Date.now() - Date.parse(same ? security.updated_at : current.updated_at) > 60 * 60 * 1000;
+    const lost = same ? security.description.startsWith(SECURITY_RETRY) : expired;
+    if (!lost && !(expired && security?.state === 'pending')) return;
+    const target = await securityTarget({ github, context, core, prNumber, headSha, acceptanceId: String(current.id) });
+    if (!target) return;
+    if (lost) return dispatchSecurity(target, true);
+    return securityStatus(target, 'error', 'Security timed out. Inspect the run before retrying.');
+  }
   const stale = current?.state === 'pending' && Date.now() - Date.parse(current.updated_at) > 60 * 60 * 1000;
   const missing = !current && Date.now() - Date.parse(live.checkedAt) > 60 * 60 * 1000;
   const handoff = waitingOnly && (current?.description === HANDOFF || missing || (stale && current.description === RESUMING));
   const interrupted = stale && current.description?.startsWith('Verifying issue #');
   const recover = waitingOnly && (current?.description === RETRY || interrupted);
   if (waitingOnly && !handoff && !recover && ![WAITING, REVIEW_FAILED].includes(current?.description)) return;
-  if (!waitingOnly && current && ![WAITING, RESUMING, HANDOFF].includes(current.description) && !retry) return;
+  if (!waitingOnly && current && current.state !== 'success' && ![WAITING, RESUMING, HANDOFF].includes(current.description) && !retry) return;
   const contract = await checkedContract(args);
   args.issue = contract?.issue;
   args.hash = contract?.hash;
@@ -154,7 +231,7 @@ async function schedule({ github, context, core, prNumber, headSha, retry = fals
     if (!current || current.description !== WAITING) await status(args, 'pending', WAITING);
     return;
   }
-  if (!contract) return status(args, 'success', NO_CONTRACT);
+  if (!contract) return accepted({ ...args, security: live.security }, NO_CONTRACT);
   if (interrupted && current.description.endsWith('(retry)')) {
     return status(args, 'error', 'Acceptance retry timed out. Re-run Review: request.');
   }
@@ -162,7 +239,8 @@ async function schedule({ github, context, core, prNumber, headSha, retry = fals
   try {
     await github.rest.actions.createWorkflowDispatch({
       ...context.repo, workflow_id: WORKFLOW, ref: pr.base.ref,
-      inputs: { pr_number: String(prNumber), head_sha: headSha, issue_number: String(contract.issue.number), contract: contract.hash }
+      inputs: { pr_number: String(prNumber), head_sha: headSha, issue_number: String(contract.issue.number), contract: contract.hash,
+        revision: quality.revision(pr) }
     });
     core.info(`Dispatched ${WORKFLOW} for PR #${prNumber} at ${headSha}.`);
   } catch (error) {
@@ -189,7 +267,8 @@ function parseEvidence(result, ids) {
 async function publicationTarget({ github, context }) {
   const { pr_number, head_sha, issue_number, contract } = context.payload.inputs;
   const live = await loadPR({ github, context, prNumber: Number(pr_number), headSha: head_sha });
-  if (!live || await review.reviewState({ github, context, pr: live.pr }) !== 'reviewed') return;
+  if (!live || live.current?.state !== 'pending' || context.payload.inputs.revision !== quality.revision(live.pr) ||
+      await review.reviewState({ github, context, pr: live.pr }) !== 'reviewed') return;
   const approved = await checkedContract({ github, context, pr: live.pr });
   if (!approved?.hash || approved.hash !== contract || String(approved.issue.number) !== issue_number) {
     await status({ github, context, pr: live.pr }, 'error', 'Approved issue or link changed. Review and recheck.');
@@ -217,10 +296,11 @@ async function publish({ github, context, core, result }) {
     `### Acceptance for #${issue.number} at \`${pr.head.sha}\``, '', summary, '',
     '| Check | Result | Evidence |', '| --- | --- | --- |',
     ...rows.map(r => `| ${r.id} | ${r.state} | \`${r.evidence.replace(/[\r\n`|@]/g, ' ')}\` |`),
-    '', failed || unknown ? 'Resolve mismatches and supply missing evidence before merge.' : 'Ready for human approval.'
+    '', failed || unknown ? 'Resolve mismatches and supply missing evidence before merge.' : 'Wait for `gate/security` before human approval.'
   ].join('\n');
   await github.rest.issues.createComment({ ...context.repo, issue_number: pr.number, body });
-  await status(args, failed ? 'failure' : unknown ? 'error' : 'success', `${summary} ${binding(target)}`);
+  if (failed || unknown) await status(args, failed ? 'failure' : 'error', `${summary} ${binding(target)}`);
+  else await accepted({ ...args, security: target.security }, summary);
   await core.summary.addRaw(body).write();
   if (policy.remediation.enabled && failed && !unknown && await isAgentPR(args)) core.setOutput('correct', 'true');
   if (failed || unknown) core.setFailed(summary);
@@ -248,4 +328,4 @@ async function correct({ github, context, core }) {
   });
 }
 
-module.exports = { schedule, publish, correct, reconcile, framework, status, contractFor, HANDOFF };
+module.exports = { schedule, publish, correct, reconcile, framework, status, contractFor, HANDOFF, securityTarget, securityStatus };

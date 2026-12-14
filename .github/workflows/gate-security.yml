@@ -2,84 +2,92 @@ name: 'Gate: Security'
 run-name: 'Gate: Security · PR #${{ inputs.pr_number }}'
 
 on:
-  workflow_call:
-    inputs:
-      pr_number:
-        required: true
-        type: string
-      head_ref:
-        required: true
-        type: string
-      head_sha:
-        required: true
-        type: string
-      base_ref:
-        required: true
-        type: string
-      from_pipeline:
-        description: 'Called by the pipeline, which publishes the verdict itself'
-        required: false
-        type: boolean
-        default: true
-  # Re-run this gate alone; head/base refs are resolved from the PR.
   workflow_dispatch:
     inputs:
       pr_number:
         description: 'Pull request number'
         required: true
         type: string
+      head_sha:
+        description: 'Full reviewed PR head SHA'
+        required: true
+        type: string
+      acceptance_id:
+        description: 'Acceptance status ID (leave blank for a manual retry)'
+        required: false
+        type: string
+
+concurrency:
+  group: final-security-${{ inputs.pr_number }}-${{ inputs.head_sha }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
-  checks: read
-  pull-requests: write
-  issues: write
-  actions: write
-  security-events: write
-  statuses: write
 
 jobs:
   detect-environment:
     name: Detect Dependency Manifests
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+      issues: write
+      actions: read
     outputs:
       has_dependencies: ${{ steps.check.outputs.has_dependencies }}
       head_ref: ${{ steps.pr.outputs.head_ref }}
       head_sha: ${{ steps.pr.outputs.head_sha }}
-      base_ref: ${{ steps.pr.outputs.base_ref }}
+      acceptance_id: ${{ steps.pr.outputs.acceptance_id }}
       base_sha: ${{ steps.pr.outputs.base_sha }}
       started: ${{ steps.pr.outputs.started }}
     steps:
+      - name: Checkout shared scripts
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
       - name: Resolve PR context
         id: pr
         uses: actions/github-script@v7
-        env:
-          PR_NUMBER: ${{ inputs.pr_number }}
-          HEAD_REF: ${{ inputs.head_ref }}
-          HEAD_SHA: ${{ inputs.head_sha }}
-          BASE_REF: ${{ inputs.base_ref }}
         with:
           script: |
-            // workflow_call passes the refs from the pipeline; workflow_dispatch passes only pr_number.
-            const { data: pr } = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: Number(process.env.PR_NUMBER)
+            const { securityTarget, securityStatus } = require('./.github/scripts/acceptance.cjs');
+            const { remediationInProgress } = require('./.github/scripts/pr-quality.cjs');
+            const { pr_number, head_sha, acceptance_id } = context.payload.inputs;
+            const target = await securityTarget({
+              github, context, core, prNumber: Number(pr_number), headSha: head_sha, acceptanceId: acceptance_id
             });
-            if (context.eventName === 'workflow_dispatch' && context.ref !== `refs/heads/${pr.head.ref}`) {
-              core.setFailed(`Dispatch ref '${context.ref}' does not match PR head branch '${pr.head.ref}'. Re-run with --ref ${pr.head.ref}.`);
-              return;
+            if (!target) return core.setFailed('Security requires current engineering, review and acceptance evidence.');
+            const { pr, security } = target;
+            if (acceptance_id && Number(process.env.GITHUB_RUN_ATTEMPT) === 1 &&
+                (security?.state !== 'pending' || !security.description.includes(`[acceptance ${acceptance_id}]`))) {
+              return core.notice('Security already handled for this acceptance.');
             }
-            core.setOutput('head_ref', process.env.HEAD_REF || pr.head.ref);
-            core.setOutput('head_sha', process.env.HEAD_SHA || pr.head.sha);
-            core.setOutput('base_ref', process.env.BASE_REF || pr.base.ref);
+            if ((await remediationInProgress({ github, context, branch: pr.head.ref })).length) {
+              await securityStatus(target, 'error', 'Repairs in progress. Wait for the updated PR.');
+              return core.setFailed('Cannot run security during a repair.');
+            }
+            await securityStatus(target, 'pending', 'Running security checks');
+            core.setOutput('acceptance_id', target.acceptanceId);
+            core.setOutput('head_ref', pr.head.ref);
+            core.setOutput('head_sha', pr.head.sha);
             core.setOutput('base_sha', pr.base.sha);
             core.setOutput('started', new Date().toISOString());
 
       - name: Checkout Code
+        if: steps.pr.outputs.head_sha
         uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.head_sha }}
+          persist-credentials: false
 
       - name: Check Supported Files
+        if: steps.pr.outputs.head_sha
         id: check
         run: |
           FILES=$(git ls-files | grep -vE '^(node_modules|dist|coverage)/' || true)
@@ -98,9 +106,6 @@ jobs:
     if: needs.detect-environment.outputs.has_dependencies == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
       - name: Dependency Review
         id: review
         uses: actions/dependency-review-action@v4
@@ -114,6 +119,7 @@ jobs:
   codeql-analysis:
     name: CodeQL
     needs: detect-environment
+    if: needs.detect-environment.outputs.head_sha != ''
     uses: ./.github/workflows/scan-codeql.yml
     with:
       sha: ${{ needs.detect-environment.outputs.head_sha }}
@@ -126,9 +132,20 @@ jobs:
   security-status:
     name: Security status
     needs: [detect-environment, dependency-review, codeql-analysis]
-    # Skip when PR resolution failed; otherwise labels would be cleared without any scan.
-    if: always() && needs.detect-environment.result == 'success'
+    if: always() && needs.detect-environment.outputs.head_sha != ''
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+      issues: write
+      actions: write
+      statuses: write
+    env:
+      HEAD_SHA: ${{ needs.detect-environment.outputs.head_sha }}
+      BASE_SHA: ${{ needs.detect-environment.outputs.base_sha }}
+      ACCEPTANCE_ID: ${{ needs.detect-environment.outputs.acceptance_id }}
+      PR_NUMBER: ${{ inputs.pr_number }}
     steps:
       - name: Checkout shared scripts
         uses: actions/checkout@v4
@@ -139,11 +156,10 @@ jobs:
       - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
       - name: Evaluate Security Results & Label PR
+        id: evaluate
         uses: actions/github-script@v7
         env:
-          PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_REF: ${{ needs.detect-environment.outputs.head_ref }}
-          HEAD_SHA: ${{ needs.detect-environment.outputs.head_sha }}
           STARTED: ${{ needs.detect-environment.outputs.started }}
           DEP_REVIEW_RESULT: ${{ needs.dependency-review.result }}
           HAS_DEPENDENCIES: ${{ needs.detect-environment.outputs.has_dependencies }}
@@ -167,8 +183,12 @@ jobs:
               github, context, prNumber, sha: process.env.HEAD_SHA, since: process.env.STARTED,
               sleep: ms => new Promise(resolve => setTimeout(resolve, ms))
             });
-            const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });
-            if (pr.state !== 'open' || pr.head.sha !== process.env.HEAD_SHA || pr.head.ref !== headRef) {
+            const { securityTarget } = require('./.github/scripts/acceptance.cjs');
+            const target = await securityTarget({
+              github, context, core, prNumber, headSha: process.env.HEAD_SHA,
+              baseSha: process.env.BASE_SHA, acceptanceId: process.env.ACCEPTANCE_ID
+            });
+            if (!target || target.pr.head.ref !== headRef) {
               return core.setFailed('PR changed during security checks. Discarding results.');
             }
 
@@ -215,39 +235,28 @@ jobs:
               core.setFailed('Security vulnerabilities or insecure dependencies detected.');
             } else {
               await core.summary.addRaw(`### ✅ Gate: Security passed\n\nDependency Review: ${depReviewResult}. GitHub CodeQL check: ${codeqlResult}.\n`).write();
+              core.setOutput('passed', 'true');
             }
 
       - name: Record gate result
         if: always()
         uses: actions/github-script@v7
         env:
-          PR_NUMBER: ${{ inputs.pr_number }}
-          HEAD_SHA: ${{ inputs.head_sha || github.sha }}
-          GATE_RESULT: ${{ job.status }}
+          GATE_RESULT: ${{ job.status == 'success' && steps.evaluate.outputs.passed != 'true' && 'error' || job.status }}
         with:
           script: |
-            const quality = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-quality.cjs`);
-            await quality.recordGate({
-              github, context, core, gate: 'security',
-              prNumber: Number(process.env.PR_NUMBER),
-              sha: process.env.HEAD_SHA,
-              result: process.env.GATE_RESULT
+            const { securityTarget, securityStatus } = require('./.github/scripts/acceptance.cjs');
+            const { remediationInProgress } = require('./.github/scripts/pr-quality.cjs');
+            const target = await securityTarget({
+              github, context, core, prNumber: Number(process.env.PR_NUMBER), headSha: process.env.HEAD_SHA,
+              acceptanceId: process.env.ACCEPTANCE_ID
             });
-
-  # Re-checked alone after a repair: update the pr-quality verdict.
-  verdict:
-    name: Update pr-quality verdict
-    needs: [security-status]
-    if: ${{ always() && !inputs.from_pipeline }}
-    uses: ./.github/workflows/verdict.yml
-    with:
-      pr_number: ${{ inputs.pr_number }}
-      gate: security
-      gate_result: ${{ needs.security-status.result }}
-      sha: ${{ github.sha }}
-    permissions:
-      contents: read
-      pull-requests: write
-      issues: write
-      actions: write
-      statuses: write
+            if (!target) return core.setFailed('Security evidence superseded. Not publishing a verdict.');
+            const result = process.env.GATE_RESULT;
+            if (target.pr.base.sha !== process.env.BASE_SHA || (result === 'success' &&
+                (await remediationInProgress({ github, context, branch: target.pr.head.ref })).length)) {
+              await securityStatus(target, 'error', 'Comparison base or repair state changed. Retry security.');
+              return core.setFailed('Security inputs changed during verification.');
+            }
+            const state = ['success', 'failure'].includes(result) ? result : 'error';
+            await securityStatus(target, state, state === 'success' ? 'Passed' : 'Not passed. Inspect the security run.');

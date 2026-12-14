@@ -522,22 +522,22 @@ describe('pr-quality.cjs fullCheckAfterRepair', () => {
 
   it('runs the full check when the last repair lands on passing gates', async () => {
     const { github } = gateWorld();
-    await seedGates(github, BEFORE, { ...ALL_PASSED, security: 'failure' });
-    expect(await decide(github, ['security'])).toBe(true);
+    await seedGates(github, BEFORE, { ...ALL_PASSED, docs: 'failure' });
+    expect(await decide(github, ['docs'])).toBe(true);
   });
 
   it('stays targeted while another gate fails or has no result', async () => {
     const { github } = gateWorld();
     await seedGates(github, BEFORE, {
       ...ALL_PASSED,
-      security: 'failure',
+      docs: 'failure',
       tests: 'failure'
     });
-    expect(await decide(github, ['security'])).toBe(false);
+    expect(await decide(github, ['docs'])).toBe(false);
 
     const { github: partial } = gateWorld();
-    await seedGates(partial, BEFORE, { lint: 'success', security: 'failure' });
-    expect(await decide(partial, ['security'])).toBe(false);
+    await seedGates(partial, BEFORE, { lint: 'success', docs: 'failure' });
+    expect(await decide(partial, ['docs'])).toBe(false);
   });
 
   it('stays targeted while another agent or stacked PR is repairing the branch', async () => {
@@ -636,7 +636,6 @@ describe('pr-quality.cjs evaluateVerdict', () => {
       'Metadata',
       'Build',
       'Tests',
-      'Security',
       'Docs'
     ]);
   });
@@ -713,13 +712,13 @@ describe('pr-quality.cjs evaluateVerdict', () => {
     await seedGates(w.github, w.pr.head.sha, {
       ...ALL_PASSED,
       lint: 'failure',
-      security: 'error'
+      docs: 'error'
     });
     const result = await verdict(w);
     await verdict(w);
     expect(result).toMatchObject({
       state: 'failure',
-      summary: 'Failed: Lint, Security'
+      summary: 'Failed: Lint, Docs'
     });
     const comments = w.github.comments(20);
     expect(comments).toHaveLength(1);
@@ -729,7 +728,7 @@ describe('pr-quality.cjs evaluateVerdict', () => {
     expect(comments[0]).toContain(
       '- **Lint**: lint failure ([run](https://github.com/octo/demo/actions/runs/lint))'
     );
-    expect(comments[0]).toContain('- **Security**: security error');
+    expect(comments[0]).toContain('- **Docs**: docs error');
     expect(dispatched(w.github)).toEqual([]);
   });
 
@@ -740,13 +739,7 @@ describe('pr-quality.cjs evaluateVerdict', () => {
     );
     const result = await verdict(w);
     expect(result.state).toBe('pending');
-    expect(result.carried).toEqual([
-      'Metadata',
-      'Build',
-      'Tests',
-      'Security',
-      'Docs'
-    ]);
+    expect(result.carried).toEqual(['Metadata', 'Build', 'Tests', 'Docs']);
     expect(w.github.state.dispatches).toEqual([
       {
         owner: 'octo',
@@ -805,7 +798,7 @@ describe('pr-quality.cjs recheckGates', () => {
     });
     expect(plan).toEqual({
       recheck: ['lint'],
-      carried: ['metadata', 'build', 'tests', 'security', 'docs'],
+      carried: ['metadata', 'build', 'tests', 'docs'],
       kept: []
     });
     expect(dispatched(w.github)).toEqual(['gate-lint.yml']);
@@ -960,7 +953,7 @@ describe('pr-quality.cjs gate revisions', () => {
     w.github.pr(20).labels.push({ name: 'docs-not-required' });
     const plan = await recheck(w, { before, repaired: ['lint'] });
     expect(plan.recheck).toEqual(['metadata', 'lint', 'docs']);
-    expect(plan.carried).toEqual(['build', 'tests', 'security']);
+    expect(plan.carried).toEqual(['build', 'tests']);
   });
 
   it('carries results with the revision they were recorded for', async () => {
@@ -968,13 +961,7 @@ describe('pr-quality.cjs gate revisions', () => {
     const before = 'd'.repeat(40);
     await recordAll(w, before, w.pr, ALL_PASSED);
     const plan = await recheck(w, { before, repaired: ['lint'] });
-    expect(plan.carried).toEqual([
-      'metadata',
-      'build',
-      'tests',
-      'security',
-      'docs'
-    ]);
+    expect(plan.carried).toEqual(['metadata', 'build', 'tests', 'docs']);
     const gates = await quality.getGateStatuses({
       github: w.github,
       context: w.context,
@@ -1131,9 +1118,12 @@ describe('pr-quality.cjs Recheck-Gates trailer', () => {
   it('parses the trailer from a commit message and ignores unknown gates', () => {
     expect(
       quality.parseRecheckTrailer(
-        'Merge stacked PR #3: fix\r\n\r\nRecheck-Gates: tests, nope ,security\r\n'
+        'Merge stacked PR #3: fix\r\n\r\nRecheck-Gates: tests, nope ,docs\r\n'
       )
-    ).toEqual(['tests', 'security']);
+    ).toEqual(['tests', 'docs']);
+    expect(quality.parseRecheckTrailer('Recheck-Gates: security')).toEqual(
+      quality.GATES.map((g) => g.id)
+    );
     expect(quality.parseRecheckTrailer('Recheck-Gates:')).toEqual([]);
   });
 

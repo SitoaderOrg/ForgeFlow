@@ -4,7 +4,7 @@ const path = require('node:path');
 
 const { policy, types, parseFactory } = require('./factory.cjs');
 const labels = Object.values(policy.labels);
-const required = ['pr-quality', 'gate/acceptance'];
+const required = ['pr-quality', 'gate/acceptance', 'gate/security'];
 
 function assess({ workflows, deployed, actions, installedLabels, token, agent, rules, classic, deployedPolicy }) {
   const rows = [];
@@ -81,6 +81,7 @@ if (require.main === module) {
   console.log(`Lifecycle: ${Object.entries(policy.labels).map(([role, name]) => `${role}=${name}`).join(', ')}`);
   for (const row of rows) console.log(`${row.state} | ${row.name} | ${row.next}`);
   console.log('Manual | Confirm Copilot code review, status sources, assignment identity and app-specific verification on a pilot PR.');
+  console.log('Manual | Confirm the Code Scanning results check blocks Medium or higher security alerts before rollout.');
   if (rows.some(row => row.state !== 'Ready')) process.exitCode = 1;
 }
 

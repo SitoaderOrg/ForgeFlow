@@ -1,18 +1,17 @@
 name: PR Pipeline
 run-name: "${{ format('PR Pipeline · PR #{0}{1}{2}', github.event.pull_request.number || inputs.pr_number, github.event.pull_request.title && format(' · {0}', github.event.pull_request.title) || '', github.event_name == 'workflow_dispatch' && ' · re-check' || '') }}"
 
-# Check -> Repair -> Recheck -> Review & merge
+# Check -> Repair -> Recheck -> Review -> Acceptance -> Security -> Human merge
 #   Check:   lint is auto-fixed (ESLint --fix + Prettier) first, proposed as a stacked PR like
-#            every other automated change; then every gate runs in parallel and records a
+#            every other automated change; then each engineering gate runs in parallel and records a
 #            `gate/<id>` commit status (mirrored by a `<id>-passed` label).
 #   Repair:  each failing gate dispatches its gh-aw agent right away, so all agents of a round
 #            work in parallel (bounded by remediation.max-attempts in FACTORY.md).
 #   Recheck: when an agent's stacked PR is merged while other gates still fail or other repairs
 #            are in flight, the relay (relay.yml) re-checks only that gate; the other gates keep
 #            their results. A gate that still fails after its repair fails with an error. The last
-#            repair on top of passing gates (and every Copilot review fix) gets one full check of
-#            all gates together instead, which is also the final check before human review.
-#   Review:  the `pr-quality` commit status gates human review; only stacked remediation PRs
+#            repair on top of passing gates (and every review or security fix) gets a full check.
+#   Review:  the `pr-quality` commit status gates Copilot review; only stacked remediation PRs
 #            are merged automatically. A human approves and merges the feature PR into main.
 
 on:
@@ -50,7 +49,6 @@ permissions:
   contents: read
   pull-requests: write
   issues: write
-  security-events: write
   actions: write
   statuses: write
 
@@ -192,7 +190,7 @@ jobs:
                 github, context,
                 sha: pr.head.sha,
                 state: 'pending',
-                summary: 'Checking metadata, lint, build, tests, security and docs',
+                summary: 'Checking metadata, lint, build, tests and docs',
                 rev,
                 targetUrl: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
               });
@@ -444,25 +442,6 @@ jobs:
       actions: write
       statuses: write
 
-  security:
-    name: 'Stage 2: Security'
-    needs: [context, autofix]
-    if: needs.context.outputs.skip != 'true' && needs.autofix.outputs.stacked != 'true'
-    uses: ./.github/workflows/gate-security.yml
-    with:
-      pr_number: ${{ needs.context.outputs.pr_number }}
-      head_ref: ${{ needs.context.outputs.head_ref }}
-      head_sha: ${{ needs.context.outputs.head_sha }}
-      base_ref: ${{ needs.context.outputs.base_ref }}
-    permissions:
-      contents: read
-      checks: read
-      pull-requests: write
-      issues: write
-      actions: write
-      security-events: write
-      statuses: write
-
   docs:
     name: 'Stage 2: Docs drift'
     needs: [context, autofix]
@@ -485,7 +464,7 @@ jobs:
   # On success it dispatches review-request.yml (Copilot review + human hand-off).
   verdict:
     name: 'Stage 3: Verdict'
-    needs: [context, autofix, metadata, lint, build, tests, security, docs]
+    needs: [context, autofix, metadata, lint, build, tests, docs]
     if: always() && !cancelled() && needs.context.result == 'success' && needs.context.outputs.skip != 'true' && needs.autofix.outputs.stacked != 'true'
     runs-on: ubuntu-latest
     concurrency:
@@ -516,7 +495,7 @@ jobs:
           script: |
             const quality = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-quality.cjs`);
             const needs = JSON.parse(process.env.NEEDS);
-            const jobs = { metadata: 'metadata', lint: 'lint', build: 'build', tests: 'tests', security: 'security', docs: 'docs' };
+            const jobs = { metadata: 'metadata', lint: 'lint', build: 'build', tests: 'tests', docs: 'docs' };
             const results = {};
             for (const [gate, job] of Object.entries(jobs)) results[gate] = needs[job] ? needs[job].result : 'skipped';
 
@@ -532,7 +511,7 @@ jobs:
               `### ${icon} pr-quality: ${verdict.summary}\n\n` +
               `Revision \`${verdict.rev}\` on \`${process.env.HEAD_SHA}\`. ` +
               ({
-                success: 'Engineering gates passed. Check review and gate/acceptance before merging.',
+                success: 'Engineering gates passed. Check review and gate/acceptance, then gate/security before merging.',
                 pending: 'Remediation agents are repairing the failing gates in parallel; each repaired gate is re-checked on its own.',
                 failure: 'No remediation agent could repair the failing gates; manual changes are required.'
               }[verdict.state] || '') + '\n'

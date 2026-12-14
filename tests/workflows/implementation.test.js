@@ -106,6 +106,7 @@ describe('repository readiness', () => {
       'Assignment secret name': 'Unknown',
       'Required: pr-quality': 'Ready',
       'Required: gate/acceptance': 'Missing',
+      'Required: gate/security': 'Missing',
       'Human approval rule': 'Missing'
     });
   });
@@ -714,7 +715,25 @@ const report = (second = 'passed', scope = 'passed') =>
   });
 
 describe('independent acceptance', () => {
-  it('carries one real policy approval through assignment, engineering, review and acceptance', async () => {
+  const begin = getScript(
+    'gate-security.yml',
+    'detect-environment',
+    'Resolve PR context'
+  );
+  const finish = getScript(
+    'gate-security.yml',
+    'security-status',
+    'Record gate result'
+  );
+  const securityEnv = (outputs) => ({
+    PR_NUMBER: '42',
+    HEAD_SHA: outputs.head_sha,
+    BASE_SHA: outputs.base_sha,
+    ACCEPTANCE_ID: outputs.acceptance_id,
+    GATE_RESULT: 'success'
+  });
+
+  it('carries one real policy approval through assignment, engineering, review, acceptance and final security', async () => {
     const env = request();
     const { github, issue, graph, core } = env;
     await triage.route(env);
@@ -731,6 +750,7 @@ describe('independent acceptance', () => {
       body: 'Closes #12\nAC1: Tested clock\nAC2: Verified score'
     });
     pr.head.repo = { full_name: 'octo/demo' };
+    pr.base.sha = 'a'.repeat(40);
     pr.user = { login: 'requester' };
     pr.commits = pr.changed_files = 1;
     github.state.pulls.push(pr);
@@ -798,10 +818,66 @@ describe('independent acceptance', () => {
     expect(handoff.inputs.contract).toBe(core.outputs.hash);
     context.payload.inputs = handoff.inputs;
     await acceptance.publish({ ...target, result: report() });
+    const final = github.state.dispatches.at(-1);
+    expect(final).toMatchObject({
+      workflow_id: 'gate-security.yml',
+      ref: 'main',
+      inputs: { pr_number: '42', head_sha: pr.head.sha }
+    });
     expect(github.state.statuses[pr.head.sha][0]).toMatchObject({
-      context: 'gate/acceptance',
+      context: 'gate/security',
+      state: 'pending'
+    });
+    expect(github.comments(12)[1]).not.toContain('approve and merge');
+    context.payload.inputs = final.inputs;
+    const { core: pre } = await runScript(begin, { github, context });
+    expect(pre.outputs.head_sha).toBe(pr.head.sha);
+    const finalEnv = securityEnv(pre.outputs);
+    github.rest.checks = {
+      listForRef: async () => ({
+        data: {
+          check_runs: [
+            {
+              id: 42,
+              name: 'CodeQL',
+              app: { id: 57789, slug: 'github-advanced-security' },
+              head_sha: pr.head.sha,
+              pull_requests: [{ number: 42 }],
+              status: 'completed',
+              conclusion: 'success',
+              completed_at: pre.outputs.started
+            }
+          ]
+        }
+      })
+    };
+    const evaluate = getScript(
+      'gate-security.yml',
+      'security-status',
+      'Evaluate Security Results & Label PR'
+    );
+    const evaluation = await runScript(evaluate, {
+      github,
+      context,
+      env: {
+        ...finalEnv,
+        HEAD_REF: pr.head.ref,
+        STARTED: pre.outputs.started,
+        DEP_REVIEW_RESULT: 'success',
+        CODEQL_RESULT: 'success'
+      }
+    });
+    expect(evaluation.core.failed).toEqual([]);
+    expect(evaluation.core.outputs.passed).toBe('true');
+    await runScript(finish, { github, context, env: finalEnv });
+    expect(github.state.statuses[pr.head.sha][0]).toMatchObject({
+      context: 'gate/security',
       state: 'success'
     });
+    expect(
+      (await runScript(begin, { github, context })).core.outputs.head_sha
+    ).toBeUndefined();
+    expect(github.state.dispatches.at(-1)).toEqual(final);
     expect(github.comments(12)).toHaveLength(2);
     expect(github.comments(12)[1]).toContain('approve and merge');
     expect(github.state.merges).toEqual([]);
@@ -933,7 +1009,7 @@ describe('independent acceptance', () => {
     await acceptance.reconcile(args);
     expect(state()).toBe('success');
     expect(github.comments(12)).toHaveLength(2);
-    expect(github.comments(12)[0]).toContain('approve and merge');
+    expect(github.comments(12)[0]).toContain('gate/security');
     expect(spoof.body).not.toContain('ForgeFlow delivery');
     issue.title = 'Change the requested behavior';
     graph.closedByPullRequestsReferences = {
@@ -944,7 +1020,132 @@ describe('independent acceptance', () => {
     await contract.issueChanged(args);
     expect(state()).toBe('error');
     expect(github.comments(12)[0]).toContain('Approval expired');
-    expect(github.state.dispatches).toHaveLength(1);
+    expect(github.state.dispatches.map((d) => d.workflow_id)).toEqual([
+      gate,
+      'gate-security.yml'
+    ]);
+  });
+
+  it.each([
+    'push',
+    'base',
+    'edit',
+    'contract',
+    'review',
+    'engineering',
+    'draft',
+    'retry'
+  ])('does not certify stale security evidence after %s', async (change) => {
+    const { args, pr, start, issue } = await delivery();
+    const { github, context, headSha } = args;
+    pr.base.sha = 'a'.repeat(40);
+    await start();
+    await acceptance.publish({ ...args, result: report() });
+    context.payload.inputs = github.state.dispatches.at(-1).inputs;
+    const { core } = await runScript(begin, { github, context });
+    expect(core.outputs.head_sha).toBe(headSha);
+    if (change === 'push') pr.head.sha = 'b'.repeat(40);
+    if (change === 'base') pr.base.sha = 'c'.repeat(40);
+    if (change === 'edit') pr.title += ' altered';
+    if (change === 'contract') issue.labels = [];
+    if (change === 'review') github.state.reviews = {};
+    if (change === 'engineering')
+      await seedQualityStatus(github, pr, 'pending');
+    if (change === 'draft') pr.draft = true;
+    if (change === 'retry') await acceptance.schedule({ ...args, retry: true });
+    const result = await runScript(finish, {
+      github,
+      context,
+      env: securityEnv(core.outputs)
+    });
+    expect(result.core.failed).toHaveLength(1);
+    expect(
+      github.state.statuses[headSha].find((s) => s.context === 'gate/security')
+        .state
+    ).not.toBe('success');
+    expect(github.comments(12)[0]).not.toContain('approve and merge');
+  });
+
+  it('does not start final checks by manual dispatch before acceptance or during a repair', async () => {
+    const { args, pr, start } = await delivery();
+    const { github, context, headSha } = args;
+    const check = async () => {
+      const result = await runScript(begin, {
+        github,
+        context: {
+          ...context,
+          payload: {
+            ...context.payload,
+            inputs: { pr_number: '42', head_sha: headSha }
+          }
+        }
+      });
+      expect(result.core.failed).toHaveLength(1);
+      expect(result.core.outputs.head_sha).toBeUndefined();
+    };
+    await check();
+    await start();
+    await check();
+    await acceptance.publish({ ...args, result: report() });
+    github.state.pulls.push(
+      makePR({
+        number: 44,
+        base: pr.head.ref,
+        labels: ['security-remediation']
+      })
+    );
+    await check();
+  });
+
+  it.each(['failure', 'cancelled'])(
+    'keeps a %s final result separate and permits a manual retry on the accepted SHA',
+    async (result) => {
+      const { args, start, pr, state } = await delivery();
+      const { github, context, headSha } = args;
+      pr.base.sha = 'a'.repeat(40);
+      await start();
+      await acceptance.publish({ ...args, result: report() });
+      context.payload.inputs = github.state.dispatches.at(-1).inputs;
+      const { core } = await runScript(begin, { github, context });
+      await runScript(finish, {
+        github,
+        context,
+        env: { ...securityEnv(core.outputs), GATE_RESULT: result }
+      });
+      expect(github.state.statuses[headSha][0]).toMatchObject({
+        context: 'gate/security',
+        state: result === 'failure' ? 'failure' : 'error'
+      });
+      expect(state()).toBe('success');
+      expect(github.comments(12)[0]).toContain(
+        'gh workflow run gate-security.yml'
+      );
+      await acceptance.schedule({ ...args, waitingOnly: true });
+      expect(github.state.dispatches).toHaveLength(2);
+      context.payload.inputs = { pr_number: '42', head_sha: headSha };
+      expect(
+        (await runScript(begin, { github, context })).core.outputs.head_sha
+      ).toBe(headSha);
+    }
+  );
+
+  it('retries a lost security dispatch once without rerunning review or acceptance', async () => {
+    const { args, start, state } = await delivery();
+    await start();
+    const dispatch = vi.fn().mockRejectedValue(new Error('unavailable'));
+    args.github.rest.actions.createWorkflowDispatch = dispatch;
+    await expect(
+      acceptance.publish({ ...args, result: report() })
+    ).rejects.toThrow('unavailable');
+    const sweep = () => acceptance.schedule({ ...args, waitingOnly: true });
+    await expect(sweep()).rejects.toThrow('unavailable');
+    await sweep();
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(state()).toBe('success');
+    expect(args.github.state.statuses[args.headSha][0]).toMatchObject({
+      context: 'gate/security',
+      state: 'error'
+    });
   });
 
   it('detects revoked approval, a new dependency or a different approved revision on the same SHA', async () => {
@@ -1025,6 +1226,11 @@ describe('independent acceptance', () => {
     expect(state()).toBe('error');
     await acceptance.framework(args);
     expect(state()).toBe('success');
+    expect(github.state.statuses[pr.head.sha][0]).toMatchObject({
+      context: 'gate/security',
+      state: 'success',
+      description: expect.stringContaining('not applicable')
+    });
     expect(github.qualityStatuses(pr.head.sha)[0].description).toContain(
       'not applicable'
     );
@@ -1065,6 +1271,12 @@ describe('independent acceptance', () => {
     );
     expect(state()).toBe('success');
     expect(github.comments(42)[0]).toContain('2/2 passed');
+    await acceptance.schedule(args);
+    await acceptance.schedule({ ...args, waitingOnly: true });
+    expect(github.state.dispatches.map((d) => d.workflow_id)).toEqual([
+      gate,
+      'gate-security.yml'
+    ]);
     expect(core.outputs.correct).toBeUndefined();
   });
 
@@ -1104,7 +1316,9 @@ describe('independent acceptance', () => {
     pr.user = { login: 'dev' };
     await acceptance.schedule({ ...args, retry: true });
     expect(state()).toBe('success');
-    expect(args.github.state.dispatches).toEqual([]);
+    expect(args.github.state.dispatches.map((d) => d.workflow_id)).toEqual([
+      'gate-security.yml'
+    ]);
   });
 
   it('invalidates changed criteria, ignoring a spoofed approval', async () => {

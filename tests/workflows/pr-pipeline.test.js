@@ -52,7 +52,7 @@ describe('pr-pipeline.yml structure', () => {
     );
   });
 
-  const GATE_JOBS = ['metadata', 'lint', 'build', 'tests', 'security', 'docs'];
+  const GATE_JOBS = ['metadata', 'lint', 'build', 'tests', 'docs'];
 
   it('auto-fixes lint first, then runs every gate in parallel', () => {
     expect(wf.jobs.autofix.needs).toEqual(['context']);
@@ -71,6 +71,8 @@ describe('pr-pipeline.yml structure', () => {
       );
     }
     expect(wf.jobs.dispatcher).toBeUndefined();
+    expect(wf.jobs.security).toBeUndefined();
+    expect(wf.jobs.verdict.needs).not.toContain('security');
   });
 
   it('commits lint auto-fixes to a stacked branch, never to the feature branch, and never fails on them', () => {
@@ -506,13 +508,12 @@ describe('pr-pipeline.yml autofix job', () => {
   });
 });
 
-const ALL_GATES = ['metadata', 'lint', 'build', 'tests', 'security', 'docs'];
+const ALL_GATES = ['metadata', 'lint', 'build', 'tests', 'docs'];
 const JOB_GATE = {
   metadata: 'metadata',
   lint: 'lint',
   build: 'build',
   tests: 'tests',
-  security: 'security',
   docs: 'docs'
 };
 
@@ -612,19 +613,18 @@ describe('pr-pipeline.yml verdict job', () => {
     'marks a %s gate that never recorded a result as errored',
     async (result) => {
       const { status, gates } = await verdict({
-        results: { security: result },
+        results: { tests: result },
         recorded: {
           metadata: 'success',
           lint: 'success',
           build: 'success',
-          tests: 'success',
           docs: 'success'
         }
       });
-      expect(gates.security.state).toBe('error');
-      expect(gates.security.description).toContain(`(${result})`);
+      expect(gates.tests.state).toBe('error');
+      expect(gates.tests.description).toContain(`(${result})`);
       expect(status.state).toBe('failure');
-      expect(status.description).toMatch(/^Failed: Security/);
+      expect(status.description).toMatch(/^Failed: Tests/);
     }
   );
 
@@ -636,7 +636,6 @@ describe('pr-pipeline.yml verdict job', () => {
         lint: 'success',
         build: 'success',
         tests: 'success',
-        security: 'success',
         docs: 'pending'
       }
     });
@@ -802,11 +801,11 @@ describe('pr-pipeline.yml context job: relay merge pushes', () => {
 
   it('checks every gate together when the last repair lands on passing gates', async () => {
     const world = repairWorld({
-      commits: [{ sha: MERGE_1, message: relayMerge(31, ['security']) }]
+      commits: [{ sha: MERGE_1, message: relayMerge(31, ['lint']) }]
     });
     await seedGateResults(world.github, world.before, {
       ...ALL_PASSED_GATES,
-      security: 'failure'
+      lint: 'failure'
     });
     const { outputs, github, core } = await resolvePush(world);
     expect(outputs).toMatchObject({

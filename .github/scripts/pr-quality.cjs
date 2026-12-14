@@ -23,7 +23,6 @@ const GATES = [
   { id: 'lint', name: 'Lint', workflow: 'gate-lint.yml' },
   { id: 'build', name: 'Build', workflow: 'gate-build.yml' },
   { id: 'tests', name: 'Tests', workflow: 'gate-tests.yml' },
-  { id: 'security', name: 'Security', workflow: 'gate-security.yml' },
   { id: 'docs', name: 'Docs', workflow: 'gate-docs.yml' }
 ];
 
@@ -568,10 +567,9 @@ function recheckTrailer(gates) {
 function parseRecheckTrailer(message) {
   const match = RECHECK_TRAILER_RE.exec(message || '');
   if (!match) return null;
-  return match[1]
-    .split(',')
-    .map((id) => id.trim())
-    .filter((id) => gateById(id));
+  const ids = match[1].split(',').map(id => id.trim());
+  // Older relay commits named only Security. They must also restart engineering.
+  return ids.includes('security') ? GATES.map(g => g.id) : ids.filter(id => gateById(id));
 }
 
 /**
