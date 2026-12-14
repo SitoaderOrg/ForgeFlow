@@ -269,6 +269,9 @@ issue closure is not evidence of delivery.
 
 ## First live pilot
 
+Use the [scenario guide](factory-scenarios.md) to separate repeatable offline
+checks from cases that need human judgment or hosted execution.
+
 Before relying on branch rules, confirm the installed versions and run these
 cases with an authorized Copilot account. Agent runs may incur charges.
 

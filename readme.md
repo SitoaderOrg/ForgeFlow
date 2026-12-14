@@ -19,14 +19,14 @@ See [setup, issue format, evidence and recovery](docs/intent-to-acceptance.md). 
 
 ### End-to-End PR Quality Flow
 
-1. **Gate: PR metadata**: Validates PR metadata, templates, and branch rules. All six gates (1–6) run in parallel after a deterministic `eslint --fix`/`prettier --write` autofix (proposed as a stacked PR and auto-merged, like every automated change), so every failure is found in the first run.
+1. **Gate: PR metadata**: Validates PR metadata, templates and branch rules. The full pipeline runs six gates in parallel after the lint autofix stage. The relay checks proposed repairs before merging them into the feature branch.
 2. **Linters & Static Formatters**: Prettier, ESLint, Stylelint, `gofmt` (runs standard linters).
-3. **Polyglot Build Verification**: Verifies compilation and build artifacts across ecosystems (TypeScript, Go, Rust, Java, .NET) for every app under `apps/` that the PR changes.
-4. **Automated Testing & Coverage**: Executes each changed app's test runner with diff-scoped coverage (configurable threshold, defaulting to 80%).
-5. **GitHub Security & Quality**: Native CodeQL static analysis (SARIF findings gated by security severity), Dependency Review, and GitHub Secret Protection (secret scanning and push protection).
+3. **Build Verification**: Runs recognized build or compilation commands in changed apps. Confirm the actual commands during onboarding.
+4. **Automated Testing & Coverage**: Runs supported app test suites. Test selection and coverage enforcement depend on the runner; the configured coverage target defaults to 80%.
+5. **GitHub Security & Quality**: The PR gate evaluates [diff-attributed CodeQL results](docs/security.md) and Dependency Review. Repository-wide reporting and GitHub push protection are separate.
 6. **Documentation Drift Verification**: Detects when application code changes without documentation and hands the semantic decision to the documentation agent.
 7. **Autonomous `gh-aw` Remediation Loops**: Failing gates dispatch the matching agent with the concrete findings (bounded attempts); agents propose stacked PRs or metadata fixes but never mark a gate as passed (see [Remediation Chaining](docs/remediation-chaining.md)).
-8. **Automated Consolidation & Per-Gate Recheck**: The remediation relay squashes each stacked PR into the feature branch with a full audit trail. While other repairs are still in flight, it re-checks only the gate that was repaired, carrying the other gates' `gate/<id>` results over. A gate still failing after its repair fails `pr-quality`. The last repair on top of passing gates, and every Copilot review fix, goes straight to one full run of all gates together, which confirms the combined fixes.
+8. **Automated Consolidation & Per-Gate Recheck**: The relay squashes eligible, in-scope repairs into the feature branch. It rechecks repaired gates while others are in flight. Carried results never grant final success: the last repair and every review fix need a full check.
 9. **Semantic Review**: Once the `pr-quality` status is green, GitHub Copilot reviews the PR; the review-comments fixer addresses all of its comments at once in one stacked PR (one automatic round, every gate re-checked, each Copilot thread answered), and, if every comment was applied, Copilot confirms the final commit with one more review.
 10. **Acceptance & Human Merge**: `gate/acceptance` checks the approved issue independently of engineering quality. A demonstrated mismatch can trigger one correction request on a Copilot PR. Only stacked remediation PRs are merged automatically into the feature branch; a maintainer approves and merges the parent.
 
@@ -123,7 +123,7 @@ To put a project under ForgeFlow, add it as a new folder in `apps/` (see [apps/R
 Framework commands (repository root, after `npm ci`):
 
 - **Lint**: `npm run lint` (ESLint, Prettier, HTMLHint — the same configs Super-Linter uses in CI); `npm run lint:fix` to auto-fix.
-- **Test the CI/CD workflows**: `npm run test:workflows` (offline scenario tests for the pipeline, gates, relay and agents; see [Testing the workflows](docs/remediation-chaining.md#testing-the-workflows)).
+- **Test the factory**: `npm run test:workflows` runs offline checks. See the [scenario guide](docs/factory-scenarios.md) for expected decisions, suite names and hosted checks.
 
 #### Sample application: Ferret Heist (`apps/ferret-heist`)
 
