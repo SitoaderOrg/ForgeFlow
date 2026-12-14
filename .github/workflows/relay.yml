@@ -150,6 +150,7 @@ jobs:
 
             let merged = 0;
             const superseded = new Set();
+            let supersededSecurity = false;
 
             // A stacked PR that conflicts with the parent branch was built on a commit that other
             // repairs (or the author) have changed since. Rather than resolving conflict markers,
@@ -180,8 +181,10 @@ jobs:
               await github.rest.pulls.update({ owner, repo, pull_number: pr.number, state: 'closed' });
               await github.rest.git.deleteRef({ owner, repo, ref: `heads/${pr.head.ref}` })
                 .catch(e => core.warning(`Could not delete branch '${pr.head.ref}': ${e.message}`));
-              gates.forEach(g => superseded.add(g));
-              const gateNames = gates.map(g => quality.GATES.find(x => x.id === g).name).join(', ');
+              if (label === 'security-remediation') supersededSecurity = true;
+              else gates.forEach(g => superseded.add(g));
+              const gateNames = label === 'security-remediation' ? 'Security' :
+                gates.map(g => quality.GATES.find(x => x.id === g).name).join(', ');
               await github.rest.issues.createComment({
                 owner, repo, issue_number: parent.number,
                 body: [
@@ -316,6 +319,17 @@ jobs:
               }
             }
 
+            // No new commit: retry only a superseded repair's failed, still-accepted comparison.
+            // If the head changed, its own pipeline owns the next security handoff.
+            if (!merged && !superseded.size && supersededSecurity) {
+              const { securityTarget, dispatchSecurity } = require('./.github/scripts/acceptance.cjs');
+              const target = await securityTarget({ github, context, core, prNumber: parent.number, headSha: headBefore });
+              if (target?.security?.state === 'failure' && target.security.description.includes(`[acceptance ${target.acceptanceId}]`)) {
+                await dispatchSecurity(target);
+                return summary(`Rechecking security after a superseded repair for #${parent.number}.`);
+              }
+              return summary(`No current failed security comparison to retry for #${parent.number}.`);
+            }
             // A failed or no-op security repair must not restart the upstream pipeline.
             if (!merged && !superseded.size && quality.isSecurityRepair(process.env.SOURCE)) {
               return summary(`No security repair merged for #${parent.number}. Inspect gate/security before retrying.`);

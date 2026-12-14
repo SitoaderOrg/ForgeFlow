@@ -68,7 +68,8 @@ jobs:
                 (security?.state !== 'pending' || !security.description.includes(`[acceptance ${acceptance_id}]`))) {
               return core.notice('Security already handled for this acceptance.');
             }
-            if ((await remediationInProgress({ github, context, branch: pr.head.ref })).length) {
+            // A relay may still be finishing the handoff after closing a superseded repair.
+            if ((await remediationInProgress({ github, context, branch: pr.head.ref, includeRelays: false })).length) {
               await securityStatus(target, 'error', 'Repairs in progress. Wait for the updated PR.');
               return core.setFailed('Cannot run security during a repair.');
             }

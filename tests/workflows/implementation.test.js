@@ -1129,6 +1129,52 @@ describe('independent acceptance', () => {
     }
   );
 
+  it('rechecks a superseded security repair only while its failed comparison is current', async () => {
+    const { args, start, pr } = await delivery();
+    const { github, context, headSha } = args;
+    await start();
+    await acceptance.publish({ ...args, result: report() });
+    const final = github.state.dispatches.at(-1);
+    const target = await acceptance.securityTarget(args);
+    await acceptance.securityStatus(target, 'failure', 'Not passed');
+    const repair = makePR({
+      number: 43,
+      branch: 'fix/repair',
+      base: pr.head.ref,
+      labels: ['security-remediation']
+    });
+    repair.head.repo = pr.head.repo;
+    repair.user = { login: 'github-actions[bot]' };
+    repair.mergeable = false;
+    pr.changed_files = repair.changed_files = 1;
+    github.state.pulls.push(repair);
+    github.rest.pulls.listFiles = async () => ({
+      data: [{ filename: 'apps/demo/game.js' }]
+    });
+    await runScript(
+      getScript(
+        'relay.yml',
+        'auto-merge-stacked',
+        'Consolidate Stacked PRs & Recheck'
+      ),
+      {
+        github,
+        context,
+        env: {
+          INPUT_BRANCH: pr.head.ref,
+          SOURCE: 'Fix: CodeQL alerts (run 10)',
+          AGENT_RESULT: 'success'
+        }
+      }
+    );
+    expect(github.labels(43)).toContain(quality.SUPERSEDED_LABEL);
+    expect(github.state.dispatches.slice(1)).toEqual([final, final]);
+    expect(github.state.statuses[headSha][0]).toMatchObject({
+      context: 'gate/security',
+      state: 'pending'
+    });
+  });
+
   it('retries a lost security dispatch once without rerunning review or acceptance', async () => {
     const { args, start, state } = await delivery();
     await start();

@@ -328,4 +328,4 @@ async function correct({ github, context, core }) {
   });
 }
 
-module.exports = { schedule, publish, correct, reconcile, framework, status, contractFor, HANDOFF, securityTarget, securityStatus };
+module.exports = { schedule, publish, correct, reconcile, framework, status, contractFor, HANDOFF, securityTarget, securityStatus, dispatchSecurity };
