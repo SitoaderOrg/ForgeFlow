@@ -3,7 +3,7 @@ run-name: "Issue: Assign Copilot · Issue #${{ github.event.issue.number || inpu
 
 on:
   issues:
-    types: [labeled, closed]
+    types: [labeled, unlabeled, edited, closed]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -51,6 +51,30 @@ jobs:
               d.state === 'open' && d.labels.some(l => l.name === 'ready-for-agent') &&
               !d.assignees.some(a => /^(copilot|copilot-swe-agent)(\[bot\])?$/i.test(a.login))
             ).map(d => d.number);
+
+  reconcile:
+    name: Recheck linked delivery
+    if: >-
+      (github.event.action == 'unlabeled' && github.event.label.name == 'ready-for-agent') ||
+      (contains(github.event.issue.labels.*.name, 'ready-for-agent') &&
+       (github.event.action == 'closed' || github.event.action == 'edited' ||
+        (github.event.action == 'labeled' && contains(fromJSON('["needs-info","needs-planning","needs-approval"]'), github.event.label.name))))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { issueChanged } = require('./.github/scripts/contract.cjs');
+            await issueChanged({ github, context, core });
 
   assign:
     needs: targets

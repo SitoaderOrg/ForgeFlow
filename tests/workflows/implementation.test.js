@@ -6,11 +6,14 @@ import {
   createGitHub,
   getScript,
   loadWorkflow,
-  runScript
+  makePR,
+  runScript,
+  seedQualityStatus
 } from './helpers/harness.js';
 
 const require = createRequire(import.meta.url);
 const contract = require('../../.github/scripts/contract.cjs');
+const acceptance = require('../../.github/scripts/acceptance.cjs');
 const readiness = require('../../.github/scripts/readiness.cjs');
 const bot = { login: 'copilot-swe-agent[bot]' };
 const label = { name: 'ready-for-agent' };
@@ -317,5 +320,332 @@ describe('ready-for-agent handoff', () => {
       'AC1',
       'AC2'
     ]);
+  });
+});
+
+async function delivery() {
+  const { issue, core, graph } = intake();
+  const pr = makePR({
+    number: 42,
+    body: 'Closes #12',
+    branch: 'copilot/add-pause'
+  });
+  pr.user = bot;
+  pr.head.repo = { full_name: 'octo/demo' };
+  const github = createGitHub({ pulls: [pr] });
+  const context = createContext();
+  const links = {
+    nodes: [{ number: 12, repository: { nameWithOwner: 'octo/demo' } }],
+    pageInfo: { hasNextPage: false }
+  };
+  github.graphql = async () => ({
+    repository: {
+      issue: graph,
+      pullRequest: { closingIssuesReferences: links }
+    }
+  });
+  github.rest.issues.get = async () => ({ data: issue });
+  github.state.comments.push({
+    id: 99,
+    user: { login: 'github-actions[bot]' },
+    body: `<!-- forgeflow:approved:${(await contract.eligibility({ github, context, issue })).hash} -->`,
+    issue_number: 12
+  });
+  github.state.reviews = {
+    42: [
+      {
+        user: { login: 'copilot-pull-request-reviewer[bot]' },
+        commit_id: pr.head.sha
+      }
+    ]
+  };
+  await seedQualityStatus(github, pr, 'success');
+  const args = { github, context, core, prNumber: 42, headSha: pr.head.sha };
+  const state = () =>
+    github.state.statuses[pr.head.sha].find(
+      (s) => s.context === 'gate/acceptance'
+    )?.state;
+  const start = async () => {
+    await acceptance.schedule(args);
+    context.payload.inputs = github.state.dispatches[0]?.inputs;
+  };
+  return { args, start, issue, state, links, graph, pr: github.pr(42) };
+}
+
+const report = (second = 'passed', scope = 'passed') =>
+  JSON.stringify({
+    items: [
+      {
+        type: 'noop',
+        message: JSON.stringify([
+          {
+            id: 'AC1',
+            state: 'passed',
+            evidence: 'Clock unchanged in tick test'
+          },
+          {
+            id: 'AC2',
+            state: second,
+            evidence: 'Resume score observed in browser'
+          },
+          { id: 'Scope', state: scope, evidence: 'Timer diff reviewed' },
+          { id: 'Maintainability', state: 'passed', evidence: 'Reuses timer' },
+          { id: 'Review guide', state: 'passed', evidence: 'Inspect timer.js' }
+        ])
+      }
+    ],
+    errors: []
+  });
+
+describe('independent acceptance', () => {
+  it('recovers a lost review handoff once and reports a second timeout', async () => {
+    const { args, state } = await delivery();
+    const { github, headSha } = args;
+    const sweep = () => acceptance.schedule({ ...args, waitingOnly: true });
+    github.state.statuses[headSha][0].updated_at = '2020-01-01T00:00:00Z';
+    await sweep();
+    await sweep();
+    expect(state()).toBe('pending');
+    github.state.statuses[headSha][0].updated_at = '2020-01-01T00:00:00Z';
+    await sweep();
+    expect(state()).toBe('error');
+    expect(github.state.dispatches).toEqual([
+      expect.objectContaining({
+        workflow_id: 'review-request.yml',
+        inputs: { pr_number: '42' }
+      })
+    ]);
+    expect(github.comments(12)[0]).toContain('retry_acceptance=true');
+  });
+
+  it('distinguishes a closing merge from manual closure in the delivery comment', async () => {
+    for (const closer of [
+      null,
+      { ...merged, number: 42, headRefOid: 'a'.repeat(40) }
+    ]) {
+      const { args, issue, graph } = await delivery();
+      issue.state = 'closed';
+      args.context.payload = {
+        ...args.context.payload,
+        issue,
+        action: 'closed'
+      };
+      graph.closedByPullRequestsReferences = {
+        nodes: [],
+        pageInfo: { hasNextPage: false }
+      };
+      graph.timelineItems.nodes = [{ closer }];
+      await contract.issueChanged(args);
+      expect(args.github.comments(12)[0]).toContain(
+        closer
+          ? 'Merged into the default branch'
+          : 'Closed without verified delivery'
+      );
+    }
+  });
+
+  it('keeps one delivery comment and invalidates green evidence when the approved issue is edited', async () => {
+    const { args, issue, start, state, graph } = await delivery();
+    const { github, headSha, context } = args;
+    const spoof = {
+      id: 101,
+      issue_number: 12,
+      user: { login: 'dev' },
+      body: github.comments(12)[0]
+    };
+    github.state.comments.push(spoof);
+    await start();
+    await acceptance.publish({ ...args, result: report() });
+    await acceptance.reconcile(args);
+    expect(state()).toBe('success');
+    expect(github.comments(12)).toHaveLength(2);
+    expect(github.comments(12)[0]).toContain('approve and merge');
+    expect(spoof.body).not.toContain('ForgeFlow delivery');
+    issue.title = 'Change the requested behavior';
+    graph.closedByPullRequestsReferences = {
+      nodes: [{ repository, number: 42, headRefOid: headSha }],
+      pageInfo: { hasNextPage: false }
+    };
+    context.payload = { ...context.payload, issue, action: 'edited' };
+    await contract.issueChanged(args);
+    expect(state()).toBe('error');
+    expect(github.comments(12)[0]).toContain('Approval expired');
+    expect(github.state.dispatches).toHaveLength(1);
+  });
+
+  it('detects revoked approval, a new dependency or a different approved revision on the same SHA', async () => {
+    for (const change of ['label', 'prerequisite', 'reapproval']) {
+      const { args, start, state, issue, graph } = await delivery();
+      await start();
+      await acceptance.publish({ ...args, result: report() });
+      if (change === 'label') issue.labels = [];
+      if (change === 'prerequisite') {
+        graph.blockedBy.nodes = [prerequisite(8)];
+        graph.issueDependenciesSummary.totalBlockedBy = 1;
+      }
+      if (change === 'reapproval') {
+        graph.timelineItems.nodes[0].id = 'new-approval';
+        const { hash } = await contract.eligibility({ ...args, issue });
+        args.github.state.comments[0].body = `<!-- forgeflow:approved:${hash} -->`;
+      }
+      await acceptance.reconcile(args);
+      expect(state(), change).toBe('error');
+    }
+  });
+
+  it('reports failed or expired reviews, resumes on a late review and never corrects missing evidence', async () => {
+    for (const reviewFailed of [false, true]) {
+      const { args, state } = await delivery();
+      const { github, headSha } = args;
+      const reviews = github.state.reviews;
+      github.state.reviews = {};
+      await acceptance.schedule({ ...args, reviewFailed });
+      if (!reviewFailed) {
+        github.state.statuses[headSha][0].updated_at = '2020-01-01T00:00:00Z';
+        await acceptance.schedule({ ...args, waitingOnly: true });
+      }
+      expect(state()).toBe('error');
+      expect(github.comments(12)[0]).toContain('retry_acceptance=true');
+      expect(github.state.dispatches).toEqual([]);
+      github.state.reviews = reviews;
+      await acceptance.schedule({ ...args, waitingOnly: true });
+      expect(github.state.dispatches).toHaveLength(1);
+      expect(args.core.outputs.correct).toBeUndefined();
+    }
+  });
+
+  it('retries an interrupted verification only once, not malformed output', async () => {
+    for (const result of ['', 'invalid']) {
+      const { args, start, state } = await delivery();
+      await start();
+      await acceptance.publish({ ...args, result });
+      await acceptance.schedule({ ...args, waitingOnly: true });
+      if (!result) await acceptance.publish({ ...args, result });
+      await acceptance.schedule({ ...args, waitingOnly: true });
+      expect(args.github.state.dispatches).toHaveLength(result ? 1 : 2);
+      expect(state()).toBe('error');
+      expect(args.core.outputs.correct).toBeUndefined();
+    }
+  });
+
+  it('blocks unrelated work even when all product criteria pass', async () => {
+    const { args, start, state } = await delivery();
+    await start();
+    await acceptance.publish({ ...args, result: report('passed', 'failed') });
+    expect(state()).toBe('failure');
+    expect(args.github.comments(42)[0]).toContain('| Scope | failed');
+    expect(args.core.outputs.correct).toBe('true');
+  });
+  it('pins the reviewed SHA, publishes evidence and does not dispatch twice', async () => {
+    const { args, start, state } = await delivery();
+    const { github, core, headSha } = args;
+    await start();
+    await start();
+    expect(github.state.dispatches).toEqual([
+      expect.objectContaining({
+        workflow_id: gate,
+        ref: 'main',
+        inputs: expect.objectContaining({
+          pr_number: '42',
+          issue_number: '12',
+          head_sha: headSha
+        })
+      })
+    ]);
+    expect(state()).toBe('pending');
+    await runScript(
+      getScript(gate, 'conclusion', 'Publish verified acceptance evidence'),
+      {
+        ...args,
+        env: { RESULT: report() }
+      }
+    );
+    expect(state()).toBe('success');
+    expect(github.comments(42)[0]).toContain('2/2 passed');
+    expect(core.outputs.correct).toBeUndefined();
+  });
+
+  it('waits for a late review and resumes via the review watchdog', async () => {
+    const { args, start, state } = await delivery();
+    const { github } = args;
+    const reviews = github.state.reviews;
+    github.state.reviews = {};
+    await start();
+    expect(state()).toBe('pending');
+    expect(github.state.dispatches).toHaveLength(0);
+    github.state.reviews = reviews;
+    await acceptance.schedule({ ...args, waitingOnly: true });
+    expect(github.state.dispatches[0].workflow_id).toBe(gate);
+  });
+
+  it('does not treat a missing agent contract as an ordinary PR', async () => {
+    const { args, start, state, links, pr } = await delivery();
+    links.nodes = [];
+    await start();
+    expect(state()).toBe('error');
+    pr.user = { login: 'dev' };
+    await acceptance.schedule({ ...args, retry: true });
+    expect(state()).toBe('success');
+    expect(args.github.state.dispatches).toEqual([]);
+  });
+
+  it('invalidates changed criteria, ignoring a spoofed approval', async () => {
+    const { args, start, state, issue } = await delivery();
+    await start();
+    issue.body = body.replace('clock', 'timer');
+    args.github.state.comments.push({
+      user: { login: 'dev' },
+      issue_number: 12,
+      body: `<!-- forgeflow:approved:${contract.digest(issue)} -->`
+    });
+    await acceptance.publish({ ...args, result: report() });
+    expect(state()).toBe('error');
+    expect(args.github.comments(42)).toEqual([]);
+  });
+
+  it('never reports a stale result on a different head', async () => {
+    const { args, pr, start } = await delivery();
+    await start();
+    pr.head.sha = 'b'.repeat(40);
+    await acceptance.publish({ ...args, result: report() });
+    expect(args.github.state.statuses[pr.head.sha]).toBeUndefined();
+    expect(args.github.comments(42)).toEqual([]);
+  });
+
+  it.each([
+    '',
+    'not JSON',
+    report('unknown'),
+    report().replace('Maintainability', 'Scope'),
+    report().replace('Review guide', 'AC3'),
+    report().replace('AC2', 'AC1'),
+    report('unverified')
+  ])(
+    'blocks missing, malformed or unverified results without asking for a correction: %#',
+    async (result) => {
+      const { args, start, state } = await delivery();
+      await start();
+      await acceptance.publish({ ...args, result });
+      expect(state()).toBe('error');
+      expect(args.core.outputs.correct).toBeUndefined();
+    }
+  );
+
+  it('requests at most one Copilot correction per PR and keeps the engineering verdict separate', async () => {
+    const { args, start, state } = await delivery();
+    await start();
+    await acceptance.publish({ ...args, result: report('failed') });
+    expect(state()).toBe('failure');
+    expect(args.core.outputs.correct).toBe('true');
+    args.github.rest.users = {
+      getAuthenticated: async () => ({ data: { id: 123 } })
+    };
+    await acceptance.correct(args);
+    args.github.state.comments.at(-1).user = { id: 123 };
+    await acceptance.correct(args);
+    expect(
+      args.github.comments(42).filter((c) => c.includes('@copilot'))
+    ).toHaveLength(1);
+    expect(args.github.qualityStatuses(args.headSha)[0].state).toBe('success');
   });
 });

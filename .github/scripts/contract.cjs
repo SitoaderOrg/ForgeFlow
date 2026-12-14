@@ -173,4 +173,47 @@ async function resumeWaiting({ github, context, core }) {
   }
 }
 
-module.exports = { approve, assign, approvalFor, blockers, criteria, digest, eligibility, isAgent, isReady, resumeWaiting };
+async function issueChanged({ github, context, core }) {
+  const { issue, action } = context.payload;
+  const args = { github, context, core, issue };
+  const hash = await approvalFor(args);
+  if (!hash) return;
+  const { repository } = await github.graphql(`query($owner:String!, $repo:String!, $number:Int!) {
+    repository(owner:$owner, name:$repo) {
+      issue(number:$number) {
+        closedByPullRequestsReferences(first:100) {
+          nodes { number headRefOid repository { nameWithOwner } }
+          pageInfo { hasNextPage }
+        }
+        timelineItems(last:1, itemTypes:[CLOSED_EVENT]) {
+          nodes { ... on ClosedEvent { closer { ... on PullRequest {
+            number merged baseRefName headRefOid repository { nameWithOwner }
+          } } } }
+        }
+      }
+    }
+  }`, { ...context.repo, number: issue.number });
+  const repo = `${context.repo.owner}/${context.repo.repo}`;
+  const links = repository.issue.closedByPullRequestsReferences;
+  const { reconcile } = require('./acceptance.cjs');
+  for (const pr of links.nodes) {
+    if (pr.repository.nameWithOwner === repo) {
+      await reconcile({ ...args, prNumber: pr.number, headSha: pr.headRefOid });
+    }
+  }
+  if (links.pageInfo.hasNextPage) core.setFailed('Too many closing PRs; review remaining links manually.');
+  const closer = repository.issue.timelineItems.nodes[0]?.closer;
+  const { data: live } = await github.rest.issues.get({ ...context.repo, issue_number: issue.number });
+  if (action === 'closed' && live.state === 'closed') {
+    if (closer?.merged && closer.repository.nameWithOwner === repo && closer.baseRefName === context.payload.repository.default_branch) {
+      await delivery.update({ ...args, hash, pr: { number: closer.number, head: { sha: closer.headRefOid } } },
+        'Merged into the default branch', 'No further action.');
+    } else {
+      await delivery.update({ ...args, hash }, 'Closed without verified delivery', 'Check the closing PR before relying on this prerequisite.');
+    }
+  } else if (live.state === 'open' && (!isReady(live) || blockers(live).length || (await eligibility({ ...args, issue: live })).hash !== hash)) {
+    await delivery.update({ ...args, hash }, 'Approval expired', 'Resolve blockers, review the issue, reapply ready-for-agent and recheck the PR.');
+  }
+}
+
+module.exports = { approve, assign, approvalFor, blockers, criteria, digest, eligibility, isAgent, isReady, resumeWaiting, issueChanged };
