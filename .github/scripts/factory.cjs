@@ -29,6 +29,10 @@ function parseFactory(text) {
   if (protectedAreas.some(area => !policy.delegation['require-human-approval'].includes(area))) {
     throw new Error('FACTORY.md cannot remove mandatory human-review areas.');
   }
+  const branches = policy.conventions.branches;
+  if (branches['agent-prefixes'].some(prefix => branches['allowed-prefixes'].includes(prefix))) {
+    throw new Error('FACTORY.md agent branch prefixes must be separate from ordinary prefixes.');
+  }
   const limits = policy.reviewability;
   if (!(limits['preferred-lines'] < limits['justification-above'] &&
         limits['justification-above'] < limits['approval-above'])) {

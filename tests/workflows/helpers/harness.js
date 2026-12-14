@@ -42,6 +42,16 @@ delegation:
     - security
     - factory
 labels: { clarification: needs-info, planning: needs-planning, approval: needs-approval, authorized: ready-for-agent }
+conventions:
+  branches:
+    allowed-prefixes: [feat, fix, docs, test, refactor, chore, ci, sample]
+    agent-prefixes: [copilot]
+  commits: { conventional: true }
+  pull-requests:
+    conventional-title: true
+    require-linked-issue: true
+    require-acceptance-evidence: true
+    require-review-guide: true
 quality:
   coverage-threshold: 80
   max-complexity: 12
