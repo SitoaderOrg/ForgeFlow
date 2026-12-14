@@ -1,6 +1,10 @@
-# Step 5: GitHub Code Security & Autonomous Remediation
+# Final automated gate: GitHub Code Security
 
-This step implements security gates powered by **GitHub Code Security** combined with specialized, autonomous AI remediation loops for vulnerable dependencies, static code vulnerabilities, and exposed secrets.
+After engineering and Copilot review, successful acceptance dispatches
+`gate-security.yml` on the default branch. Ordinary app PRs without an approved
+contract skip the acceptance agent, not review or security. The gate verifies
+the full head SHA, PR revision, review, approval and acceptance status ID before
+starting and again before reporting the result. Only a human merges the parent.
 
 ---
 
@@ -8,7 +12,8 @@ This step implements security gates powered by **GitHub Code Security** combined
 
 ```mermaid
 flowchart TD
-    BuildPass[Pipeline autofix done] --> SecGate[Security Gate, in parallel with the other gates\n.github/workflows/gate-security.yml]
+    Engineering[Five engineering checks] --> Review[Copilot review] --> Acceptance[Acceptance]
+    Acceptance -->|Passed or not applicable| SecGate[Final gate/security]
     
     subgraph GitHub_Code_Security [GitHub Code Security Engines]
         SecGate --> DepReview[Dependency Review Action\nChecks PR diff for CVEs / license issues]
@@ -16,7 +21,9 @@ flowchart TD
     end
 
     DepReview -->|❌ High/Crit CVE| AddDepLabel[Apply 'dependency-alert' Label]
-    CodeQL -->|❌ Code Vulnerability| AddCodeqlLabel[Apply 'codeql-alert' Label]
+    CodeQL --> Native[GitHub CodeQL results check]
+    Native -->|Failed with actionable app evidence| AddCodeqlLabel[Apply 'codeql-alert' Label]
+    Native & DepReview -->|Both pass| Human[Human approval and merge]
 
     AddDepLabel --> DepFixer[Autonomous Dependency Fixer\n.github/workflows/fix-dependencies.md]
     DepFixer --> BumpDep[Bump to Minimum Secure Versions in Manifest]
@@ -28,7 +35,7 @@ flowchart TD
 
     StackedPRDep & StackedPRCodeql --> AutoMerge[Auto-Merged into Feature Branch\n.github/workflows/relay.yml\nSquashes commit & posts audit link\nGates clear security labels on recheck]
 
-    AutoMerge --> Recheck([Feature Branch Updated & Security gate re-checked alone])
+    AutoMerge -->|New commit| Engineering
 ```
 
 ---
@@ -50,7 +57,7 @@ The deterministic security gate leverages native GitHub Code Security features:
   - Source files in languages CodeQL cannot analyze (e.g. `.php`, `.scala`, `.sh`, `.sql`) are reported as a *Not scanned by CodeQL* notice and in the run summary instead of passing silently; they do not fail the gate.
   - GitHub owns comparison and severity. Configure the **Code Scanning results** check to fail on **Medium or higher** security alerts before rollout. A ruleset threshold is separate from the check threshold. `CODEQL_MIN_SECURITY_SEVERITY` is no longer read.
   - After upload processing, ForgeFlow waits up to a minute for the GitHub Advanced Security app's `CodeQL` check for this PR and SHA, completed since the run began. A successful upload, stale check, missing result or empty alert list cannot certify the PR. [Native comparison has diff limitations](https://docs.github.com/en/code-security/concepts/code-scanning/merge-protection); it is not proof of causality.
-  - Results are uploaded to `refs/pull/<n>/head` for the analyzed commit (also for re-checks dispatched on the branch), so the same scan provides the PR's code scanning alerts, annotations and Copilot Autofix suggestions. Fork PRs only get a read-only token and keep their results in the run.
+  - Results are uploaded to `refs/pull/<n>/head` for the analyzed commit. Forks are not eligible for the same-repository handoff.
   - The same workflow scans `main` on every push and weekly, keeping the default-branch alerts that PR results are compared against.
   - A failing native comparison adds **`codeql-alert`**. Only failure annotations under `apps/` go to the fixer. Missing actionable evidence requires manual inspection, not a repository-wide repair.
 - **GitHub Secret Protection & Scanning**:
@@ -58,7 +65,11 @@ The deterministic security gate leverages native GitHub Code Security features:
   - Repository-wide Secret Scanning alerts are not evaluated per PR: they are not scoped to the PR and `GITHUB_TOKEN` cannot read them. `fix-secrets.md` remains available for a manual run (`workflow_dispatch` with `pr_number`).
 - **Autonomous Label Management**:
   - Each label is independent: if only one check fails, only its specific alert label is attached.
-  - The remediation relay auto-merges the stacked PR into the feature branch and re-runs only the security gate on the new commit (or every gate together, when this was the last repair and the others passed); the security gate clears the labels only if the re-check passes.
+  - A merged security repair restarts engineering, review, acceptance and security. The previous alert labels do not block upstream review. Only a passing recheck clears the corresponding label. A failed or no-change repair leaves `gate/security` red without restarting the pipeline.
+
+For manual retries, use the [default-branch dispatch command](intent-to-acceptance.md#verification-and-recovery).
+It cannot bypass a missing review, failed acceptance or active repair. If the
+base moves during analysis, repeat the comparison against the current base.
 
 ---
 

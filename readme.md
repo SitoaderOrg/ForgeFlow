@@ -13,22 +13,22 @@ Start with `/forge-onboard` to check repository readiness without changing setti
 1. **Describe the outcome.** Use `/forge` in a skill-enabled Copilot client, or open a feature or bug issue directly. The skill gathers relevant app context and available product decisions, challenges ambiguity and drafts one or more issues for approval.
 2. **Review the contract.** One triage assessment checks completeness, duplicates, impact, complexity and risk. Policy can authorize trusted, well-scoped work for one `apps/<app>` path, including explicitly allowed medium risk or size. Otherwise resolve questions, plan smaller slices or ask a maintainer to clear blockers and apply the authorization label.
 3. **Delegate.** A deterministic Action records approval, waits for [native prerequisites](docs/intent-to-acceptance.md#dependencies-and-assignment) to merge and adds Copilot without replacing other assignees. Copilot implements the change and links the issue with `Closes #N`.
-4. **Verify.** Application PRs run engineering checks and a [reviewability budget](docs/metadata.md#reviewability). An independent agent checks approved criteria, scope, maintainability and the final review guide. Require **both** `pr-quality` and `gate/acceptance` before human approval.
+4. **Verify.** Engineering checks include a [reviewability budget](docs/metadata.md#reviewability). Copilot reviews the commit, an independent agent verifies approved outcomes, then Security checks the same commit. Require `pr-quality`, `gate/acceptance` and `gate/security` before human approval.
 
 See [setup, issue format, evidence and recovery](docs/intent-to-acceptance.md). Use `/forge-insights` for an on-demand review of delivery times, recurring mismatches and missing evidence. No separate cloud automation or mandatory spec document is needed.
 
 ### End-to-End PR Quality Flow
 
-1. **Gate: PR metadata**: Validates PR metadata, templates and branch rules. The full pipeline runs six gates in parallel after the lint autofix stage. The relay checks proposed repairs before merging them into the feature branch.
+1. **Gate: PR metadata**: Validates PR metadata, templates and branch rules. The first five gates run in parallel after lint autofix.
 2. **Linters & Static Formatters**: Prettier, ESLint, Stylelint, `gofmt` (runs standard linters).
 3. **Build Verification**: Runs recognized build or compilation commands in changed apps. Confirm the actual commands during onboarding.
 4. **Automated Testing & Coverage**: Runs supported app test suites. Test selection and coverage enforcement depend on the runner; the configured coverage target defaults to 80%.
-5. **GitHub Security & Quality**: The PR gate evaluates [diff-attributed CodeQL results](docs/security.md) and Dependency Review. Repository-wide reporting and GitHub push protection are separate.
-6. **Documentation Drift Verification**: Detects when application code changes without documentation and hands the semantic decision to the documentation agent.
-7. **Autonomous `gh-aw` Remediation Loops**: Failing gates dispatch the matching agent with the concrete findings (bounded attempts); agents propose stacked PRs or metadata fixes but never mark a gate as passed (see [Remediation Chaining](docs/remediation-chaining.md)).
-8. **Automated Consolidation & Per-Gate Recheck**: The relay squashes eligible, in-scope repairs into the feature branch. It rechecks repaired gates while others are in flight. Carried results never grant final success: the last repair and every review fix need a full check.
-9. **Semantic Review**: Once the `pr-quality` status is green, GitHub Copilot reviews the PR; the review-comments fixer addresses all of its comments at once in one stacked PR (one automatic round, every gate re-checked, each Copilot thread answered), and, if every comment was applied, Copilot confirms the final commit with one more review.
-10. **Acceptance & Human Merge**: `gate/acceptance` checks the approved issue independently of engineering quality. A demonstrated mismatch can trigger one correction request on a Copilot PR. Only stacked remediation PRs are merged automatically into the feature branch; a maintainer approves and merges the parent.
+5. **Documentation drift**: Detects application changes without corresponding documentation.
+6. **Repair and recheck**: The [relay](docs/remediation-chaining.md) merges only eligible, in-scope repairs into the feature branch. Targeted checks save time during repairs, but `pr-quality` requires all five checks on the same commit.
+7. **Copilot review**: Review the current head. One automatic repair round per PR addresses comments in a single stacked PR.
+8. **Acceptance**: `gate/acceptance` verifies approved criteria, scope, maintainability and the review guide. A demonstrated mismatch can trigger one correction request on a Copilot PR.
+9. **[Final security](docs/security.md)**: CodeQL and Dependency Review run in parallel. GitHub supplies the native PR comparison. A security fix restarts engineering, review, acceptance and security on the new commit.
+10. **Human approval**: A maintainer reviews the evidence and merges the parent PR.
 
 ### What to review
 
@@ -81,13 +81,13 @@ Workflow files and names share a role prefix, so the Actions sidebar groups them
 - **Gate: Lint & format (`gate-lint.yml`)**: Polyglot linting using Super-Linter (reusable; also `workflow_dispatch`).
 - **Gate: Build (`gate-build.yml`)**: Compiles and builds each changed app in `apps/<app>/` (reusable; also `workflow_dispatch`).
 - **Gate: Tests & coverage (`gate-tests.yml`)**: Polyglot test runner with policy-defined coverage where supported, run inside each changed app in `apps/<app>/` (reusable; also `workflow_dispatch`).
-- **Gate: Security (`gate-security.yml`)**: CodeQL (via `scan-codeql.yml`) and Dependency Review (reusable; also `workflow_dispatch`).
+- **Gate: Security (`gate-security.yml`)**: Dispatched on the default branch for the reviewed and accepted head. [Configure the native check threshold and required statuses](prereqs.md) before rollout.
 - **Scan: CodeQL (`scan-codeql.yml`)**: The repository's only CodeQL configuration (GitHub's default setup stays disabled). Analyzes the PR head for the security gate and uploads the results to the PR; also scans `main` on push and weekly.
 - **Gate: Docs drift (`gate-docs.yml`)**: Fails when application code under `apps/` changes without Markdown documentation in that app, unless the doc agent recorded `docs-not-required` (reusable; also `workflow_dispatch`).
 - **PR scope / Auto Label**: `pr-scope.yml` signals updates targeting `main` without a checkout or token permissions. `auto-label.yml` runs on the default branch, verifies the current PR, adds path labels without removing manual labels, and reports application checks as not applicable only for verified framework-only work without an implementation contract.
-- **Review: request (`review-request.yml`)**: Requests a Copilot code review (once when the gates pass, once more to confirm the review fixes), waits a few minutes to hand the first review's comments to the fixer, and posts consolidated audit summaries (reusable; also `workflow_dispatch`).
+- **Review: request (`review-request.yml`)**: Requests review when engineering passes on a new head, hands the first review's comments to the fixer and posts a consolidated summary.
 - **Review: Copilot intake (`review-intake.yml`)**: When Copilot submits a review, hands all of its open comments to the review-comments fixer in one batch (see [Copilot review comments](docs/remediation-chaining.md#copilot-review-comments)).
-- **Relay: merge stacked fixes (`relay.yml`)**: Dispatched by every agent when it finishes; merges remediation PRs into the feature branch and re-runs only the repaired gate on the new commit (all gates together for the last repair or a review fix). A stacked PR that conflicts with the feature branch is superseded and regenerated once on the current head.
+- **Relay: merge stacked fixes (`relay.yml`)**: Consolidates eligible repairs on the feature branch. The last repair and any review or security fix restart the full pipeline. A conflicting repair may be regenerated once.
 - **Verdict & watchdog (`verdict.yml`)**: Recomputes `pr-quality` after a gate recheck. Its hourly sweep also checks for missed dependency completions, stalled handoffs and stale acceptance.
 - **Shared gate helper (`.github/scripts/remediation.cjs`)**: Label management and deduplicated, budgeted agent dispatch.
 

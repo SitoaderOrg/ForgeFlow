@@ -18,9 +18,9 @@ gh aw compile --validate --no-emit --no-check-update
 
 For the shortest lifecycle replay, run
 `npm run test:workflows -- -t "carries one real policy approval"`.
-It uses the actual policy parser, authorization, metadata, verdict and acceptance
+It uses the actual policy parser, authorization, metadata, verdict, acceptance and final security
 code. GitHub calls, agent reports, review and gate outcomes are simulated. It
-asserts that the original approval reaches acceptance and no parent merge occurs.
+asserts that the original approval reaches final security and no parent merge occurs.
 
 In the tables, a suite name means `tests/workflows/<name>.test.js`.
 **Manual** cases exercise judgment or an actual toolchain. **Hosted** cases
@@ -63,7 +63,7 @@ evidence **unverified**, not passed.
 | ID | Change the input | Expected outcome | Evidence |
 | --- | --- | --- | --- |
 | P01 | Resolve a same-repo or fork event, then replay after a push or with ambiguous identity | Only the matching live PR qualifies. The writer never runs candidate code or reads PR artifacts. | `triage-labeling`, `naming` |
-| P02 | Compare unlinked framework work with mixed work, an app file renamed out, truncated files or a linked implementation | Only complete ordinary framework-only work can receive both not-applicable statuses. | `implementation`, `pr-pipeline` |
+| P02 | Compare unlinked framework work with mixed work, an app file renamed out, truncated files or a linked implementation | Only complete ordinary framework-only work can receive all three not-applicable statuses. | `implementation`, `pr-pipeline` |
 | P03 | Credit a Copilot PR to a human, then remove GitHub's agent event | Genuine agent work can keep its native branch. A branch name alone is not proof. Check normal commits and verified generated exceptions separately. | `implementation`, `gates` |
 | P04 | Omit the closing link, evidence, review path or required size exception | Block; a metadata fixer cannot invent approval, rewrite history or attest to unobserved behavior. | `gates`, `factory` |
 | P05 | Edit a title during preflight or after all gates pass on the same SHA | The old result cannot certify the edit. Recheck metadata-dependent gates before review. | `gates`, `pr-quality` |
@@ -87,9 +87,12 @@ evidence **unverified**, not passed.
 | V03 | Lose a review handoff, deliver a late review or interrupt verification twice | Recover eligible work once. Surface persistent failure; never turn missing evidence into a code correction. | `implementation`, `pr-quality` |
 | V04 | Pass engineering but fail AC2, then repeat; separately return unverified proof | A demonstrated mismatch may trigger one correction. Unverified or malformed evidence blocks without a correction. | `implementation` |
 | V05 | Pass both ACs but include unrelated changes, then alter the approved issue after success | Scope can fail independently. Approval, dependencies, current head and PR revision must still match. | `implementation` |
-| V06 | Complete a pilot on GitHub with an authorized account | Confirm both PR event runs start, native assignment occurs once, and both required statuses plus human review actually restrict merge. Only a human merges the parent. | Hosted |
+| V06 | Complete a pilot on GitHub with an authorized account | Confirm both PR event runs start, native assignment occurs once, and all three required statuses plus human review actually restrict merge. Only a human merges the parent. | Hosted |
 | V07 | Compare a closing merge with manual issue closure | The delivery comment tracks the current approval and distinguishes delivery from closure. | `implementation` |
 | V08 | Run `/forge-insights` on a period with a parent PR, stacked fixes and missing billing data | Count the issue once. Separate intent-to-merge, approval-to-merge and first-pass outcomes. State denominators; never infer costs from elapsed time. | Manual |
+| V09 | Retry before review or acceptance, then repeat delivery of a successful handoff | No early scan. One final run per accepted candidate. The watchdog retries failed dispatch once. | `implementation` |
+| V10 | Change the head, base, review, contract, PR metadata or acceptance during security | Never publish stale success. An interrupted result requires inspection; a manual retry revalidates the candidate. | `implementation` |
+| V11 | Merge a security fix with and without an App token; repeat with no fix | A new commit restarts engineering, review, acceptance and security. A no-op does not restart the cycle. | `relay`, `review`, `pr-pipeline` |
 
 For hosted rollout, follow the [pilot checklist](intent-to-acceptance.md#first-live-pilot).
 An active workflow registration does not prove the event was allowed to start.

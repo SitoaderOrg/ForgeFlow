@@ -36,10 +36,11 @@ An active workflow name does not prove the latest local edits are deployed.
    requests read/write. Arrange rotation. Never paste it into issues or commits.
    Only the assignment step and the one correction request use this token and
    act as that user. Neither agent receives it.
-4. Once both statuses appear on an app PR, require `pr-quality` **and**
-   `gate/acceptance` from GitHub Actions in your merge rules. Keep human approval.
+4. Verify the [Code Scanning threshold](../prereqs.md#static-analysis--secret-protection)
+   before rollout. Require `pr-quality`, `gate/acceptance` and `gate/security`
+   from GitHub Actions in your merge rules. Keep human approval.
    For ordinary framework-only PRs the labeling workflow confirms the diff
-   and reports both checks as not applicable. This is not a framework test.
+   and reports all three checks as not applicable. This is not a framework test.
    An approved implementation or Copilot PR cannot use this shortcut. For one
    without app changes, review its scope, run **PR Pipeline** on the PR head
    with `force=true`, then retry acceptance. Plan separately for app forks:
@@ -224,7 +225,7 @@ a [review guide and size justification when required](metadata.md#reviewability)
 Report unrelated discoveries under **Additional observations**, not in the
 implementation. If a necessary change expands scope, pause for a new decision.
 The gate uses GitHub's closing links, not incidental mentions. Human PRs with no
-approved issue receive a not-applicable success without running an agent.
+approved issue skip the acceptance agent, not Copilot review or final security.
 Unlinked Copilot implementation PRs are blocked.
 
 After engineering checks and review, the default-branch workflow checks out
@@ -241,7 +242,18 @@ or human judgment.
 | Pending | Wait for review or verification. Check Copilot review availability if missing. Intake and the hourly watchdog pick up late reviews. |
 | Failure | With repairs enabled, a demonstrated mismatch with complete evidence on a Copilot PR gets at most one `@copilot` correction request. A new push re-enters the pipeline. Missing evidence or further failures need a human. |
 | Error | Inspect the report and run log. Restore the link, reapprove changed requirements or supply reproducible evidence for unverified behavior. Missing evidence does not trigger rewriting code. |
-| Success | Check the report and engineering status, then review and merge manually. |
+| Success | Wait for [final security](security.md). Approval and merge are still human decisions. |
+
+Security runs on the default branch against the reviewed SHA. The watchdog
+retries a failed dispatch once. For a failed or interrupted check, inspect
+the run and any pending repairs. Retry only the accepted commit:
+
+```sh
+gh workflow run gate-security.yml -f pr_number=42 -f head_sha="$(gh pr view 42 --json headRefOid --jq .headRefOid)"
+```
+
+A new commit, including a security repair, goes back through engineering,
+Copilot review and acceptance before Security runs again.
 
 If review cannot be requested, check Copilot review access. A review still
 pending after an hour turns into an actionable error at the next sweep; a
@@ -263,7 +275,7 @@ and recheck before merging. If PR metadata changed, force **PR Pipeline**
 on the head branch first.
 
 **Done** means the approved behavior is evidenced on the current head,
-engineering checks pass, outstanding review decisions are resolved, and a
+engineering and security checks pass, outstanding review decisions are resolved, and a
 human approves and merges the closing PR into the default branch. Manual
 issue closure is not evidence of delivery.
 
@@ -281,7 +293,8 @@ cases with an authorized Copilot account. Agent runs may incur charges.
 | Reproduce a small bug | One assignment, linked draft, regression evidence, human merge and issue closure |
 | Leave a feature ambiguous | Clarification before approval; no coding session |
 | Approve a dependent issue first | No assignment until the prerequisite's closing PR merges; only one assignment afterwards |
-| Pass engineering but miss an outcome | Acceptance blocks merge; at most one correction for a demonstrated mismatch |
+| Pass engineering but miss an outcome | Acceptance blocks security and merge; at most one correction for a demonstrated mismatch |
+| Accept a documentation change | One final security run, processed CodeQL comparison for the PR head, three required statuses and no automatic parent merge |
 
 Use `/forge-insights` on demand to measure approval-to-merge time, first-pass
 outcomes and recurring gaps from GitHub data. Review suggested changes to skills

@@ -21,7 +21,7 @@ The framework therefore chains every hop explicitly with `workflow_dispatch`:
 
 ```mermaid
 flowchart LR
-    PR[pull_request event\nopened / synchronize] --> Pipeline[pr-pipeline.yml\ncontext → autofix → 6 gates in parallel → verdict]
+    PR[pull_request event\nopened / synchronize] --> Pipeline[pr-pipeline.yml\ncontext → autofix → 5 engineering gates → verdict]
     Pipeline -->|autofix changed files:\nstacked PR lint-remediation\ngates wait for the merge| Relay
     Pipeline -->|gate fails| Helper[.github/scripts/remediation.cjs\nlabel + dispatchRemediation]
     Pipeline -->|each gate| Gates[(gate/* commit statuses\n+ *-passed labels)]
@@ -31,10 +31,13 @@ flowchart LR
     Agent -->|conclusion job: hand-off step\nalways, with agent_result\nref = default branch| Relay[relay.yml\nremediation relay]
     Relay -->|squash-merge stacked PRs\naudit comment| Branch
     Relay -->|workflow_dispatch\nrepaired gate only\nwhile other repairs run| Gate[gate workflow\nstandalone re-check]
-    Relay -->|last repair on passing gates\nor a review fix: full check| Pipeline
+    Relay -->|last repair, review or security fix| Pipeline
     Gate -->|gate status + verdict| Status
     Status -->|all green, some carried over:\none final full run| Pipeline
-    Status -->|green| Review([Copilot review +\nhuman approval & merge])
+    Status -->|green| Review[Copilot review] --> Acceptance[gate/acceptance]
+    Acceptance -->|passed or not applicable| Security[gate/security]
+    Security -->|repairable failure| Helper
+    Security -->|green| Human([Human approval and merge])
 ```
 
 ## Check → Repair → Re-check one gate → Final check → Review & merge
@@ -47,9 +50,9 @@ flowchart LR
    to the relay (source `Lint auto-fix (run <id>)`), which squash-merges it. No gate ran on the
    unfixed commit, so the merged commit gets the full check (started natively by the
    [GitHub App](#recommended-github-app-for-bot-pushes) merge, or by the relay re-checking every
-   gate without it). When there is nothing to fix, all six gates
-   — Metadata, Lint, Build, Tests, Security, Docs — run **in parallel**, so every failure is found
-   in the first round. Each gate records its result as a `gate/<id>` commit status on the head SHA
+   gate without it). When there is nothing to fix, five engineering gates
+   — Metadata, Lint, Build, Tests, Docs — run **in parallel**.
+   Each gate records its result as a `gate/<id>` commit status on the head SHA
    (mirrored as a `<id>-passed` label), and the verdict job derives `pr-quality` from them. A
    revision that already has a final verdict is not checked again (re-check it with `-f force=true`
    or *Re-run all jobs*).
@@ -76,19 +79,20 @@ flowchart LR
    Re-checking one gate only pays off while other gates still fail or other repairs are in flight.
    When the **last** repair lands on top of gates that all passed — no agent still running and no
    stacked PR left to merge — the relay merge goes straight to the full check of step 4 instead of
-   re-checking the repaired gate first and then every gate again. A Copilot review fix can touch
-   anything, so it always gets the full check: one pipeline run with the six gates in parallel and
-   one verdict, rather than six standalone gate runs (`fullCheckAfterRepair`).
+   re-checking the repaired gate first and then every gate again. Review and security fixes
+   always get the full check: five engineering gates in parallel and one verdict
+   (`fullCheckAfterRepair`).
 4. **Final check** — when every gate is green but some results were carried over from an earlier
    commit, the verdict dispatches **one** full pipeline run (`force=true`) on the final head, so the
    combined fixes are verified together (a lint fix could break a test). If that run passes,
    `pr-quality` turns green.
-5. **Review & merge** — automation stops here. Only stacked remediation PRs are merged
-   automatically (into the feature branch); the feature PR itself is never auto-merged. Once
-   `pr-quality` is green, the verdict requests a Copilot review (`review-request.yml`). Its
-   comments get one automatic round of fixes, then Copilot confirms the result once more
-   ([Copilot review comments](#copilot-review-comments)); a human gives the final approval and
-   merges.
+5. **Review and acceptance** — `pr-quality` starts [Copilot review](#copilot-review-comments).
+   A current review is required even for an ordinary app PR with no approved issue.
+   [Acceptance](intent-to-acceptance.md#verification-and-recovery) verifies approved work.
+6. **Security and human merge** — On successful acceptance, `gate-security.yml` runs
+   CodeQL and Dependency Review in parallel. The verdict is independent of `pr-quality`.
+   A merged security repair starts over at engineering. A failed or no-change repair
+   leaves security blocked without restarting review. Only a human merges the parent PR.
 
 With four failing gates, the PR is checked once, repaired by four agents, re-checked gate by gate
 (minutes each) while the others are still repairing, and confirmed by one final full run — instead
@@ -98,7 +102,8 @@ of one full pipeline per repair round.
 
 | Piece | Responsibility |
 | :--- | :--- |
-| `pr-pipeline.yml` | Runs on `pull_request` **and** `workflow_dispatch(pr_number, force)`. The context job resolves the PR (number, head/base ref, head SHA, revision), de-duplicates already-checked revisions and sets `pr-quality` to `pending`; the autofix job proposes deterministic lint/format fixes as a stacked PR and hands off to the relay (or marks every `gate/<id>` pending); the six gates run in parallel; the verdict job publishes `pr-quality`. A Bot-sent push made only of relay merges (`Recheck-Gates` trailer) runs the `recheck` job instead of the full check, unless no gate was checked before the merges (the merged autofix) or the merge is the last repair on passing gates or a review fix (`fullCheckAfterRepair`). Human pushes cancel a running check; dispatched and Bot-sent runs queue behind it. |
+| `pr-pipeline.yml` | Runs on `pull_request` or `workflow_dispatch(pr_number, force)`. Resolves the PR and revision, skips duplicate work, proposes lint autofixes and publishes `pr-quality` from five parallel engineering gates. Bot pushes use the relay trailer to choose targeted or full checks. Human pushes cancel a running check; dispatched and Bot-sent runs queue behind it. |
+| `gate-security.yml` | Runs on the default branch for an accepted SHA. Revalidates the candidate before work and publication. Never triggers the engineering verdict itself. |
 | `.github/scripts/remediation.cjs` | Shared helper used by every gate: adds/removes labels and dispatches the matching agent on the PR head branch. It skips dispatch when the agent is already running, when an unmerged stacked remediation PR exists, or when the retry budget is exhausted (then it comments once asking for a human). |
 | `.github/scripts/pr-quality.cjs` | Revision fingerprint and `pr-quality` status; `gate/<id>` statuses and `<id>-passed` labels (`recordGate`, `startGates`); `recheckGates` (re-check repaired gates, carry the others over); `fullCheckAfterRepair` (the last repair on passing gates, or a review fix, gets one full check instead); `evaluateVerdict` (pending / repairing / failure / final check / success); detection of remediation still in progress. |
 | `verdict.yml` | Reusable verdict called by a gate re-checked alone (also `workflow_dispatch(pr_number)`). One verdict per PR at a time (`verdict-<PR>` concurrency group). Once an hour it runs as the watchdog for stalled `pr-quality` statuses. |
@@ -117,7 +122,7 @@ of one full pipeline per repair round.
 | Security — CodeQL (`gate/security`) | `codeql-alert` | `fix-codeql.lock.yml` | Stacked PR (`security-remediation`) |
 | Security — Dependency Review (`gate/security`) | `dependency-alert` | `fix-dependencies.lock.yml` | Stacked PR (`security-remediation`) |
 | Documentation Drift (`gate/docs`) | `docs-required` | `fix-docs.lock.yml` | Stacked PR (`doc-remediation`) or `docs-not-required` decision |
-| — (Copilot code review, after every gate passed) | — | `fix-review-comments.lock.yml` | One stacked PR (`review-remediation`) for all comments; re-checks **every** gate |
+| — (Copilot code review, after engineering passed) | — | `fix-review-comments.lock.yml` | One stacked PR (`review-remediation`) for all comments; re-checks **every** gate |
 
 The build gate (`gate/build`) has no agent: a broken build sets `build-failed` and fails
 `pr-quality` once no other repair is in progress. The other gates still run, so their findings are
@@ -125,7 +130,7 @@ not hidden behind the build failure.
 
 A passing gate adds `<id>-passed` (e.g. `lint-passed`) when its result is for the current PR head;
 any other result removes it. The labels are a convenience view; branch protection should require
-the `pr-quality` status, which is tied to the exact commit.
+`pr-quality`, `gate/acceptance` and `gate/security` on the exact commit.
 
 ## Guard rails
 
@@ -136,7 +141,7 @@ the `pr-quality` status, which is tied to the exact commit.
   corrections remain capped at one each, even with a larger gate budget.
 - **Retry budget**: each gate agent may be dispatched at most `remediation.max-attempts` times
   (default `1`) per PR branch. With the default, a gate that still fails after
-  its repair fails `pr-quality` instead of starting another round. After the budget is spent the PR
+  its repair fails `pr-quality` (or `gate/security` for security repairs) instead of starting another round. After the budget is spent the PR
   gets a single "manual intervention required" comment.
 - **Serialized agents**: all agent jobs share the `gh-aw-copilot-remediation-agents` concurrency
   group (`queue: max`) and back off on HTTP 429, because parallel agents exhaust the Copilot
@@ -280,7 +285,7 @@ status checks.
 
 ## Copilot review comments
 
-Once every gate passed, `review-request.yml` requests a Copilot code review.
+Once engineering passes, `review-request.yml` requests a Copilot code review.
 Its inline comments are not left for the author to click through one by one:
 
 1. **Intake** — `review-intake.yml` runs when Copilot submits the review and hands **every** open
@@ -310,11 +315,11 @@ Its inline comments are not left for the author to click through one by one:
    even after they were resolved or downvoted, so it would raise the skipped point again rather than
    approve. The open comments and the final approval are the author's.
 
-Guard rails: one automatic fix round per PR (any earlier review-comments fixer run on the branch counts),
-and at most two Copilot reviews requested by the automation: the first one, and one confirmation
-after a merged review fix that left no Copilot thread open (`copilotReviewRequest` in `review.cjs`:
-nothing is requested once Copilot reviewed after the last review fix, while a Copilot comment is
-open, or when no review fix was merged). A review fix that
+Guard rails: one automatic fix round per PR. A new head needs a fresh review,
+including after an acceptance correction or security fix. A pending request
+or a completed review on this commit does not trigger another request.
+If a skipped comment prevents confirmation, resolve it and request review manually.
+A review fix that
 conflicts with the branch is superseded like any other stacked PR ([Merge conflicts](#merge-conflicts)):
 every gate is re-checked on the current head and, once they pass, the review-request workflow hands the
 Copilot comments still open (not outdated by the conflicting change) to the review-comments fixer again —
@@ -355,8 +360,8 @@ verdict logic the relay uses (repaired gates re-run, the others carried over). E
 whose re-check was replaced in the concurrency queue are folded in. When no gate was ever checked
 before the merges (the autofix stacked PR is proposed before the gates run), there is nothing to
 carry over and the push gets the full check. So does the last repair on top of passing gates (no
-agent running, no stacked PR left) and a Copilot review fix, which re-checks every gate anyway:
-the six gates run in this one pipeline run, with one verdict. Any other push — human, force-push,
+agent running, no stacked PR left) and any review or security fix:
+the five engineering gates run together with one verdict. Any other push — human, force-push,
 or a mix — gets the full check. Bot-sent pipeline runs queue instead of
 cancelling each other, so a re-check is never lost.
 
@@ -377,6 +382,9 @@ gh workflow run gate-lint.yml --ref feat/my-change -f pr_number=42
 
 # Recompute the pr-quality verdict from the gate statuses
 gh workflow run verdict.yml -f pr_number=42
+
+# Retry final security on the default branch after checking the run and any repairs
+gh workflow run gate-security.yml -f pr_number=42 -f head_sha="$(gh pr view 42 --json headRefOid --jq .headRefOid)"
 
 # Re-run an agent with custom findings
 gh workflow run fix-tests.lock.yml --ref feat/my-change -f pr_number=42 -f findings="tests/foo.test.js fails"

@@ -32,7 +32,8 @@ Navigate to **Settings → Code security and analysis**:
 
 ### Static Analysis & Secret Protection
 - **CodeQL analysis**: Advanced setup only, provided by `.github/workflows/scan-codeql.yml`. Keep **Default setup disabled** (or switch it to Advanced).
-  > **Why**: `scan-codeql.yml` is the repository's single CodeQL configuration: `gate-security.yml` calls it on every PR head and feeds findings to `fix-codeql.md`, and it scans `main` on push and weekly. With default setup enabled, every PR is scanned twice and the workflow's SARIF uploads are rejected.
+  > **Why**: `gate-security.yml` calls the advanced setup only after acceptance. Pushes to `main` and weekly scans maintain the baseline. Default setup would start a separate early scan and reject advanced uploads.
+- **Code Scanning results check**: Configure the security alert failure threshold to **Medium or higher** before switching from `CODEQL_MIN_SECURITY_SEVERITY` (previous default `4.0`). The variable is no longer read. Do not assume the GitHub default covers Medium. Confirm custom thresholds separately.
 - **Copilot Autofix for CodeQL**: Enabled (optional but recommended)
   > **Why**: Generates AI-powered code fix suggestions on CodeQL alerts, which `fix-codeql.md` directly inspects and leverages to assemble defensive patches in stacked remediation PRs.
 - **Secret scanning**: Enabled
@@ -64,7 +65,6 @@ variables no longer override `quality.coverage-threshold` or `remediation.max-at
 Navigate to **Settings → Secrets and variables → Actions**:
 
 ### Variables (Repository Variables)
-- **Migration:** replace `CODEQL_MIN_SECURITY_SEVERITY` with GitHub's **Code Scanning results** check threshold (security alerts: **Medium or higher** to retain the previous default). Verify the threshold before rollout. Native ruleset enforcement is configured separately.
 - `GH_AW_AGENT_MODEL`: (Default: `gpt-4.1`) Copilot model used by all remediation agents (e.g. `gpt-5.3-codex`, `gpt-4.1`).
 - `PIPELINE_WAIT_MINUTES`: (Default: `30`) How long the remediation relay waits for a running pipeline before re-checking gates.
 - `REVIEW_WAIT_MINUTES`: (Default: `15`, max `30`) How long `review-request.yml` waits for the first Copilot review before leaving the hand-over to the watchdog. It checks every 20 seconds and stops as soon as the review arrives, so the full wait is only billed when no review comes.
@@ -85,12 +85,13 @@ GitHub does not block merging on failed checks by default: without a ruleset, a 
 Navigate to **Settings → Rules → Rulesets** (or **Settings → Branches**) and target `main`:
 
 - **Enforcement status**: **Active**, with an empty **Bypass list** (otherwise admins still get "Merge without waiting for requirements")
-- **Require status checks to pass**: after the [live pilot](docs/intent-to-acceptance.md#first-live-pilot), add `pr-quality` and `gate/acceptance` with source **GitHub Actions**.
+- **Require status checks to pass**: after the [live pilot](docs/intent-to-acceptance.md#first-live-pilot), require `pr-quality`, `gate/acceptance` and **`gate/security`** with source **GitHub Actions**. Do not rely on the old two-status rule: it allows merge before security completes.
   - Check: **Require branches to be up to date before merging**
   - Leave **Do not require status checks on creation** unchecked
-  - Require these commit statuses, not the individual stage jobs (`Stage 2: Build`, etc.). `pr-quality` covers engineering checks; `gate/acceptance` covers product behavior. The latter runs separately so an engineering recheck cannot clear failed acceptance.
+  - Require these commit statuses, not the individual stage jobs. They cover engineering, product behavior and final security respectively. A successful CodeQL upload alone is not a verdict.
   - `pr-quality` is always posted with the workflow `GITHUB_TOKEN`, so pinning the source to **GitHub Actions** prevents another app or token from spoofing it. If the name does not appear in the search, type it exactly and add it.
-  - Keep `pr-scope.yml` and `auto-label.yml` enabled. Allow `pull_request` and `workflow_run`; no `pull_request_target` exception is needed. The first run signals an update to a PR targeting `main`. The second uses only trusted default-branch code, verifies the repository, branch and SHA, and checks the complete file list including rename sources. It reports both application statuses as not applicable only on ordinary framework-only PRs. Forks may need approval for the first run. Verify both runs before requiring statuses globally.
+  - Keep `pr-scope.yml` and `auto-label.yml` enabled. Allow `pull_request` and `workflow_run`; no `pull_request_target` exception is needed. The first run signals an update to a PR targeting `main`. The second uses only trusted default-branch code, verifies the repository, branch and SHA, and checks the complete file list including rename sources. It reports all three application statuses as not applicable only on ordinary framework-only PRs. Forks may need approval for the first run. Verify both runs before requiring statuses globally.
+- **Require code scanning results** is a separate native rule, not the check threshold. If enabled for CodeQL, verify its coverage on framework-only PRs first: ForgeFlow does not upload app analysis for those PRs and GitHub can block on missing results.
 - **Require a pull request before merging**: at least 1 approval
   - Check: **Dismiss stale pull request approvals when new commits are pushed**
   - Check: **Require approval of the most recent reviewable push**

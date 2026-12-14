@@ -27,9 +27,9 @@ Without consolidation, autonomous agents running in parallel can overwhelm engin
 
 ```mermaid
 flowchart TD
-    PR[Contributor Opens PR] --> Pipeline[PR Orchestrator Pipeline\n.github/workflows/pr-pipeline.yml\nAll gates in parallel: Metadata, Lint, Build, Tests, Security, Docs]
+    PR[Contributor Opens PR] --> Pipeline[Engineering in parallel: Metadata, Lint, Build, Tests, Docs]
     
-    Pipeline -->|Fails / Alerts| Agents[Remediation Agents Open Stacked PRs\n- Lint Fixes: lint-remediation\n- Unit Tests: test-remediation\n- Security Patches: security-remediation\n- Markdown Docs: doc-remediation]
+    Pipeline -->|Repairable failure| Agents[Remediation agents open stacked PRs]
     
     subgraph Auto_Consolidation [Review & Auto-Consolidation Stage]
         Agents --> AutoMerge[Auto-Merge Stacked PRs\n.github/workflows/relay.yml\nSquash commit per agent, as soon as it finishes]
@@ -37,7 +37,7 @@ flowchart TD
     end
 
     AutoMerge -->|other repairs in flight| SyncBranch[Re-check only the repaired gate\nother gates carried over]
-    AutoMerge -->|last repair or review fix:\nall gates together| Pipeline
+    AutoMerge -->|last repair, review or security fix| Pipeline
     SyncBranch --> Verdict{pr-quality verdict}
     Pipeline --> Verdict
     Verdict -->|all green, some carried over:\none final full run| Pipeline
@@ -55,7 +55,9 @@ flowchart TD
     RequestCopilot -->|Review settled| Acceptance[gate/acceptance: verify approved issue]
     Acceptance -->|Mismatch on Copilot PR: once| Correction[Ask Copilot for a correction]
     Correction --> Pipeline
-    Acceptance -->|Passed or not applicable| DeveloperReview[Developer Final Review & Approval]
+    Acceptance -->|Passed or not applicable| Security[gate/security: CodeQL and Dependency Review]
+    Security -->|Actionable failure| Agents
+    Security -->|Passed| DeveloperReview[Developer Final Review & Approval]
 
     DeveloperReview --> MergeMain([🚀 Human approves & merges into Main])
 ```
@@ -68,7 +70,7 @@ Instead of pinging the developer to manually review and merge 3–4 separate sta
 - **Automatic Ingestion**: Automatically merges valid remediation PRs with labels (`lint-remediation`, `test-remediation`, `security-remediation`, `doc-remediation`, `review-remediation`) targeting the feature branch.
 - **Ready & Squash & Delete**: Marks draft stacked PRs ready, squashes the remediation commit into the developer's feature branch and deletes the temporary agent branch.
 - **Conflicts regenerate, not resolve**: A stacked PR that conflicts with the feature branch (an earlier fix changed the same lines) is closed as `remediation-superseded`; its gate is re-checked on the current head and, if still failing, its agent regenerates the fix there — once, without spending the retry budget. See [Merge conflicts](remediation-chaining.md#merge-conflicts).
-- **Re-check the repaired gate only**: Waits for a running pipeline, then re-runs only the gate the agent repaired (e.g. `gate-tests.yml` for `test-remediation`) on the new commit and carries the other gates' `gate/<id>` results over. It does not wait for other agents — each agent's relay re-checks its own gate. Once every gate is green, one final full pipeline run verifies the combined fixes. When the merge is the last repair on top of passing gates (or a review fix), that full run starts straight away instead of the single-gate re-check. Gate labels are never cleared here — merging a fix is not evidence that it works.
+- **Recheck**: During parallel engineering repairs, only affected gates rerun. The last repair, a review fix or a security fix triggers the full engineering pipeline. Carried results cannot certify the new commit.
 - **Transparent Audit Trail**: Posts a comment directly to the parent PR:
   > **🤖 Autonomous Remediation Auto-Merged**:
   > - **Stacked PR**: [#12 - test: add unit test coverage for PR changes](url)
@@ -81,9 +83,9 @@ Instead of pinging the developer to manually review and merge 3–4 separate sta
 Engineering success is not product acceptance. The review request, late review intake
 and watchdog coordinate the separate [acceptance gate](intent-to-acceptance.md#verification-and-recovery).
 
-Once all automated checks pass and all stacked PRs are settled:
-- **Verifies All Gates Passed**: Confirms zero blocking labels (`needs-metadata`, `lint-failed`, `build-failed`, `test-required`, `docs-required`, `codeql-alert`, `dependency-alert`).
-- **Requests GitHub Copilot Code Review**: Automatically dispatches `@copilot` to perform deep architectural and semantic review — once when the gates first pass, and once more to confirm the review fixes when every comment was applied.
+Once engineering passes and stacked PRs are settled:
+- **Verifies engineering**: Requires `pr-quality` for this revision and checks engineering labels. Previous security alerts do not block a fresh review.
+- **Requests GitHub Copilot Code Review**: Requests review on the current commit unless already pending or reviewed, subject to the skipped-comment rule below.
 - **Waits for the first review**: checks for Copilot's review of the head commit for up to `REVIEW_WAIT_MINUTES` (default 15) and hands its comments to the fixer as soon as it arrives (the intake run is held for approval because Copilot is its actor). It stops early on a new commit or a closed PR; a later review is handed over by the watchdog.
 - **Reports missing reviews**: for approved work, a rejected request blocks acceptance rather than claiming a review was requested. See [recovery and manual retry](intent-to-acceptance.md#verification-and-recovery) for interrupted handoffs.
 - **Posts Consolidated Summary**:
@@ -107,5 +109,5 @@ See [Copilot review comments](remediation-chaining.md#copilot-review-comments) f
 ## 4. Human Final Approval
 
 Only stacked remediation PRs are merged automatically, and only into the feature branch. The feature PR is never merged by automation:
-- **`pr-quality` commit status**: it turns green only when every `gate/<id>` status passed on the head commit itself — carried-over results trigger a final full run first (see [Remediation Chaining](remediation-chaining.md#check--repair--re-check-one-gate--final-check--review--merge)).
-- **Human merge**: check `pr-quality` and `gate/acceptance`, including the final scope, maintainability and review guide evidence for approved work. A maintainer approves and merges the PR into `main`.
+- **`pr-quality` commit status**: all five engineering checks must pass on this head. Carried results trigger a full run first (see [Remediation Chaining](remediation-chaining.md)).
+- **Human merge**: check `pr-quality`, `gate/acceptance` and `gate/security`, including scope, maintainability and review guide evidence for approved work. A maintainer approves and merges the PR into `main`.

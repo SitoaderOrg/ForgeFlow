@@ -107,8 +107,9 @@ GitHub branch protection and required statuses are separate repository settings.
 
 Copilot implements only the contract. Keep related tests and documentation
 together; report unrelated discoveries separately. Check metadata, lint,
-build, tests, security and documentation. Review the actual diff and verify
-each acceptance criterion independently. Only a human approves and merges
+build, tests and documentation. Review the actual diff and verify each
+acceptance criterion independently. Run security last on the accepted
+commit. A new commit requires fresh evidence. Only a human approves and merges
 the parent PR. These safeguards are not optional policy switches.
 
 See [setup, label mappings and recovery](docs/intent-to-acceptance.md).
