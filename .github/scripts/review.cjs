@@ -96,7 +96,7 @@ async function addressCopilotReview({ github, context, core, prNumber }) {
   if (pr.labels.some((l) => q.REMEDIATION_LABELS.includes(l.name))) return skip('stacked-pr');
 
   const status = await q.getQualityStatus({ github, context, sha: pr.head.sha });
-  if (!status || status.state !== 'success') return skip('gates-not-green');
+  if (!status || status.state !== 'success' || status.revision !== q.revision(pr)) return skip('gates-not-green');
   if (status.description?.startsWith('Application gates not applicable:')) return skip('framework-only');
 
   let runs = [];
@@ -201,17 +201,7 @@ async function answerCopilotReview({ github, context, core, prNumber, stacked, s
   return answered;
 }
 
-/**
- * Whether the review-request workflow should request a Copilot review now (the gates just passed):
- * - `initial`: Copilot never reviewed the PR; its comments get the one automatic fix round;
- * - `updated`: a later push (including an acceptance or security fix) needs a fresh review;
- * - `confirmation`: a review fix was merged, every Copilot comment is resolved (all applied) and
- *   Copilot has not reviewed since. This review can approve the final commit (the fix commit
- *   dismissed any earlier Copilot approval); its comments are left to the author, since the fix
- *   round is used up. With a comment still open (skipped), no confirmation: Copilot would only
- *   repeat it (it does not remember earlier rounds).
- * Review requests are per head; the automatic fix budget remains per PR.
- */
+// Review requests are per head; the automatic fix budget remains per PR.
 async function reviewState({ github, context, pr }) {
   const { owner, repo } = context.repo;
   const params = { owner, repo, pull_number: pr.number };
@@ -232,9 +222,9 @@ async function copilotReviewRequest({ github, context, prNumber }) {
   if (state === 'reviewed') return { request: '', reason: 'Copilot already reviewed this commit.' };
   if (state === 'initial') return { request: 'initial', reason: 'Copilot has not reviewed this PR yet.' };
 
-  const fixes = (await github.paginate(github.rest.pulls.list, { owner, repo, state: 'closed', base: pr.head.ref, per_page: 100 }))
+  const reviewFix = (await github.paginate(github.rest.pulls.list, { owner, repo, state: 'closed', base: pr.head.ref, per_page: 100 }))
     .some((p) => p.merged_at && p.merge_commit_sha === pr.head.sha && p.labels.some((l) => l.name === REVIEW_LABEL));
-  if (!fixes) {
+  if (!reviewFix) {
     return { request: 'updated', reason: 'The current commit has not been reviewed.' };
   }
   // Applied comments were resolved when the fix merged; an open one was skipped (or left

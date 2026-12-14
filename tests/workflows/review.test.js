@@ -486,7 +486,7 @@ describe('review.cjs awaitCopilotReview', () => {
 });
 
 describe('Copilot review wiring', () => {
-  it('the review-request workflow requests Copilot at most twice and hands over earlier reviews', async () => {
+  it('the review-request workflow checks the head and hands over earlier reviews', async () => {
     const text = readWorkflow('review-request.yml');
     expect(text).toContain(
       'COPILOT_REQUEST: ${{ steps.copilot.outputs.request }}'
@@ -505,9 +505,19 @@ describe('Copilot review wiring', () => {
         'review-request',
         'Decide on a Copilot review'
       ),
-      { github, env: { PR_NUMBER: '20' } }
+      { github, env: { PR_NUMBER: '20', HEAD_SHA: github.pr(20).head.sha } }
     );
     expect(core.outputs.request).toBe('initial');
+    const stale = await runScript(
+      getScript(
+        'review-request.yml',
+        'review-request',
+        'Decide on a Copilot review'
+      ),
+      { github, env: { PR_NUMBER: '20', HEAD_SHA: 'previous' } }
+    );
+    expect(stale.core.failed).toHaveLength(1);
+    expect(stale.core.outputs.request).toBeUndefined();
 
     await runScript(
       getScript(

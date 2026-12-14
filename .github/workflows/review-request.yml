@@ -70,10 +70,19 @@ jobs:
         uses: actions/github-script@v7
         env:
           PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
         with:
           script: |
             const review = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/review.cjs`);
-            const { request, reason } = await review.copilotReviewRequest({ github, context, prNumber: Number(process.env.PR_NUMBER) });
+            const quality = require('./.github/scripts/pr-quality.cjs');
+            const prNumber = Number(process.env.PR_NUMBER);
+            const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });
+            const status = await quality.getQualityStatus({ github, context, sha: pr.head.sha });
+            if (pr.head.sha !== process.env.HEAD_SHA || status?.state !== 'success' ||
+                status.revision !== quality.revision(pr) || status.description.startsWith('Application gates not applicable:')) {
+              return core.setFailed('Review requires successful engineering checks on this revision.');
+            }
+            const { request, reason } = await review.copilotReviewRequest({ github, context, prNumber });
             core.info(`Copilot review: ${request || 'none'} (${reason})`);
             core.setOutput('request', request);
             core.setOutput('reason', reason);
@@ -100,7 +109,7 @@ jobs:
           echo "Active labels:"
           echo "$LABELS"
 
-          BLOCKING_LABELS=("needs-metadata" "lint-failed" "build-failed" "test-required" "docs-required" "codeql-alert" "dependency-alert")
+          BLOCKING_LABELS=("needs-metadata" "lint-failed" "build-failed" "test-required" "docs-required")
           IS_BLOCKED=false
 
           for b_label in "${BLOCKING_LABELS[@]}"; do
@@ -179,9 +188,9 @@ jobs:
           COMMENT_FILE=$(mktemp)
           {
             echo "$MARKER"
-            echo "### 🎯 Automated Quality Pipeline Completed"
+            echo "### 🎯 Engineering checks passed"
             echo ""
-            echo "All automated gates (**Metadata, Lint, Build, Tests, Security, and Docs**) have completed successfully!"
+            echo "Metadata, Lint, Build, Tests and Docs passed."
             echo ""
             echo -e "$STACKED_SUMMARY"
             echo "---"
@@ -189,7 +198,7 @@ jobs:
             echo "### 🔍 Next Steps for Contributor:"
             echo -e "$COPILOT_STEPS"
             echo "3. If remediation commits were merged, review the changes via the links above."
-            echo "4. **Acceptance** — wait for \`gate/acceptance\` as well as \`pr-quality\`. A maintainer gives final approval and merges into \`main\`."
+            echo "4. Wait for \`gate/acceptance\`, then \`gate/security\`. A maintainer gives final approval and merges into \`main\`."
           } > "$COMMENT_FILE"
 
           gh pr comment "$PR_NUM" --body-file "$COMMENT_FILE"
