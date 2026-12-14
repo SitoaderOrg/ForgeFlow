@@ -18,6 +18,7 @@ const {
   assess
 } = require('../../.github/scripts/reviewability.cjs');
 const { regressions } = require('../../.github/scripts/maintainability.cjs');
+const { parseReport } = require('../../.github/scripts/triage.cjs');
 const source = readFileSync(join(ROOT, 'FACTORY.md'), 'utf8');
 
 describe('factory definition', () => {
@@ -51,6 +52,18 @@ describe('factory definition', () => {
     expect(() =>
       parseFactory(scenarioDefinition.replace(original, invalid))
     ).toThrow();
+  });
+
+  it('rejects missing policy and malformed or incomplete staged output', () => {
+    expect(() => parseFactory('# explanation only')).toThrow('frontmatter');
+    const item = { type: 'noop', message: '{"readiness":"ready"}' };
+    for (const output of [
+      { items: [item] },
+      { items: [item, item] },
+      { errors: ['missing'], items: [item] }
+    ]) {
+      expect(() => parseReport(JSON.stringify(output))).toThrow();
+    }
   });
 
   it('validates the candidate blob with trusted code and requires a separate human on this head', async () => {

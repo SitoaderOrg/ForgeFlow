@@ -1,0 +1,169 @@
+const { policy, types } = require('./factory.cjs');
+const contract = require('./contract.cjs');
+const delivery = require('./delivery.cjs');
+const { labels, intake } = policy;
+const marker = '<!-- forgeflow:triage -->';
+const fingerprint = (issue, ids) => contract.digest(issue, issue.updated_at, ids, policy.hash);
+const has = (issue, label) => issue.labels.some(l => l.name.toLowerCase() === label);
+
+// Only the event router can request triage. Neither replies nor dispatch inputs
+// can substitute for an author's actual issue body.
+async function route({ github, context, core }) {
+  const { issue, action, changes, sender, label } = context.payload;
+  if (issue.pull_request) return [];
+  const changedLabel = label?.name.toLowerCase();
+  if (action === 'labeled' && changedLabel === labels.authorized && sender.type === 'User' && issue.state === 'open') {
+    return [issue.number];
+  }
+  if ((action === 'unlabeled' && changedLabel === labels.authorized) ||
+      (contract.isReady(issue) && (action === 'closed' || action === 'edited' ||
+        (action === 'labeled' && contract.blockers(issue).includes(changedLabel))))) {
+    await contract.issueChanged({ github, context, core });
+  }
+  if (!intake['auto-triage'] || issue.state !== 'open' || contract.isReady(issue) || sender?.type !== 'User') return [];
+  const reply = context.eventName === 'issue_comment' && intake['conversational-clarification'] &&
+    has(issue, labels.clarification) && sender.login === issue.user.login;
+  if (action !== 'opened' && !(action === 'edited' && (changes?.body || changes?.title)) && !reply) return [];
+  const { data: current } = await github.rest.issues.get({ ...context.repo, issue_number: issue.number });
+  if (current.state !== 'open' || contract.isReady(current) || contract.digest(current) !== contract.digest(issue)) return [];
+  const graph = await contract.relationships({ github, context, issue: current });
+  if (graph.subIssuesSummary.total || graph.closedByPullRequestsReferences.nodes.length || current.assignees.length) return [];
+  await github.rest.actions.createWorkflowDispatch({
+    ...context.repo, workflow_id: 'issue-triage.lock.yml', ref: context.payload.repository.default_branch,
+    inputs: {
+      issue_number: String(issue.number), snapshot: fingerprint(current, contract.dependencyIds(graph)),
+      protected_areas: JSON.stringify(policy.delegation['require-human-approval']),
+      author_edit: !reply && sender.type === 'User' && sender.login === current.user.login ? 'true' : 'false'
+    }
+  });
+  return [];
+}
+
+function parseReport(result) {
+  const envelope = JSON.parse(result);
+  const item = envelope?.items?.[0];
+  if (envelope?.errors?.length || !Array.isArray(envelope?.items) || envelope.items.length !== 1 || item?.type !== 'noop') {
+    throw new Error('Expected one staged triage result.');
+  }
+  const report = JSON.parse(item.message);
+  const enums = {
+    type: [...types, 'other'], complexity: ['small', 'medium', 'large', 'unknown'],
+    risk: ['low', 'medium', 'high', 'unknown'], priority: ['P1', 'P2', 'P3'],
+    severity: ['SEV1', 'SEV2', 'SEV3', 'SEV4', 'unknown', 'n/a'],
+    readiness: ['ready', 'clarification', 'planning', 'approval', 'duplicate', 'non-implementation'],
+    confidence: ['high', 'medium', 'low']
+  };
+  if (!report || Object.entries(enums).some(([k, allowed]) => !allowed.includes(report[k])) ||
+      (report.type === 'bug') === (report.severity === 'n/a') ||
+      typeof report.app !== 'string' || !/^[a-zA-Z0-9_-]{0,100}$/.test(report.app) ||
+      !Array.isArray(report.areas) || report.areas.length > 12 ||
+      report.areas.some(a => typeof a !== 'string' || !/^[a-z][a-z0-9:_-]{0,49}$/.test(a)) ||
+      typeof report.summary !== 'string' || !report.summary.trim() || report.summary.length > 1200 ||
+      typeof report.duplicate !== 'boolean' || typeof report.complete !== 'boolean') {
+    throw new Error('Invalid triage assessment. No work authorized.');
+  }
+  return report;
+}
+
+function decision(issue, report, config = policy) {
+  const { factory, delegation } = config;
+  if (report.duplicate || ['duplicate', 'non-implementation'].includes(report.readiness) ||
+      ['question', 'other'].includes(report.type) ||
+      ['duplicate', 'invalid', 'wontfix', 'question'].some(name => has(issue, name))) return 'stop';
+  if (report.readiness === 'planning' || report.complexity === 'large') return 'planning';
+  if (report.readiness === 'clarification' || !report.complete || !contract.criteria(issue.body).length) return 'clarification';
+  if (report.readiness !== 'ready' || factory.autonomy === 'assisted' ||
+      report.confidence !== 'high' || !report.app || !report.areas.length || report.areas.includes('unknown') ||
+      report.priority === 'P1' || ['SEV1', 'SEV2', 'unknown'].includes(report.severity) ||
+      !delegation.types.includes(report.type) || !delegation.risk.includes(report.risk) ||
+      !delegation.complexity.includes(report.complexity) ||
+      (factory.autonomy === 'selective' && (report.complexity !== 'small' || report.risk !== 'low'))) return 'approval';
+  const content = `${issue.title}\n${issue.body}`;
+  const apps = new Set(Array.from(content.matchAll(/\bapps\/([\w.-]+)/g), m => m[1].replace(/\.$/, '')));
+  const text = content.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  if (delegation['require-human-approval'].some(area => report.areas.includes(area) || has(issue, area) ||
+    `-${text}-`.includes(`-${area}-`)) || apps.size !== 1 || !apps.has(report.app) ||
+    /(^|-)(github-workflows|github-scripts|auth|login|passwords?|sign-in|payment|billing|permissions?|migrations?|secrets?)(-|$)/.test(text)) return 'approval';
+  return 'automatic';
+}
+
+async function publish({ github, context, core, result }) {
+  const { inputs, repository } = context.payload;
+  const number = Number(inputs.issue_number);
+  if (context.eventName !== 'workflow_dispatch' || context.actor !== 'github-actions[bot]' ||
+      context.ref !== `refs/heads/${repository.default_branch}` || !intake['auto-triage'] ||
+      !Number.isSafeInteger(number) || number < 1) throw new Error('Untrusted triage dispatch.');
+  const report = parseReport(result);
+  const params = { ...context.repo, issue_number: number };
+  const { data: issue } = await github.rest.issues.get(params);
+  if (issue.pull_request || issue.state !== 'open' || contract.isReady(issue)) return core.notice('Issue no longer needs triage.');
+  const args = { github, context, core, issue };
+  const graph = await contract.relationships(args);
+  if (fingerprint(issue, contract.dependencyIds(graph)) !== inputs.snapshot) {
+    return core.notice('Issue, dependencies or policy changed during triage. Ignoring stale result.');
+  }
+  const events = graph.timelineItems.nodes;
+  const last = name => events.findLast(e => e?.label?.name.toLowerCase() === name);
+  const comments = await github.paginate(github.rest.issues.listComments, { ...params, per_page: 100 });
+  const previous = comments.findLast(c => c.user?.login === 'github-actions[bot]' && c.body.startsWith(marker));
+  let next = decision(issue, report);
+  if (graph.subIssuesSummary.total || graph.closedByPullRequestsReferences.nodes.length || issue.assignees.length) next = 'stop';
+  if (next === 'automatic' && inputs.author_edit !== 'true' && has(issue, labels.clarification)) next = 'clarification';
+  if (next === 'automatic' && (inputs.author_edit !== 'true' || last(labels.authorized) ||
+      (graph.editor && graph.editor.login !== issue.user.login) ||
+      graph.blockedBy.nodes.length !== graph.issueDependenciesSummary.totalBlockedBy ||
+      graph.blockedBy.nodes.some(d => !d?.id || d.repository.nameWithOwner !== `${context.repo.owner}/${context.repo.repo}`) ||
+      comments.some(c => c.user?.login === 'github-actions[bot]' && c.body.startsWith('<!-- forgeflow:approved:')) ||
+      !await contract.trustedAuthor(args))) next = 'approval';
+  if (next === 'automatic') {
+    const { data: apps } = await github.rest.repos.getContent({
+      ...context.repo, ref: repository.default_branch, path: 'apps'
+    });
+    if (!Array.isArray(apps) || !apps.some(a => a.type === 'dir' && a.name === report.app)) next = 'approval';
+  }
+
+  // Clear only a blocker this publisher previously placed, never a maintainer decision.
+  for (const name of contract.blockers(issue)) {
+    const actor = last(name)?.actor;
+    if (name !== labels[next] && name !== labels.approval && previous &&
+        actor?.__typename === 'Bot' && /^github-actions(\[bot\])?$/.test(actor.login)) {
+      await github.rest.issues.removeLabel({ ...params, name });
+    } else if (next === 'automatic') next = 'approval';
+  }
+  const add = [];
+  if (intake['auto-classify'] && report.confidence === 'high' && types.includes(report.type) &&
+      !types.some(name => has(issue, name))) add.push(report.type);
+  if (labels[next] && !has(issue, labels[next])) add.push(labels[next]);
+  if (add.length) await github.rest.issues.addLabels({ ...params, labels: add });
+  const guidance = {
+    stop: 'No new implementation. Review the existing work or disposition.',
+    clarification: 'Update the issue body with the agreed answers and numbered criteria.',
+    planning: 'Resolve the design or split into independent issues.',
+    approval: `Maintainer: resolve blockers, remove them and apply \`${labels.authorized}\` to authorize.`,
+    automatic: 'Eligible for policy authorization. See delivery progress below.'
+  };
+  const summary = report.summary.replace(/[\r\n<>@`]/g, ' ').replace(/([[\]()!*_\\])/g, '\\$1');
+  const body = `${marker}\n### Issue triage\n\n${report.type} · ${report.priority} · ${report.severity} · ${report.complexity} · ${report.risk} risk\n\n${summary}\n\n**Next:** ${guidance[next]}\n\nPolicy: ${policy.factory.autonomy} \`${policy.hash.slice(0, 12)}\`.`;
+  if (!previous) await github.rest.issues.createComment({ ...params, body });
+  else if (previous.body !== body) await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+  if (next !== 'automatic') return;
+
+  const { data: current } = await github.rest.issues.get(params);
+  if (current.state !== 'open' || contract.digest(current) !== contract.digest(issue) || current.assignees.length ||
+      contract.blockers(current).length || contract.isReady(current) || decision(current, report) !== 'automatic') {
+    throw new Error('Issue changed before authorization. Review manually.');
+  }
+  await github.rest.issues.addLabels({ ...params, labels: [labels.authorized] });
+  const live = await contract.eligibility(args);
+  if (!live.automatic || live.implementing || fingerprint(issue, live.ids) !== inputs.snapshot) {
+    throw new Error('Could not verify the policy label event or prerequisites. Review manually.');
+  }
+  const header = `<!-- forgeflow:approved:${live.hash} -->\n**Authorized by policy** v${policy.version} \`${policy.hash}\` (${policy.factory.autonomy}, ${report.type}, ${report.complexity}, ${report.risk} risk).`;
+  await github.rest.issues.createComment({ ...params, body: delivery.render(header, 'Authorized', 'Checking prerequisites before assignment.') });
+  await github.rest.actions.createWorkflowDispatch({
+    ...context.repo, workflow_id: 'issue-assign-copilot.yml', ref: repository.default_branch,
+    inputs: { issue_number: String(number) }
+  });
+}
+
+module.exports = { route, publish, decision, parseReport };

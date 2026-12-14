@@ -15,6 +15,8 @@ const require = createRequire(import.meta.url);
 const contract = require('../../.github/scripts/contract.cjs');
 const acceptance = require('../../.github/scripts/acceptance.cjs');
 const readiness = require('../../.github/scripts/readiness.cjs');
+const triage = require('../../.github/scripts/triage.cjs');
+const { policy } = require('../../.github/scripts/factory.cjs');
 const bot = { login: 'copilot-swe-agent[bot]' };
 const label = { name: 'ready-for-agent' };
 const assignment = 'issue-assign-copilot.yml';
@@ -105,6 +107,248 @@ describe('repository readiness', () => {
       'Required: gate/acceptance': 'Missing',
       'Human approval rule': 'Missing'
     });
+  });
+});
+
+const assessment = {
+  type: 'enhancement',
+  app: 'demo',
+  areas: ['gameplay'],
+  priority: 'P3',
+  severity: 'n/a',
+  risk: 'medium',
+  complexity: 'medium',
+  readiness: 'ready',
+  confidence: 'high',
+  complete: true,
+  duplicate: false,
+  summary: 'Scope and observable outcomes are clear.'
+};
+
+function request() {
+  const env = intake();
+  const { github, context, graph, issue } = env;
+  Object.assign(issue, {
+    user: { login: 'author', type: 'User' },
+    labels: [],
+    assignees: [],
+    updated_at: '2026-01-01T01:00:00Z',
+    body: `In apps/demo.\n${body}`
+  });
+  Object.assign(context.payload, {
+    action: 'opened',
+    sender: issue.user,
+    issue,
+    label: undefined
+  });
+  graph.closedByPullRequestsReferences = { nodes: [] };
+  graph.timelineItems.nodes = [];
+  github.rest.issues.get = async () => ({ data: structuredClone(issue) });
+  github.rest.repos.getContent = async () => ({
+    data: [{ type: 'dir', name: 'demo' }]
+  });
+  github.rest.issues.addLabels = async ({ labels }) => {
+    for (const name of labels) {
+      issue.labels.push({ name });
+      graph.timelineItems.nodes.push({
+        id: `added-${name}`,
+        label: { name },
+        actor: { __typename: 'Bot', login: 'github-actions' }
+      });
+    }
+  };
+  github.rest.issues.removeLabel = async ({ name }) => {
+    issue.labels = issue.labels.filter((l) => l.name !== name);
+  };
+  const publish = async (changes = {}, actor = 'github-actions[bot]') => {
+    const { inputs } = github.state.dispatches.at(-1);
+    return triage.publish({
+      ...env,
+      context: { ...createContext({ payload: { inputs } }), actor },
+      result: JSON.stringify({
+        items: [
+          {
+            type: 'noop',
+            message: JSON.stringify({ ...assessment, ...changes })
+          }
+        ]
+      })
+    });
+  };
+  return { ...env, publish };
+}
+
+describe('policy authorization', () => {
+  it('honors the intake switches independently without disabling lifecycle routing', async () => {
+    const env = request();
+    const saved = { ...policy.intake };
+    try {
+      policy.intake['auto-triage'] = false;
+      await triage.route(env);
+      expect(env.github.state.dispatches).toEqual([]);
+      policy.intake['auto-triage'] = true;
+      policy.intake['auto-classify'] = false;
+      await triage.route(env);
+      await env.publish({ complete: false });
+      expect(env.issue.labels).toEqual([{ name: 'needs-info' }]);
+      policy.intake['conversational-clarification'] = false;
+      env.context.eventName = 'issue_comment';
+      env.context.payload.action = 'created';
+      await triage.route(env);
+      expect(env.github.state.dispatches).toHaveLength(1);
+    } finally {
+      Object.assign(policy.intake, saved);
+    }
+  });
+
+  it('routes one assessment, records medium work and rechecks author access before native assignment', async () => {
+    const env = request();
+    const { github, issue, core } = env;
+    await triage.route(env);
+    await env.publish();
+    expect(github.state.dispatches.map((d) => d.workflow_id)).toEqual([
+      'issue-triage.lock.yml',
+      assignment
+    ]);
+    expect(issue.labels).toEqual([{ name: 'enhancement' }, label]);
+    expect(github.comments(12)[1]).toContain(policy.hash);
+    const resume = {
+      ...env,
+      context: { ...createContext(), actor: 'github-actions[bot]' },
+      number: 12
+    };
+    await contract.approve(resume);
+    expect(core.outputs.assign).toBe('true');
+    const approved = { ...resume, hash: core.outputs.hash };
+    github.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({
+      data: { permission: 'read' }
+    });
+    await expect(contract.assign(approved)).rejects.toThrow(
+      'Ownership changed'
+    );
+    expect(github.request).not.toHaveBeenCalled();
+    await contract.assign(approved);
+    expect(github.request).toHaveBeenCalledOnce();
+    const replay = createCore();
+    await contract.approve({ ...resume, core: replay });
+    expect(replay.outputs.assign).toBeUndefined();
+    github.state.comments[1].user.login = 'someone-else';
+    await expect(contract.approve(resume)).rejects.toThrow('Approval missing');
+  });
+
+  it.each(['body', 'dependency', 'policy'])(
+    'rejects a stale %s snapshot and an unauthenticated dispatch',
+    async (change) => {
+      const env = request();
+      await triage.route(env);
+      await expect(env.publish({}, 'author')).rejects.toThrow('Untrusted');
+      if (change === 'body') env.issue.body += 'more work';
+      if (change === 'dependency')
+        env.graph.blockedBy.nodes.push(prerequisite(1));
+      if (change === 'policy')
+        env.github.state.dispatches[0].inputs.snapshot = 'stale';
+      await env.publish();
+      expect(env.github.comments(12)).toEqual([]);
+      expect(env.issue.labels).toEqual([]);
+    }
+  );
+
+  it('asks for clarification once, ignores outsiders and waits for the body edit', async () => {
+    const env = request();
+    const { context, issue, github } = env;
+    await triage.route(env);
+    await env.publish({ complete: false });
+    expect(contract.blockers(issue)).toEqual(['needs-info']);
+    context.eventName = 'issue_comment';
+    Object.assign(context.payload, {
+      action: 'created',
+      sender: { login: 'other', type: 'User' }
+    });
+    await triage.route(env);
+    expect(github.state.dispatches).toHaveLength(1);
+    context.payload.sender = issue.user;
+    await triage.route(env);
+    await env.publish();
+    expect(contract.isReady(issue)).toBe(false);
+    context.eventName = 'issues';
+    Object.assign(context.payload, {
+      action: 'edited',
+      changes: { body: { from: issue.body } }
+    });
+    issue.body += '\nClarified by the author.';
+    await triage.route(env);
+    await env.publish();
+    expect(contract.blockers(issue)).toEqual([]);
+    expect(contract.isReady(issue)).toBe(true);
+    expect(github.comments(12)).toHaveLength(2);
+  });
+
+  it.each(['outsider', 'maintainer blocker', 'revoked', 'other editor'])(
+    'preserves a human decision for %s',
+    async (reason) => {
+      const env = request();
+      if (reason === 'outsider')
+        env.github.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({
+          data: { permission: 'read' }
+        });
+      if (reason === 'maintainer blocker')
+        env.issue.labels.push({ name: 'needs-planning' });
+      if (reason === 'revoked')
+        env.graph.timelineItems.nodes.push({ id: 'removed', label });
+      if (reason === 'other editor') env.graph.editor = { login: 'other' };
+      await triage.route(env);
+      await env.publish();
+      expect(contract.isReady(env.issue)).toBe(false);
+      expect(contract.blockers(env.issue)).toContain('needs-approval');
+      if (reason === 'maintainer blocker')
+        expect(contract.blockers(env.issue)).toContain('needs-planning');
+      expect(env.github.state.dispatches).toHaveLength(1);
+    }
+  );
+
+  it('does not start triage for assigned work, tracking parents or an open implementation', async () => {
+    const env = request();
+    env.issue.assignees = [bot];
+    await triage.route(env);
+    env.issue.assignees = [];
+    env.graph.subIssuesSummary.total = 1;
+    await triage.route(env);
+    env.graph.subIssuesSummary.total = 0;
+    env.graph.closedByPullRequestsReferences.nodes.push({ number: 42 });
+    await triage.route(env);
+    expect(env.github.state.dispatches).toEqual([]);
+  });
+
+  it('keeps modes, allowlists, scope and risk independent of the model recommendation', () => {
+    const { issue } = request();
+    const config = structuredClone(policy);
+    const decide = (overrides) =>
+      triage.decision(issue, { ...assessment, ...overrides }, config);
+    const small = { risk: 'low', complexity: 'small' };
+    config.factory.autonomy = 'assisted';
+    expect(decide(small)).toBe('approval');
+    config.factory.autonomy = 'selective';
+    expect(decide(small)).toBe('automatic');
+    expect(decide({})).toBe('approval');
+    config.factory.autonomy = 'autonomous';
+    expect(decide({})).toBe('automatic');
+    expect(decide({ duplicate: true })).toBe('stop');
+    expect(decide({ complexity: 'large' })).toBe('planning');
+    for (const changes of [
+      { risk: 'high' },
+      { areas: ['payments'] },
+      { priority: 'P1' },
+      { confidence: 'low' },
+      { app: 'other' }
+    ]) {
+      expect(decide(changes)).toBe('approval');
+    }
+    config.delegation.risk = ['low'];
+    expect(decide({})).toBe('approval');
+    issue.body += '\nAlso change apps/other.';
+    expect(decide(small)).toBe('approval');
+    issue.body = 'In apps/demo, make a change.';
+    expect(decide(small)).toBe('clarification');
   });
 });
 
