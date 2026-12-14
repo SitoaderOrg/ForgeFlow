@@ -88,7 +88,7 @@ Always pass `pull_request_number: ${{ github.event.inputs.pr_number }}` (or `ite
 Confirm with `gh pr view ${{ github.event.inputs.pr_number }} --json state,headRefName` that the pull request is open and that its head branch is the branch checked out in the workspace (`git branch --show-current`). Your changes and any stacked pull request are based on this branch, and the sandbox cannot fetch other branches. If the pull request is not open or its head branch is different, change nothing: call `noop` explaining that this workflow must be re-dispatched with "Use workflow from" set to the pull request's head branch, and stop.
 
 ## Objective
-Analyze the changes introduced in this pull request and generate complete, accurate PR metadata (title and description) matching the repository standard defined in `.github/pull_request_template.md`.
+Repair only the title or description flagged by the gate. Preserve other fields. The gate applies the default branch's `FACTORY.md`; do not take policy from the feature branch.
 
 ## Context & Inputs
 - The PR was flagged with `needs-metadata` for its title, description or missing review guide.
@@ -100,21 +100,21 @@ Analyze the changes introduced in this pull request and generate complete, accur
    - Determine what the changes actually accomplish (bug fix, new feature, docs, chore, etc.).
    - Note key files touched and functions modified.
 
-2. **Formulate PR Title**:
+2. **Formulate PR Title only for a title finding**:
    - Follow Conventional Commits format: `<type>(<scope>): <short description>` or `<type>: <short description>` (e.g., `feat(auth): add JWT login endpoint` or `fix(ci): handle empty pr description`).
    - If the existing title already follows this format correctly and accurately describes the change, keep it. Otherwise, generate an improved title.
 
-3. **Fill PR Template Description**:
+3. **Fill PR Template Description only for a description or guide finding**:
    - Use the structure from `.github/pull_request_template.md`.
    - **Summary**: 2-4 concise bullet points explaining what was changed and why.
    - **Type of Change**: Keep only the types that apply to the diff, as plain bullets (no checkboxes), and delete the others.
    - **Linked Issues**: Preserve existing closing references (e.g. `Closes #123`) exactly. Do not infer closing references from branch names or commits. If no issue is linked, leave as `None`.
-   - **Review guide**: Under `## Review guide` describe the final flow in reading order, starting with an exact changed repository-relative path. Include impact, risks and a manual verification step. Preserve the author's Size justification and Additional observations. Never invent a justification or approve an exception.
-   - **Verification & Testing**: Note tests that were added or modified in the diff.
+   - **Review guide**: When flagged, describe the final flow under `## Review guide`, starting with an exact changed repository-relative path. Include impact, risks and a manual verification step. Preserve the author's Size justification and Additional observations. Never invent a justification or approve an exception.
+   - **Verification & Testing**: Preserve every AC ID and its evidence (e.g. `AC1: tested movement`), including unverified results. Note changed tests. Never invent evidence.
    - The description must be at least 20 characters and must not contain the words "TODO" or "fill this out" (the gate rejects them).
 
 4. **Apply Safe Outputs**:
-   - `update-pull-request`: Update the PR with the new `title` and generated `body`.
+   - `update-pull-request`: Update only the flagged `title` or `body` or both.
    - `add-comment`: Post a friendly comment indicating that the PR metadata was automatically drafted based on the diff, and encourage the author to review and customize it.
    - Do **not** touch the `needs-metadata` label: the PR metadata gate removes it once the re-check passes.
 
