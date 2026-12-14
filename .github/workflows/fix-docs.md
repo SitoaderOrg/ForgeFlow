@@ -96,7 +96,7 @@ Confirm with `gh pr view ${{ github.event.inputs.pr_number }} --json state,headR
 
 ## Efficiency Rules (keep the run small)
 - Fetch the PR metadata and diff once (`gh pr view ${{ github.event.inputs.pr_number }} --json number,title,body,headRefName,files` and `gh pr diff ${{ github.event.inputs.pr_number }}`) and work from that output instead of calling `gh` repeatedly.
-- `readme.md` and `docs/` in this repository document the **CI framework**, not the applications. Do not search them. Documentation for an application lives next to it in `apps/<app>/README.md` (create it if it does not exist) — e.g. `apps/ferret-heist/README.md`.
+- The repository root's `readme.md` and `docs/` document ForgeFlow, not the applications. For each affected `apps/<app>/`, consult its AGENTS.md and README.md and update the relevant local guide (such as `docs/product.md` or `docs/architecture.md`) rather than duplicating it.
 - Only read the source files listed in the gate findings. Finish in fewer than 15 tool calls.
 
 ## Objective
@@ -130,15 +130,15 @@ Semantically evaluate the pull request diff to determine if documentation update
 1. Query the pull request details and diff using GitHub CLI:
    - `gh pr view --json number,title,body,headRefName,files`
    - `gh pr diff`
-2. Check if the PR already includes documentation changes (`.md` files or `docs/` updates):
-   - If appropriate documentation is already included in the PR, call `noop` explaining which files document the change and conclude gracefully.
+2. Check documentation changes separately for each affected app:
+   - If appropriate documentation is already included for all affected apps, call `noop` explaining which files document the change and conclude gracefully.
 3. Compare source changes against the **Documentation Decision Criteria**:
    - If the PR contains only changes in the **❌ Skip** list, call `add-labels` with `docs-not-required` (this records your decision for the Documentation Drift gate), post a one-line `add-comment` explaining why, and exit. No documentation needed.
    - If the PR introduces changes matching the **✅ Document** list without documentation, proceed to Step 2.
 
 ## Step 2: Discover Existing Documentation Conventions
-1. Inspect the repository for existing documentation structure:
-   - Root documentation: `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`
+1. Inspect each affected app for existing documentation structure:
+   - App documentation: `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`
    - Dedicated docs folder: `docs/`, `doc/`, `wiki/`
 2. Determine existing documentation style, formatting, and tone (e.g., Markdown headers, code block syntax, mermaid diagrams, tables).
 

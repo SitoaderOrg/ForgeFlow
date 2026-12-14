@@ -47,3 +47,12 @@ jobs:
             });
             core.notice(`Handed off to the remediation relay for ${BRANCH} (agent_result: ${result}).`);
 ---
+
+## Scope of repairs
+
+The parent PR's approved outcome limits this repair. Address only the named
+gate findings caused by this change or necessary to deliver that outcome.
+Do not fix unrelated defects, upgrade unrelated dependencies, weaken checks
+or expand the feature. Report unrelated findings separately without changing
+them. If a repair requires a broader decision, explain the blocker and stop
+without proposing a code change.

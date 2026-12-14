@@ -91,7 +91,7 @@ Confirm with `gh pr view ${{ github.event.inputs.pr_number }} --json state,headR
 Analyze the changes introduced in this pull request and generate complete, accurate PR metadata (title and description) matching the repository standard defined in `.github/pull_request_template.md`.
 
 ## Context & Inputs
-- The PR was flagged with `needs-metadata` by the PR metadata gate because the title does not follow Conventional Commits, the description is empty, or placeholder text was left in place.
+- The PR was flagged with `needs-metadata` for its title, description or missing review guide.
 - Use `gh pr view ${{ github.event.inputs.pr_number }} --json title,body,commits,files,headRefName` and `gh pr diff ${{ github.event.inputs.pr_number }}` to review all changes, commit messages, and the branch name.
 - Read `.github/pull_request_template.md` to follow the exact expected section format.
 
@@ -108,7 +108,8 @@ Analyze the changes introduced in this pull request and generate complete, accur
    - Use the structure from `.github/pull_request_template.md`.
    - **Summary**: 2-4 concise bullet points explaining what was changed and why.
    - **Type of Change**: Keep only the types that apply to the diff, as plain bullets (no checkboxes), and delete the others.
-   - **Linked Issues**: Link any issue mentioned in commits or branch name (e.g. `Closes #123`), or leave as `None`.
+   - **Linked Issues**: Preserve existing closing references (e.g. `Closes #123`) exactly. Do not infer closing references from branch names or commits. If no issue is linked, leave as `None`.
+   - **Review guide**: Under `## Review guide` describe the final flow in reading order, starting with an exact changed repository-relative path. Include impact, risks and a manual verification step. Preserve the author's Size justification and Additional observations. Never invent a justification or approve an exception.
    - **Verification & Testing**: Note tests that were added or modified in the diff.
    - The description must be at least 20 characters and must not contain the words "TODO" or "fill this out" (the gate rejects them).
 

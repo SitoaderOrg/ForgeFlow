@@ -110,10 +110,10 @@ Automatically fix code formatting and lint issues on this pull request to help i
 1. Inspect the pull request using `gh pr diff <pr_number>` and `gh pr view <pr_number> --json files,commits,headRefName`.
 2. The CI gate runs Super-Linter with the repository's own configs (`.eslintrc.json`, `.prettierrc`, `.prettierignore`). Dependencies are already installed, so reproduce it locally:
    - `npm run lint` — ESLint, Prettier check and HTMLHint.
-   - `npm run lint:fix` — applies ESLint auto-fixes and Prettier formatting.
+   - Apply ESLint and Prettier only to files named in this PR's findings.
    - If the findings reference a run id you may also inspect `gh run view <run-id> --log-failed` (optional).
-3. The **Gate findings** above contain the exact Super-Linter output per linter (e.g. `JAVASCRIPT_ES`, `JAVASCRIPT_PRETTIER`, `CSS` = stylelint-config-standard, `HTML` = HTMLHint). Every listed issue must be fixed — `npm run lint` does not cover stylelint, so fix CSS findings by hand. Run `npm run lint:fix`, then fix any remaining errors by hand (e.g. remove unused variables/imports, prefer `const`) **without changing runtime behaviour**. Only touch files changed in this PR unless a linter explicitly requires otherwise. CSS must use modern color notation (`rgb(0 0 0 / 50%)`) and HTML ids/classes must be lowercase-dash-case.
-4. Re-run `npm run lint` until it passes. Each application is a self-contained project in `apps/<app>/`; run its tests from that folder (e.g. `cd apps/<app> && npm ci && npm test`) to confirm nothing broke.
+3. Use the **Gate findings** above to fix only violations introduced in this PR, without changing runtime behaviour. Do not run a repository-wide formatter. Report unrelated failures without fixing them. `npm run lint` does not cover stylelint, so fix CSS findings by hand.
+4. Re-run `npm run lint` until it passes. In each affected `apps/<app>/`, check AGENTS.md against its manifest and lockfile, then use its own setup and test commands to confirm nothing broke. Report any checks you could not run.
 5. Apply safe outputs:
    - Call `create-pull-request` to open a stacked pull request:
      - Set `base` to the parent PR branch (`headRefName`).
