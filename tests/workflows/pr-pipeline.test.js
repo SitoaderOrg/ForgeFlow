@@ -532,6 +532,7 @@ async function verdict({ results = {}, recorded, runs = [] } = {}) {
         sha: pr.head.sha,
         gate: JOB_GATE[job],
         state,
+        rev: quality.revision(pr),
         description: `${JOB_GATE[job]} ${state}`
       });
     }
@@ -703,6 +704,7 @@ async function seedGateResults(github, sha, states) {
       sha,
       gate,
       state,
+      rev: quality.revision(makePR({ sha })),
       description: `${gate} ${state}`,
       targetUrl: `https://github.com/octo/demo/actions/runs/${gate}`
     });

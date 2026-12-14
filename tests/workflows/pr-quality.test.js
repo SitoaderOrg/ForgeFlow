@@ -17,7 +17,9 @@ describe('pr-quality.cjs revision', () => {
   const base = makePR({ sha: 'abcdef1234567890abcdef1234567890abcdef12' });
 
   it('is <sha7>.<8 hex metadata hash>', () => {
-    expect(quality.revision(base)).toMatch(/^abcdef1\.[0-9a-f]{8}$/);
+    expect(quality.revision(base)).toMatch(
+      /^abcdef1\.[0-9a-f]{8}\.[0-9a-f]{12}$/
+    );
   });
 
   it('changes when the head commit, title or body changes', () => {
@@ -272,6 +274,7 @@ async function seedGates(
       sha,
       gate,
       state,
+      rev: quality.revision(makePR({ sha })),
       description: describe(gate, state),
       targetUrl: `https://github.com/octo/demo/actions/runs/${gate}`
     });
@@ -902,6 +905,18 @@ describe('pr-quality.cjs gate revisions', () => {
     }
   }
 
+  it('rejects a green gate under an old policy and rechecks it even without metadata changes', async () => {
+    const w = gateWorld();
+    await recordAll(w, w.pr.head.sha, w.pr, ALL_PASSED);
+    const tests = w.github.state.statuses[w.pr.head.sha].find(
+      (s) => s.context === 'gate/tests'
+    );
+    tests.description = tests.description.replace(/\.[0-9a-f]{12}\]$/, ']');
+    const verdict = await quality.evaluateVerdict({ ...w, prNumber: 20 });
+    expect(verdict.state).toBe('failure');
+    expect((await recheck(w)).recheck).toEqual(['tests']);
+  });
+
   it('re-checks Metadata and Docs when the PR metadata changed since they ran', async () => {
     const w = gateWorld();
     await recordAll(w, w.pr.head.sha, w.pr, {
@@ -952,11 +967,13 @@ describe('pr-quality.cjs gate revisions', () => {
     );
   });
 
-  it('keeps gates whose results predate revisions in statuses', async () => {
+  it('rechecks green results that predate policy-bound revisions', async () => {
     const w = gateWorld();
     await seedGates(w.github, w.pr.head.sha, ALL_PASSED);
-    w.github.pr(20).title = 'feat(app): renamed';
-    expect((await recheck(w)).recheck).toEqual([]);
+    for (const status of w.github.state.statuses[w.pr.head.sha]) {
+      status.description = 'Passed without a revision';
+    }
+    expect((await recheck(w)).recheck).toEqual(Object.keys(ALL_PASSED));
   });
 });
 

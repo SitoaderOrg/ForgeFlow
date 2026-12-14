@@ -85,6 +85,7 @@ async function seedGates(github, sha, states) {
       sha,
       gate,
       state,
+      rev: quality.revision({ ...github.pr(20), head: { sha } }),
       description: `${gate} ${state}`,
       targetUrl: `https://github.com/octo/demo/actions/runs/${gate}`
     });
@@ -342,7 +343,7 @@ describe('relay.yml relay: parallel repairs', () => {
 });
 
 describe('relay.yml relay: repairs without a new commit', () => {
-  it('re-checks the Metadata gate after Fix: PR metadata rewrote the PR', async () => {
+  it('re-checks both metadata-dependent gates after Fix: PR metadata rewrote the PR', async () => {
     const { github, parent } = world({ parentLabels: ['needs-metadata'] });
     await seedGates(github, parent.head.sha, {
       ...ALL_PASSED,
@@ -350,13 +351,16 @@ describe('relay.yml relay: repairs without a new commit', () => {
     });
     parent.title = 'feat(app): add a sample feature';
     await relay(github, { SOURCE: 'Fix: PR metadata (run 1000)' });
-    expect(gateDispatches(github)).toEqual(['gate-metadata.yml']);
+    expect(gateDispatches(github)).toEqual([
+      'gate-metadata.yml',
+      'gate-docs.yml'
+    ]);
     expect((await gatesOn(github, parent.head.sha)).metadata.state).toBe(
       'pending'
     );
   });
 
-  it('re-checks the Docs gate after a docs-not-required decision', async () => {
+  it('re-checks both metadata-dependent gates after a docs-not-required decision', async () => {
     const { github, parent } = world({ parentLabels: ['docs-required'] });
     await seedGates(github, parent.head.sha, {
       ...ALL_PASSED,
@@ -364,7 +368,10 @@ describe('relay.yml relay: repairs without a new commit', () => {
     });
     parent.labels.push({ name: 'docs-not-required' });
     await relay(github, { SOURCE: 'Fix: Docs (run 7)' });
-    expect(gateDispatches(github)).toEqual(['gate-docs.yml']);
+    expect(gateDispatches(github)).toEqual([
+      'gate-metadata.yml',
+      'gate-docs.yml'
+    ]);
   });
 
   it('keeps a gate that is already being re-checked on the head commit', async () => {

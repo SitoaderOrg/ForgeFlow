@@ -9,10 +9,12 @@
 //   earlier commit (when a stacked fix for another gate landed) trigger one final re-check of
 //   all gates together before the PR is handed to human review.
 // The `pr-quality` description carries a revision fingerprint (head SHA + PR metadata +
-// gate decision labels) so the pipeline never re-checks a revision that already has a verdict.
+// gate decision labels + factory policy) so the pipeline never re-checks an unchanged revision.
 
 const crypto = require('crypto');
 const path = require('path');
+const policyRevision = require('./factory.cjs').policy.hash.slice(0, 12);
+const stalePolicy = status => status.revision?.split('.')[2] !== policyRevision;
 
 const STATUS_CONTEXT = 'pr-quality';
 
@@ -86,11 +88,11 @@ function revision(pr) {
     .update([pr.title || '', pr.body || '', labels.join(',')].join('\u0000'))
     .digest('hex')
     .slice(0, 8);
-  return `${pr.head.sha.slice(0, 7)}.${metadata}`;
+  return `${pr.head.sha.slice(0, 7)}.${metadata}.${policyRevision}`;
 }
 
 function parseRevision(description) {
-  const match = /\[rev ([0-9a-f]{7}\.[0-9a-f]{8})\]/.exec(description || '');
+  const match = /\[rev ([0-9a-f]{7}\.[0-9a-f]{8}(?:\.[0-9a-f]{12})?)\]/.exec(description || '');
   return match ? match[1] : null;
 }
 
@@ -348,8 +350,8 @@ async function recheckGates({ github, context, core, prNumber, branch, before, s
   for (const gate of GATES) {
     const cur = current[gate.id];
     const prev = previous[gate.id];
-    const outdated = (status) =>
-      METADATA_GATES.includes(gate.id) && Boolean(status.revision) && status.revision.split('.')[1] !== metadataHash;
+    const outdated = (status) => (status.state === 'success' && stalePolicy(status)) ||
+      (METADATA_GATES.includes(gate.id) && status.revision && status.revision.split('.')[1] !== metadataHash);
     if (repaired.includes(gate.id)) {
       plan.recheck.push(gate.id);
     } else if (cur && cur.state !== 'pending') {
@@ -436,7 +438,8 @@ async function evaluateVerdict({ github, context, core, prNumber, reported, excl
   const statuses = await getGateStatuses({ github, context, sha });
   const names = (predicate) => GATES.filter((g) => predicate(statuses[g.id])).map((g) => g.name);
   const waiting = names((s) => !s || s.state === 'pending');
-  const failed = names((s) => s && (s.state === 'failure' || s.state === 'error'));
+  const failed = names((s) => s && (s.state === 'failure' || s.state === 'error' ||
+    (s.state === 'success' && stalePolicy(s))));
   const carried = names((s) => s && s.state === 'success' && s.carriedFrom);
 
   let state;
@@ -488,8 +491,10 @@ async function evaluateVerdict({ github, context, core, prNumber, reported, excl
       core.setFailed(`Could not dispatch ${REVIEW_WORKFLOW}: ${e.message}`);
     }
   } else if (state === 'failure' && announce) {
-    const links = GATES.filter((g) => statuses[g.id] && ['failure', 'error'].includes(statuses[g.id].state))
-      .map((g) => `- **${g.name}**: ${statuses[g.id].description} ([run](${statuses[g.id].targetUrl}))`);
+    const links = GATES.filter(g => failed.includes(g.name)).map(({ id, name }) => {
+      const reason = statuses[id].state === 'success' ? 'Policy changed; re-run the gate' : statuses[id].description;
+      return `- **${name}**: ${reason} ([run](${statuses[id].targetUrl}))`;
+    });
     await helpers().commentOnce({
       github,
       context,

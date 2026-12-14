@@ -629,6 +629,7 @@ describe('Copilot review wiring', () => {
         sha: pr.head.sha,
         gate: g.id,
         state: 'success',
+        rev: quality.revision(pr),
         description: 'ok'
       });
     }
