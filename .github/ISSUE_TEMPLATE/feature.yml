@@ -1,0 +1,36 @@
+name: Feature request
+description: Describe a user outcome. Triage can help fill in missing details.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Which app or framework area is affected, and who needs this?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected outcome
+      description: What should a user be able to do?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Optional for intake. Before approval, add one numbered checkbox per observable outcome.
+      placeholder: |
+        - [ ] AC1: Describe what happens after a specific action.
+        - [ ] AC2: Describe an important edge case.
+  - type: textarea
+    id: scope
+    attributes:
+      label: Constraints and out of scope
+      description: What must be preserved or excluded?
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Dependencies, decisions and references safe to share here.

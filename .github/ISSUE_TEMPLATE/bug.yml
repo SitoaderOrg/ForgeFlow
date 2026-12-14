@@ -1,0 +1,35 @@
+name: Bug report
+description: Report unexpected behavior and how to reproduce it.
+labels: [bug]
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the affected app or framework area and relevant environment.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected outcome
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Optional for intake. Before approval, describe the observable regression check.
+      placeholder: |
+        - [ ] AC1: Repeating the steps above produces the expected result.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Impact, constraints, workarounds and shareable evidence. Remove private data.
