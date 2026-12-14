@@ -336,6 +336,8 @@ describe('policy authorization', () => {
     expect(decide({ complexity: 'large' })).toBe('planning');
     for (const changes of [
       { risk: 'high' },
+      { areas: [] },
+      { areas: ['unknown'] },
       { areas: ['payments'] },
       { priority: 'P1' },
       { confidence: 'low' },

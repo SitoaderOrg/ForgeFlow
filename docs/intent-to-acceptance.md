@@ -163,8 +163,12 @@ replacement). Manual authorization remains available with auto-triage off.
 
 The publisher records the authorization source and explicitly dispatches
 assignment. A bot label alone is not approval. Stale or malformed assessments
-cannot start work. If a run is interrupted, check the issue and delivery record
-before retrying. A withdrawn authorization needs a new human decision.
+cannot start work. Triage allows one detector retry for a missing verdict, not
+a second assignment. If detection still reports `no_verdict`, the publisher
+blocks authorization even if the detection job looks green. Check the issue
+and delivery record before retrying. For an unchanged, unassigned issue with
+no authorization, re-run **all jobs** of the original Issue Triage run, not
+just the failed publisher. A withdrawn authorization needs a new human decision.
 
 ## Dependencies and assignment
 

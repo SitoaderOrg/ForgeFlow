@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { ROOT, loadAgentFrontmatter, loadWorkflow } from './helpers/harness.js';
+import {
+  ROOT,
+  loadAgentFrontmatter,
+  loadWorkflow,
+  runScript
+} from './helpers/harness.js';
 
 const existingLabels = new Set([
   'accessibility',
@@ -44,6 +49,27 @@ describe('issue triage', () => {
       "needs.detection.result == 'success'"
     );
     expect(publisher.env.RESULT).toContain("detection_success == 'true'");
+  });
+
+  it('retries inside detection and blocks publication if no verdict arrives', async () => {
+    const { detection, conclusion } = loadWorkflow(
+      'issue-triage.lock.yml'
+    ).jobs;
+    const execute = detection.steps.findIndex(
+      (step) => step.id === 'detection_agentic_execution'
+    );
+    expect(execute).toBeGreaterThan(0);
+    const setup = detection.steps.slice(0, execute).map((step) => step.run);
+    expect(setup.join('\n')).toMatch(
+      /THREAT_DETECTION_RETRIES=1\b.*>>.*\$GITHUB_ENV/
+    );
+    const publisher = conclusion.steps.find((step) => step.env?.RESULT);
+    const { core } = await runScript(publisher.with.script, {
+      env: { RESULT: '' }
+    });
+    expect(core.failed).toEqual([
+      'Triage evidence unavailable. No work authorized.'
+    ]);
   });
 });
 
