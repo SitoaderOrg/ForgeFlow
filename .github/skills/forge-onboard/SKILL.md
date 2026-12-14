@@ -11,7 +11,12 @@ publish issues, assign work or change repository settings.
 
 ## No app specified: check the repository
 
-Run `node .github/scripts/readiness.cjs` at the repository root. This reads
+Run `npm run factory:check` and `node .github/scripts/readiness.cjs` at the
+repository root. If dependencies are missing, report `npm ci` as a prerequisite.
+Explain the active autonomy, author restrictions, lifecycle mappings and
+quality limits. Distinguish the default branch from proposed local policy.
+Suggest changes for review only; never modify policy or activate automation.
+The readiness check reads
 GitHub metadata using the signed-in `gh` account. Exit 1 indicates gaps or
 unknowns, not permission to change anything. If `gh` or access is missing,
 describe what was unavailable. Report missing items, unknowns and next steps

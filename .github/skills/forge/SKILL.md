@@ -5,8 +5,9 @@ description: Turn a request, meeting, product document or existing GitHub issue 
 
 # Prepare work for ForgeFlow
 
-Accept natural language, links or an issue number. Do not implement the change,
-assign an agent or add `ready-for-agent`. A maintainer makes that decision separately.
+Accept natural language, links or an issue number. Read `FACTORY.md` from the
+target default branch. Do not implement the change, assign an agent or add
+the authorization label. Tell the requester if publishing can start Copilot.
 
 1. Use the sibling `gather-context` skill. Identify the affected apps or framework
    area, intended user, current behavior, desired change and related work.
@@ -14,12 +15,14 @@ assign an agent or add `ready-for-agent`. A maintainer makes that decision separ
    requiring onboarding or writing app documentation during intake.
 2. Draft with `prepare-issue`. Estimate review effort from likely files and
    responsibilities. Use `decompose-work` for multiple outcomes or work likely
-   to exceed 400 handwritten changed lines. Keep a small fix to one short issue.
+   to exceed `reviewability.justification-above`. Keep a small fix to one short issue.
 3. Run `challenge-requirements` on each draft. Ask the requester only for
    unresolved product decisions that change behavior or scope. If blocked,
    present the draft with open questions; never convert guesses to requirements.
 4. Show the exact titles, bodies, destination repository, sub-issues and
-   blocking relationships. Keep optional suggestions separate from the draft.
+   blocking relationships. Include the mapped approval blocker at creation
+   for parents and dependent issues so delegation cannot outrun linking.
+   If this is not possible, return drafts instead. Keep optional suggestions separate.
    Obtain explicit approval before publishing or editing. For an existing issue
    preserve the author's context and re-read it before writing; stop on new edits.
 5. Use native GitHub issue tools to create or update approved issues. Link child

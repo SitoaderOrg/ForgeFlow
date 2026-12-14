@@ -21,7 +21,9 @@ Paginate and state the scope and any missing visibility. Do not modify resources
   Cite actual billed agent usage per merged feature only if attributable;
   never estimate it from run duration. Flag small samples and missing history.
 - For recurring problems, cite concrete issues and gate runs. Propose the
-  smallest relevant change to an intake question, skill, test or instruction,
+  smallest relevant change to an intake question, skill, test, instruction or
+  `FACTORY.md` setting. Separate human and automatic authorizations by policy
+  revision where evidence exists. Recommend changes for human review only,
   with a metric to recheck next period. Do not infer causes from timing alone.
 
 Use actual denominators. Say "not available" rather than fabricating data.

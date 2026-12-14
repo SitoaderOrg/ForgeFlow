@@ -6,7 +6,7 @@ body:
     id: reproduction
     attributes:
       label: Steps to reproduce
-      description: Include the affected app or framework area and relevant environment.
+      description: Include the affected apps/<app> path or framework area and relevant environment.
     validations:
       required: true
   - type: textarea
@@ -25,7 +25,7 @@ body:
     id: acceptance
     attributes:
       label: Acceptance criteria
-      description: Optional for intake. Before approval, describe the observable regression check.
+      description: Optional for intake. A complete issue may start Copilot automatically under FACTORY.md. Leave blank until prerequisites are linked.
       placeholder: |
         - [ ] AC1: Repeating the steps above produces the expected result.
   - type: textarea
