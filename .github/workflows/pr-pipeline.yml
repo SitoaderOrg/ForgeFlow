@@ -111,12 +111,11 @@ jobs:
             });
 
             const labels = pr.labels.map(l => l.name);
-            const remediationLabels = ['lint-remediation', 'test-remediation', 'security-remediation', 'doc-remediation', 'review-remediation'];
             let skip = false;
             if (pr.state !== 'open') {
               core.notice(`PR #${prNumber} is ${pr.state}; skipping pipeline.`);
               skip = true;
-            } else if (labels.some(l => remediationLabels.includes(l))) {
+            } else if (labels.some(l => quality.REMEDIATION_LABELS.includes(l))) {
               core.notice(`PR #${prNumber} is a stacked remediation PR; it is consolidated by relay.yml.`);
               skip = true;
             } else if (context.eventName === 'workflow_dispatch' && context.ref !== `refs/heads/${pr.head.ref}`) {

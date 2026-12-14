@@ -176,12 +176,20 @@ the `pr-quality` status, which is tied to the exact commit.
   gate result for a commit that is no longer the PR head never changes the `<id>-passed` labels.
   A pipeline run whose commit is no longer the PR head (e.g. a queued dispatch) checks nothing:
   it skips, and a dispatched run re-dispatches itself on the new head.
-- **Metadata repairs**: gate statuses record the PR revision they checked. Metadata and Docs
-  results recorded for a different title, body or decision label are re-checked by the next relay
+- **Metadata repairs**: a verdict cannot reuse green Metadata and Docs results for
+  a different branch, title, body or decision label. They are re-checked by the next relay
   or watchdog, so a PR metadata or `docs-not-required` repair is not lost when its relay run is
   replaced in the relay's concurrency queue.
+- **Repair scope**: before marking a draft ready, the relay checks the live contract
+  when applicable, the complete parent and repair file lists (both sides of renames),
+  and the repair's author, repository and label. Only same-repository Actions repairs
+  on files already changed under `apps/<app>/` qualify. A docs or tests fixer may
+  also supply matching docs or tests in an app with non-documentation changes.
+  A docs-only parent cannot acquire code changes. The merge pins the inspected
+  repair SHA; independent acceptance still checks behavior and narrower issue constraints.
 - **Blocked stacked PRs**: a stacked PR the relay cannot merge gets `remediation-blocked` and a
   comment; it no longer counts as a repair in progress, so `pr-quality` fails instead of waiting.
+  Subsequent relays leave it alone. Review it and close out-of-scope repairs.
   A stacked PR that merely *conflicts* is regenerated once first — see
   [Merge conflicts](#merge-conflicts).
 - **Watchdog**: `verdict.yml` also runs at the top of every hour (UTC). A PR whose `pr-quality` has

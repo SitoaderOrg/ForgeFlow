@@ -103,7 +103,8 @@ jobs:
             const defaultBranch = context.payload.repository.default_branch;
             const quality = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-quality.cjs`);
             const review = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/review.cjs`);
-            const REMEDIATION_LABELS = ['lint-remediation', 'test-remediation', 'security-remediation', 'doc-remediation', 'review-remediation'];
+            const { repairPaths, withinScope } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/remediation.cjs`);
+            const { policy } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/factory.cjs`);
             const ACTIVE = new Set(['queued', 'in_progress', 'waiting', 'pending', 'requested']);
             const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
             const summary = (text) => core.summary.addRaw(`### Relay: merge stacked fixes\n\n${text}\n`).write();
@@ -144,7 +145,8 @@ jobs:
             //    Gate labels stay on the parent PR: only a passing gate removes them.
             const stacked = (await github.paginate(github.rest.pulls.list, {
               owner, repo, state: 'open', base: parentBranch, per_page: 100
-            })).filter(p => p.labels.some(l => REMEDIATION_LABELS.includes(l.name)));
+            })).filter(p => p.labels.some(l => quality.REMEDIATION_LABELS.includes(l.name)) &&
+              !p.labels.some(l => l.name === quality.BLOCKED_LABEL));
 
             let merged = 0;
             const superseded = new Set();
@@ -157,7 +159,7 @@ jobs:
             // A review fix re-checks every gate; once they pass, the verdict's review-request workflow
             // hands the Copilot comments still open to the review-comments fixer again.
             const supersede = async (pr, gates, why = 'conflict') => {
-              const label = pr.labels.map(l => l.name).find(n => REMEDIATION_LABELS.includes(n));
+              const label = pr.labels.map(l => l.name).find(n => quality.REMEDIATION_LABELS.includes(n));
               const closed = await github.paginate(github.rest.pulls.list, {
                 owner, repo, state: 'closed', base: parentBranch, per_page: 100
               });
@@ -200,20 +202,40 @@ jobs:
               return true;
             };
 
-            // A human has to merge it: stop counting it as repair in progress.
+            // Stop counting it as an automatic repair; human review is required.
             const block = async (pr, reason) => {
               await github.rest.issues.addLabels({
                 owner, repo, issue_number: pr.number, labels: [quality.BLOCKED_LABEL]
               }).catch(err => core.warning(`Could not label stacked PR #${pr.number}: ${err.message}`));
               await github.rest.issues.createComment({
                 owner, repo, issue_number: parent.number,
-                body: `### ⚠️ Stacked remediation PR #${pr.number} could not be auto-merged\n\n${reason}\n\nPlease review and merge it manually.`
+                body: `### ⚠️ Stacked remediation PR #${pr.number} could not be auto-merged\n\n${reason}\n\nReview scope and approval before taking any action.`
               });
             };
             const regenerate = (pr, gates, why) =>
               supersede(pr, gates, why).catch(err => { core.warning(`Could not supersede #${pr.number}: ${err.message}`); return false; });
 
+            let parentPaths;
             for (const pr of stacked) {
+              const labels = pr.labels.filter(l => quality.REMEDIATION_LABELS.includes(l.name));
+              if (!policy.remediation.enabled || labels.length !== 1 || pr.user?.login !== 'github-actions[bot]' ||
+                  pr.head.repo?.full_name !== `${owner}/${repo}` || parent.head.repo?.full_name !== `${owner}/${repo}`) {
+                await block(pr, 'Automatic repair is disabled or the repair origin could not be verified.');
+                continue;
+              }
+              try {
+                if (!parentPaths) {
+                  const { contractFor } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/acceptance.cjs`);
+                  const contract = await contractFor({ github, context, pr: parent });
+                  if (contract?.error) throw new Error(contract.error);
+                  parentPaths = await repairPaths({ github, context }, parent);
+                }
+                const paths = await repairPaths({ github, context }, pr);
+                if (!withinScope(parentPaths, paths, labels[0].name)) throw new Error('Repair exceeds the app or file scope of the parent PR.');
+              } catch (error) {
+                await block(pr, error.message);
+                continue;
+              }
               const gates = [...new Set(pr.labels.flatMap(l => quality.repairedGates(l.name)))];
               const reviewFix = pr.labels.some(l => l.name === review.REVIEW_LABEL);
 
@@ -239,10 +261,12 @@ jobs:
                 const { data: result } = await merger.rest.pulls.merge({
                   owner, repo,
                   pull_number: pr.number,
+                  sha: pr.head.sha,
                   merge_method: 'squash',
                   commit_title: `Merge stacked PR #${pr.number}: ${pr.title}`,
                   commit_message: quality.recheckTrailer([...gates, ...sourceGates])
                 });
+                if (!result.merged) throw new Error(result.message || 'GitHub did not confirm the merge.');
                 merged++;
                 gates.forEach(g => repaired.add(g));
                 const gateNames = gates.map(g => quality.GATES.find(x => x.id === g).name).join(', ') || 'affected';

@@ -28,6 +28,35 @@ function world({
 } = {}) {
   const parent = makePR({ number: 20, branch: BRANCH, labels: parentLabels });
   const github = createGitHub({ pulls: [parent, ...stacked], runs, ...rest });
+  const graphql = github.graphql;
+  github.graphql = (query, variables) =>
+    query.includes('closingIssuesReferences')
+      ? {
+          repository: {
+            pullRequest: {
+              closingIssuesReferences: {
+                nodes: [],
+                pageInfo: { hasNextPage: false }
+              }
+            }
+          }
+        }
+      : graphql(query, variables);
+  github.rest.pulls.listFiles = async ({ pull_number }) => ({
+    data: github.pr(pull_number).files
+  });
+  for (const pr of github.state.pulls) {
+    pr.head.repo = { full_name: 'octo/demo' };
+    pr.user = { login: pr.number === 20 ? 'author' : 'github-actions[bot]' };
+    pr.changed_files = 1;
+    pr.files = [
+      {
+        filename: pr.labels.some((l) => l.name === 'doc-remediation')
+          ? 'apps/demo/README.md'
+          : 'apps/demo/game.js'
+      }
+    ];
+  }
   return { github, parent: github.pr(20) };
 }
 
@@ -144,6 +173,43 @@ describe('relay.yml relay: nothing to do', () => {
 });
 
 describe('relay.yml relay: Repair (stacked PR consolidation)', () => {
+  it.each([
+    'framework',
+    'another app',
+    'rename',
+    'partial list',
+    'manual PR',
+    'fork',
+    'already blocked'
+  ])('protects a documentation-only branch on replay: %s', async (reason) => {
+    const { github, parent } = world({
+      stacked: [stackedPR(31, 'security-remediation', { draft: true })]
+    });
+    parent.files = [{ filename: 'apps/demo/docs/product.md' }];
+    const fix = github.pr(31);
+    fix.files = structuredClone(parent.files);
+    if (reason === 'framework')
+      fix.files[0].filename = '.github/scripts/reviewability.cjs';
+    if (reason === 'another app')
+      fix.files[0].filename = 'apps/other/docs/product.md';
+    if (reason === 'rename')
+      fix.files[0].previous_filename = 'apps/demo/game.js';
+    if (reason === 'partial list') fix.changed_files++;
+    if (reason === 'manual PR') fix.user.login = 'developer';
+    if (reason === 'fork') fix.head.repo.full_name = 'other/demo';
+    if (reason === 'already blocked')
+      fix.labels.push({ name: quality.BLOCKED_LABEL });
+    await relay(github, { APP_TOKEN: 'app-token' });
+    await relay(github);
+    expect(github.state.merges).toEqual([]);
+    expect(fix.draft).toBe(true);
+    expect(github.state.deletedRefs).toEqual([]);
+    expect(github.labels(31)).toContain(quality.BLOCKED_LABEL);
+    expect(
+      github.comments(20).filter((c) => c.includes('could not be auto-merged'))
+    ).toHaveLength(reason === 'already blocked' ? 0 : 1);
+  });
+
   it('squash-merges labelled stacked PRs and re-checks only the repaired gates', async () => {
     const { github, parent } = world({
       stacked: [
@@ -175,6 +241,9 @@ describe('relay.yml relay: Repair (stacked PR consolidation)', () => {
     ]);
     expect(github.state.merges[0].commit_title).toBe(
       'Merge stacked PR #31: style(lint): fix findings 31'
+    );
+    expect(github.calls('pulls.merge')[0].args.sha).toBe(
+      github.pr(31).head.sha
     );
     expect(github.pr(33).state).toBe('open');
     expect(github.state.graphql).toHaveLength(1);
@@ -301,6 +370,10 @@ describe('relay.yml relay: parallel repairs', () => {
     await seedGates(github, b, { lint: 'success' });
 
     github.state.pulls.push(stackedPR(32, 'test-remediation'));
+    github.pr(32).user = github.pr(31).user;
+    github.pr(32).changed_files = 1;
+    github.pr(32).head.repo = parent.head.repo;
+    github.pr(32).files = [{ filename: 'apps/demo/tests/game.test.js' }];
     // The docs agent is still working, so the tests repair is not the last one.
     github.state.runs.push(
       makeAgentRun({ id: 2001, workflow: 'fix-docs.lock.yml', branch: BRANCH })

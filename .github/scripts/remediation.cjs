@@ -165,4 +165,31 @@ async function dispatchRemediation({
   }
 }
 
-module.exports = { SUPERSEDED_LABEL, getLabels, addLabel, removeLabel, commentOnce, dispatchRemediation };
+// The list endpoint omits changed_files. Check completeness and the head again
+// after pagination, then pin the merge to the inspected repair SHA.
+async function repairPaths({ github, context }, pr) {
+  const params = { ...context.repo, pull_number: pr.number };
+  const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 });
+  const { data } = await github.rest.pulls.get(params);
+  if (!files.length || files.length !== data.changed_files || data.state !== 'open' ||
+      data.head.sha !== pr.head.sha || data.base.ref !== pr.base.ref) {
+    throw new Error(`Cannot verify the complete current diff of PR #${pr.number}.`);
+  }
+  return files.flatMap(f => f.previous_filename ? [f.previous_filename, f.filename] : [f.filename]);
+}
+
+function withinScope(parentPaths, paths, label) {
+  const app = path => /^apps\/[^/]+\//.exec(path)?.[0];
+  const docs = path => /\.(md|rst|adoc)$/i.test(path);
+  const codeApps = new Set(parentPaths.filter(p => !docs(p)).map(app).filter(Boolean));
+  const changed = new Set(parentPaths);
+  return paths.every(path => {
+    if (!app(path)) return false;
+    if (label === 'doc-remediation') return docs(path) && (changed.has(path) || codeApps.has(app(path)));
+    if (changed.has(path)) return true;
+    return label === 'test-remediation' && codeApps.has(app(path)) &&
+      /\/(tests?|spec|__tests__)\/|\.(test|spec)\.|_test\.go$|\/test_[^/]+\.py$/i.test(path);
+  });
+}
+
+module.exports = { SUPERSEDED_LABEL, getLabels, addLabel, removeLabel, commentOnce, dispatchRemediation, repairPaths, withinScope };
