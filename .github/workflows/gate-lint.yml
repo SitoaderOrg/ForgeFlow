@@ -72,6 +72,18 @@ jobs:
         with:
           # Full git history is required for super-linter to compute diff
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout shared scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+          path: .gate-scripts
+      - name: Install trusted policy and lint dependencies
+        working-directory: .gate-scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Prepare diff base for Super-Linter
         id: diff-base
@@ -87,8 +99,7 @@ jobs:
           MERGE_BASE: ${{ steps.diff-base.outputs.merge_base }}
         run: |
           if ! git diff --quiet --diff-filter=AMR "$MERGE_BASE" HEAD -- 'apps/*.js' 'apps/*.cjs' 'apps/*.mjs' 'apps/*.jsx'; then
-            npm ci --ignore-scripts --no-audit --no-fund
-            node .github/scripts/maintainability.cjs "$MERGE_BASE"
+            node .gate-scripts/.github/scripts/maintainability.cjs "$MERGE_BASE"
           fi
 
       - name: Run Super-Linter
@@ -120,13 +131,6 @@ jobs:
           # Prettier config (semi: true) and would make the lint gate impossible to pass.
           VALIDATE_JAVASCRIPT_STANDARD: false
           VALIDATE_TYPESCRIPT_STANDARD: false
-
-      - name: Checkout shared scripts
-        if: always()
-        uses: actions/checkout@v4
-        with:
-          sparse-checkout: .github/scripts
-          path: .gate-scripts
 
       - name: Handle Lint Failure (Trigger Autonomous Remediation)
         if: failure() && steps.super-linter.outcome == 'failure'

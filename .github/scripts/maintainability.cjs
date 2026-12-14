@@ -1,13 +1,14 @@
 const { execFileSync } = require('node:child_process');
 const { Linter } = require('eslint');
+const { policy } = require('./factory.cjs');
 
 const linter = new Linter();
-function findings(source, file) {
+function findings(source, file, limits) {
   const messages = linter.verify(source, {
     parserOptions: { ecmaVersion: 'latest', sourceType: 'module', ecmaFeatures: { jsx: true } },
     rules: {
-      complexity: ['error', 12],
-      'max-depth': ['error', 4],
+      complexity: ['error', limits['max-complexity']],
+      'max-depth': ['error', limits['max-depth']],
       'no-duplicate-imports': 'error',
       'no-dupe-else-if': 'error'
     }
@@ -24,10 +25,10 @@ function metric(message) {
 
 // Match by rule and function rather than line number. Do not penalize a
 // reduction that still leaves an existing function above the threshold.
-function regressions(before, after, file) {
-  const baseline = findings(before, file).map(m => ({ ruleId: m.ruleId, ...metric(m.message) }))
+function regressions(before, after, file, limits = policy.quality) {
+  const baseline = findings(before, file, limits).map(m => ({ ruleId: m.ruleId, ...metric(m.message) }))
     .sort((a, b) => a.value - b.value);
-  return findings(after, file).filter(m => {
+  return findings(after, file, limits).filter(m => {
     const { key, value } = metric(m.message);
     const old = baseline.findIndex(b => b.ruleId === m.ruleId && b.key === key && b.value >= value);
     if (old < 0) return true;
