@@ -81,7 +81,7 @@ if (require.main === module) {
   console.log(`Lifecycle: ${Object.entries(policy.labels).map(([role, name]) => `${role}=${name}`).join(', ')}`);
   for (const row of rows) console.log(`${row.state} | ${row.name} | ${row.next}`);
   console.log('Manual | Confirm Copilot code review, status sources, assignment identity and app-specific verification on a pilot PR.');
-  console.log('Manual | Confirm the Code Scanning results check blocks Medium or higher security alerts before rollout.');
+  console.log('Info | Code Scanning uses the GitHub repository threshold for security alerts (default: High and Critical).');
   if (rows.some(row => row.state !== 'Ready')) process.exitCode = 1;
 }
 

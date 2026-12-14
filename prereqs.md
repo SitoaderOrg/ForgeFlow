@@ -17,7 +17,7 @@ Navigate to **Settings → Actions → General**:
 
 ## 2. GitHub Code Security & Analysis
 
-Navigate to **Settings → Code security and analysis**:
+Navigate to **Settings → Advanced Security** (formerly **Code security and analysis**):
 
 ### Dependency Management
 - **Dependency Graph**: Enabled
@@ -33,7 +33,8 @@ Navigate to **Settings → Code security and analysis**:
 ### Static Analysis & Secret Protection
 - **CodeQL analysis**: Advanced setup only, provided by `.github/workflows/scan-codeql.yml`. Keep **Default setup disabled** (or switch it to Advanced).
   > **Why**: `gate-security.yml` calls the advanced setup only after acceptance. Pushes to `main` and weekly scans maintain the baseline. Default setup would start a separate early scan and reject advanced uploads.
-- **Code Scanning results check**: Configure the security alert failure threshold to **Medium or higher** before switching from `CODEQL_MIN_SECURITY_SEVERITY` (previous default `4.0`). The variable is no longer read. Do not assume the GitHub default covers Medium. Confirm custom thresholds separately.
+- **Code scanning results → CodeQL**: Keep GitHub's default security alert threshold. New **High** and **Critical** alerts fail the PR check. Medium and Low alerts remain visible but do not fail it on their own.
+  > **Optional:** Repository administrators can [adjust which severities fail the check](https://docs.github.com/en/code-security/how-tos/manage-security-alerts/manage-code-scanning-alerts/triage-alerts-in-pull-requests#managing-severity-levels-for-check-failures) in GitHub settings. ForgeFlow follows the native verdict, including any existing override. It no longer reads `CODEQL_MIN_SECURITY_SEVERITY`. Dependency Review has its own threshold.
 - **Copilot Autofix for CodeQL**: Enabled (optional but recommended)
   > **Why**: Generates AI-powered code fix suggestions on CodeQL alerts, which `fix-codeql.md` directly inspects and leverages to assemble defensive patches in stacked remediation PRs.
 - **Secret scanning**: Enabled
