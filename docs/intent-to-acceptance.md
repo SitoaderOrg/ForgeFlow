@@ -1,0 +1,233 @@
+# From product intent to verified delivery
+
+The GitHub issue is the implementation contract. Reference a separate design
+only when the change needs one. People decide what to build and approve merges.
+
+## Setup
+
+Run `/forge-onboard` or `node .github/scripts/readiness.cjs` from the repository
+root with Node.js and an authenticated GitHub CLI. This read-only check compares
+local workflow names with enabled workflows and checks labels, Actions,
+assignment availability for the current user, repository secret names and
+default-branch rules. A nonzero exit means missing or unknown settings, or
+that the check could not run. Confirm organization-level secrets separately.
+An active workflow name does not prove the latest local edits are deployed.
+
+1. Install the repository changes on the default branch, including generated
+   workflow lockfiles. Follow [prerequisites](../prereqs.md) for Actions and
+   `gh-aw`. Enable Copilot coding agent and Copilot code review.
+2. Create any missing labels once in the target repository:
+
+   ```sh
+   gh label create needs-info --color D4C5F9 --description "Missing outcome, reproduction steps or criteria"
+   gh label create needs-planning --color FBCA04 --description "Split work or resolve a design decision"
+   gh label create needs-approval --color D93F0B --description "Waiting for a maintainer decision or dependency"
+   gh label create ready-for-agent --color 0E8A16 --description "Authorizes Copilot implementation of this issue"
+   ```
+
+3. Set the Actions secret `COPILOT_ASSIGNMENT_TOKEN` in repository settings.
+   GitHub's [assignment API](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api)
+   requires a user token for an eligible Copilot user with write access, not the
+   default Actions or GitHub App installation token. For a fine-grained PAT select
+   only this repository, metadata read and Actions, contents, issues and pull
+   requests read/write. Arrange rotation. Never paste it into issues or commits.
+   Only the assignment step and the one correction request use this token and
+   act as that user. Neither agent receives it.
+4. Once both statuses appear on an app PR, require `pr-quality` **and**
+   `gate/acceptance` from GitHub Actions in your merge rules. Keep human approval.
+   For ordinary framework-only PRs the labeling workflow confirms the diff
+   and reports both checks as not applicable. This is not a framework test.
+   An approved implementation or Copilot PR cannot use this shortcut. For one
+   without app changes, review its scope, run **PR Pipeline** on the PR head
+   with `force=true`, then retry acceptance. Plan separately for app forks:
+   read-only fork tokens cannot publish the application statuses.
+   Copilot PRs can require a maintainer to approve Actions and mark the draft
+   ready for review.
+
+## Application onboarding
+
+For an existing project under `apps/`, run `/forge-onboard apps/<app>` in
+a client with repository skills. Review the proposed product, architecture
+and agent guidance before applying it. The [onboarding guide](../apps/README.md)
+explains how to check whether the factory will actually build and test the app.
+Onboarding is optional, not a prerequisite for opening an issue.
+
+`/forge` discovers apps from their directories. Name the app when the request
+could fit several. For a change spanning apps, include each path and describe
+the observable result across the boundary in the acceptance criteria.
+
+## Distributed product context
+
+When requirements live outside the repository, `/forge-onboard` can propose
+an optional `apps/<app>/docs/context.md`. For example:
+
+| Topic | System | Search scope | Authority and freshness |
+| --- | --- | --- | --- |
+| Invoice download | Jira | Billing project, invoice component | Approved story for this release |
+| Invoice lifecycle | Confluence | Payments space | Published product decisions, not drafts |
+| Retention | SharePoint | Policy library | Latest effective policy |
+| Current behavior | Repository | App source and tests | Implementation, not future intent |
+
+Keep sensitive identifiers out of public maps. The map neither configures
+connections nor grants access. Use authorized connectors in the intake client
+(for example, Atlassian Rovo or Work IQ). `/forge` traces decisions to dated
+sources and flags missing access and disagreements. If the story says 12 months
+and an effective policy says 24, confirm which applies before approval. Only
+publish shareable decisions, not private references or transcripts. The coding
+agent should not need access to the original systems.
+
+## Intake and authorization
+
+In a client with repository skills, try `/forge In apps/ferret-heist let players resume a paused game
+without losing their score` or `/forge Refine issue #12`. The skill reads app
+context, gathers approved external sources via available MCP tools if needed,
+proposes observable outcomes and asks before publishing. Keep private meeting
+notes out of public issues. GitHub's feature and bug forms work without a client
+or external connector.
+
+`/forge` distinguishes blocking questions from recommended improvements and
+future opportunities. Only explicitly accepted suggestions enter the draft.
+Keep each increment independently reviewable, with its own tests and docs.
+An estimate above 400 changed lines should prompt a discussion about splitting
+the outcome, not an instruction to drop tests.
+
+Example:
+
+```markdown
+## Problem
+Players in `apps/ferret-heist` need to interrupt an active game without losing progress.
+
+## Expected outcome
+Pause and resume from the keyboard during a run.
+
+## Acceptance criteria
+- [ ] AC1: Escape during play freezes movement and game timers.
+- [ ] AC2: A second Escape resumes with the same score and carried item.
+- [ ] AC3: Escape on the menu does not start a game.
+
+## Out of scope
+Persisting a run across browser reloads.
+```
+
+Use one `## Acceptance criteria` (or GitHub form `### Acceptance criteria`)
+section with a unique `- [ ] AC1: ...` style line per criterion. Put other
+notes under another heading. One check is enough for a trivial task. For bugs,
+include observed behavior, steps and expected result. For large changes use a
+tracking parent and independently approved child issues.
+
+Triage comments on new issues and suggests labels for approval. Edit the **body**
+of an issue labeled `needs-info` or `needs-planning` to reassess it. Comments
+alone are not the implementation contract. Resolve outstanding product decisions,
+remove the lifecycle blockers, then have a person with write access add
+`ready-for-agent`. Triage never authorizes work. Other label events may show
+skipped Actions runs but cannot start a coding session.
+
+## Dependencies and assignment
+
+Use sub-issues to group work; tracking parents cannot be assigned. Use GitHub's
+[Blocked by relationships](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-issue-dependencies)
+for required code delivery. A mention in the issue body does not enforce ordering.
+Create the links **before** applying `ready-for-agent`. For example, if invoice
+download needs both the history view and the PDF service:
+
+```sh
+gh issue edit 30 --add-blocked-by 28,29
+```
+
+Both prerequisites can proceed independently. A maintainer can approve the
+download issue immediately. The assignment Action records the issue number,
+title, body, default branch, label event and prerequisite identities in an
+approval fingerprint. It waits without assigning Copilot. Completing a
+prerequisite rechecks the open, labeled dependents. The last prerequisite
+unlocks assignment only when GitHub identifies a **merged closing PR into
+this repository's default branch** for each completed issue. Include a closing
+reference in each prerequisite PR. Assignment preserves existing assignees.
+
+Open cycles cannot start. Break the cycle and review the revised dependencies.
+Manual closure, duplicate or abandoned work and merges elsewhere are not
+delivery evidence. For deployment, external or non-code dependencies, keep
+`needs-approval` until a maintainer verifies delivery. Resolve any external or
+unverifiable relationships manually before reapproval; the Action does not
+monitor other repositories. The hourly watchdog rechecks recorded dependency
+waits. It cannot approve new work and does not reassign a removed agent.
+Only this assignment path enforces the wait;
+do not assign Copilot directly to bypass it.
+
+After editing the contract or changing dependency links, review and
+remove/reapply the label. Reapproval does not launch another session if Copilot
+is already assigned. A label applied by `GITHUB_TOKEN` does not trigger another
+workflow. For assignment failures check `/forge-onboard` and the current
+assignees. Retry unchanged approval with `gh workflow run issue-assign-copilot.yml -f issue_number=30`.
+
+Each approval has a **ForgeFlow delivery** comment. The bot updates it in
+place with the current activity, PR and next action. A new approval leaves
+the previous record intact. If GitHub holds Actions on a Copilot draft,
+inspect the changes before authorizing the run. Mark the finished draft
+ready for review even if engineering already passed.
+
+## Verification and recovery
+
+The PR must close one approved issue in this repository (`Closes #12`). Include
+a [review guide and size justification when required](metadata.md#reviewability).
+Report unrelated discoveries under **Additional observations**, not in the
+implementation. If a necessary change expands scope, pause for a new decision.
+The gate uses GitHub's closing links, not incidental mentions. Human PRs with no
+approved issue receive a not-applicable success without running an agent.
+Unlinked Copilot implementation PRs are blocked.
+
+After engineering checks and review, the default-branch workflow checks out
+the exact PR SHA for an isolated reviewer. A separate trusted step re-reads
+the PR and issue and checks approval, IDs and evidence before publishing the
+report. The final three rows assess **Scope**, **Maintainability** and the
+**Review guide** for the actual diff, including automated fixes. Passing all
+numbered criteria alone is insufficient. The publisher never executes PR code
+with the assignment token. AI assessment does not replace deterministic tests
+or human judgment.
+
+| `gate/acceptance` | Next action |
+| --- | --- |
+| Pending | Wait for review or verification. Check Copilot review availability if missing. Intake and the hourly watchdog pick up late reviews. |
+| Failure | A demonstrated mismatch with complete evidence on a Copilot PR gets at most one `@copilot` correction request. A new push re-enters the pipeline. Missing evidence or further failures need a human. |
+| Error | Inspect the report and run log. Restore the link, reapprove changed requirements or supply reproducible evidence for unverified behavior. Missing evidence does not trigger rewriting code. |
+| Success | Check the report and engineering status, then review and merge manually. |
+
+If review cannot be requested, check Copilot review access. A review still
+pending after an hour turns into an actionable error at the next sweep; a
+late review can still resume verification. The watchdog retries a lost review
+handoff or interrupted verification once. It does not retry malformed evidence
+or ask Copilot to change code based on missing proof. After fixing the cause,
+run **Review: request** on the default branch with **Retry a paused acceptance
+check** selected, for example:
+
+```sh
+gh workflow run review-request.yml -f pr_number=42 -f retry_acceptance=true
+```
+
+Issue edits, approval removal, lifecycle blockers and closure trigger a check
+of linked open PRs. The hourly sweep compares successful evidence with the
+live approval, dependencies, closing link and PR revision. These checks are
+asynchronous, not an atomic merge lock. After a contract change, reapprove
+and recheck before merging. If PR metadata changed, force **PR Pipeline**
+on the head branch first.
+
+**Done** means the approved behavior is evidenced on the current head,
+engineering checks pass, outstanding review decisions are resolved, and a
+human approves and merges the closing PR into the default branch. Manual
+issue closure is not evidence of delivery.
+
+## First live pilot
+
+Before relying on branch rules, confirm the installed versions and run these
+cases with an authorized Copilot account. Agent runs may incur charges.
+
+| Case | Observe on GitHub |
+| --- | --- |
+| Correct one app README | Brief summary, tests not applicable, documentation outcome checked |
+| Reproduce a small bug | One assignment, linked draft, regression evidence, human merge and issue closure |
+| Leave a feature ambiguous | Clarification before approval; no coding session |
+| Approve a dependent issue first | No assignment until the prerequisite's closing PR merges; only one assignment afterwards |
+| Pass engineering but miss an outcome | Acceptance blocks merge; at most one correction for a demonstrated mismatch |
+
+Use `/forge-insights` on demand to measure approval-to-merge time, first-pass
+outcomes and recurring gaps from GitHub data. Review suggested changes to skills
+or tests as ordinary code changes. No scheduled cloud automation is required.

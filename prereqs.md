@@ -43,6 +43,8 @@ Navigate to **Settings → Code security and analysis**:
 
 ## 3. GitHub Copilot & AI Access
 
+For issue intake and delivery, follow [ForgeFlow setup](docs/intent-to-acceptance.md#setup) to create the four lifecycle labels, enable Copilot coding agent and code review, and configure the assignment token. These are separate from the inference permissions below.
+
 All `gh-aw` workflows use GitHub Copilot as their default reasoning engine via GitHub Actions permissions:
 - Ensure the repository belongs to an organization or account with an active **GitHub Copilot** subscription (Copilot Business, Enterprise, or Pro).
 - Workflows declare `permissions: copilot-requests: write`, which authorizes the workflow to use Copilot inference without requiring personal API keys or third-party secrets.
@@ -65,6 +67,7 @@ Navigate to **Settings → Secrets and variables → Actions**:
 - `PR_BOT_CLIENT_ID`: *(Recommended)* Client ID of the GitHub App used for bot pushes (autofix commits and stacked-PR merges). Set it with `PR_BOT_PRIVATE_KEY`.
 
 ### Secrets (Repository Secrets)
+- `COPILOT_ASSIGNMENT_TOKEN`: Required for native issue assignment and one follow-up correction request. Use a repository-scoped user token for an eligible Copilot user, not an installation token. See [setup and permissions](docs/intent-to-acceptance.md#setup).
 - `PR_BOT_PRIVATE_KEY`: *(Recommended)* Private key of that GitHub App. The App needs **Contents: Read and write** and **Pull requests: Read and write** and is installed on this repository only. Without it, every bot push also leaves an approval-held "Action required" run, because PR events created with `GITHUB_TOKEN` are held for approval (see [GitHub App for bot pushes](docs/remediation-chaining.md#recommended-github-app-for-bot-pushes)).
 - `GH_AW_CI_TRIGGER_TOKEN`: *(Not recommended)* The framework chains every gate → agent → relay → pipeline hop with `workflow_dispatch` (see [Remediation Chaining](docs/remediation-chaining.md)). A PAT here would also make agent-created stacked PRs start `pull_request` runs, which only adds noise.
 
@@ -77,12 +80,12 @@ GitHub does not block merging on failed checks by default: without a ruleset, a 
 Navigate to **Settings → Rules → Rulesets** (or **Settings → Branches**) and target `main`:
 
 - **Enforcement status**: **Active**, with an empty **Bypass list** (otherwise admins still get "Merge without waiting for requirements")
-- **Require status checks to pass**: add `pr-quality` with source **GitHub Actions**
+- **Require status checks to pass**: after the [live pilot](docs/intent-to-acceptance.md#first-live-pilot), add `pr-quality` and `gate/acceptance` with source **GitHub Actions**.
   - Check: **Require branches to be up to date before merging**
   - Leave **Do not require status checks on creation** unchecked
-  - Require only `pr-quality`, not the individual stage jobs (`Stage 2: Build`, …). GitHub treats a skipped job as passing, so when an earlier stage fails the skipped stages would not block the merge. `pr-quality` is a commit status published by the verdict (and by gate/relay re-checks) that is `success` only when every gate passed on the head commit; if it is never published, the required check stays pending and the merge stays blocked.
+  - Require these commit statuses, not the individual stage jobs (`Stage 2: Build`, etc.). `pr-quality` covers engineering checks; `gate/acceptance` covers product behavior. The latter runs separately so an engineering recheck cannot clear failed acceptance.
   - `pr-quality` is always posted with the workflow `GITHUB_TOKEN`, so pinning the source to **GitHub Actions** prevents another app or token from spoofing it. If the name does not appear in the search, type it exactly and add it.
-  - The PR Pipeline only runs for PRs that change files under `apps/` (`paths: ['apps/**']`). Framework-only PRs (`.github/`, `docs/`, `tests/workflows/`, root files) never receive `pr-quality`, so a required `pr-quality` keeps them pending. Merge those through a ruleset bypass (e.g. add the **Repository admin** role with bypass mode **For pull requests only**), or require `pr-quality` only once framework changes are rare.
+  - Keep `auto-label.yml` enabled. Its base-branch scope check reports both application statuses as not applicable on ordinary framework-only PRs. It checks the complete file list, including rename sources, and does not execute PR code. Verify your fork contribution process separately before requiring statuses globally.
 - **Require a pull request before merging**: at least 1 approval
   - Check: **Dismiss stale pull request approvals when new commits are pushed**
   - Check: **Require approval of the most recent reviewable push**
