@@ -184,11 +184,12 @@ function withinScope(parentPaths, paths, label) {
   const codeApps = new Set(parentPaths.filter(p => !docs(p)).map(app).filter(Boolean));
   const changed = new Set(parentPaths);
   return paths.every(path => {
-    if (!app(path)) return false;
-    if (label === 'doc-remediation') return docs(path) && (changed.has(path) || codeApps.has(app(path)));
-    if (changed.has(path)) return true;
-    return label === 'test-remediation' && codeApps.has(app(path)) &&
-      /\/(tests?|spec|__tests__)\/|\.(test|spec)\.|_test\.go$|\/test_[^/]+\.py$/i.test(path);
+    const prefix = app(path);
+    if (!prefix) return false;
+    if (label === 'doc-remediation') return /\.md$/i.test(path) && (changed.has(path) || codeApps.has(prefix));
+    if (label === 'test-remediation') return codeApps.has(prefix) &&
+      /(^|\/)(tests?|spec|__tests__)\/|\.(test|spec)\.|_test\.go$|(^|\/)test_[^/]+\.py$/i.test(path.slice(prefix.length));
+    return changed.has(path);
   });
 }
 

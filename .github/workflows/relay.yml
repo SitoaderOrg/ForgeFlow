@@ -141,7 +141,7 @@ jobs:
             const appMerge = Boolean(process.env.APP_TOKEN) && parent.base.ref === defaultBranch;
             const merger = appMerge ? getOctokit(process.env.APP_TOKEN) : github;
 
-            // 1. Merge every open stacked remediation PR that targets the parent branch.
+            // 1. Merge eligible stacked remediation PRs targeting the parent branch.
             //    Gate labels stay on the parent PR: only a passing gate removes them.
             const stacked = (await github.paginate(github.rest.pulls.list, {
               owner, repo, state: 'open', base: parentBranch, per_page: 100
@@ -241,8 +241,13 @@ jobs:
 
               // A fix built on a commit the author rebased away merges "cleanly" but would bring back
               // what the rebase removed: regenerate it on the current head, like a conflict.
-              const { state: baseState } = await quality.stackedBase({ github, context, pr, head: headBefore })
-                .catch(e => { core.warning(`Could not check the base of stacked PR #${pr.number}: ${e.message}`); return { state: 'unknown' }; });
+              let baseState;
+              try {
+                ({ state: baseState } = await quality.stackedBase({ github, context, pr, head: headBefore }));
+              } catch (error) {
+                await block(pr, `Could not verify repair history: ${error.message}`);
+                continue;
+              }
               if (baseState === 'rebased') {
                 if (!(await regenerate(pr, gates, 'rebased'))) {
                   await block(pr, `It was built on a commit that is no longer in \`${parentBranch}\` (rebased or force-pushed), and its fix was already regenerated once.`);
@@ -291,7 +296,7 @@ jobs:
                     `- **Target Branch**: \`${parentBranch}\``,
                     '',
                     reviewFix
-                      ? '> 💡 *Copilot review fixes can touch anything, so **every gate** re-checks this commit now. Each Copilot comment got a reply: applied ones are resolved, skipped ones say why.*'
+                      ? '> 💡 *After a review fix, **every gate** re-checks this commit. Check the review threads for replies and outstanding decisions.*'
                       : `> 💡 *The fix is not trusted until the gates pass: the **${gateNames}** gate re-checks this commit now, and every gate runs once more together before human review.*`
                   ].join('\n')
                 });

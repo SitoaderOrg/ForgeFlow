@@ -53,7 +53,9 @@ function world({
       {
         filename: pr.labels.some((l) => l.name === 'doc-remediation')
           ? 'apps/demo/README.md'
-          : 'apps/demo/game.js'
+          : pr.labels.some((l) => l.name === 'test-remediation')
+            ? 'apps/demo/tests/game.test.js'
+            : 'apps/demo/game.js'
       }
     ];
   }
@@ -173,6 +175,45 @@ describe('relay.yml relay: nothing to do', () => {
 });
 
 describe('relay.yml relay: Repair (stacked PR consolidation)', () => {
+  it('does not let a test-only repair edit production code already in the parent diff', async () => {
+    const { github, parent } = world({
+      stacked: [stackedPR(31, 'test-remediation')]
+    });
+    github.pr(31).files = parent.files;
+    await relay(github);
+    expect(github.labels(31)).toContain(quality.BLOCKED_LABEL);
+    expect(github.state.merges).toEqual([]);
+  });
+
+  it('keeps the branch and avoids announcing success when GitHub declines a merge', async () => {
+    const { github } = world({ stacked: [stackedPR(31)] });
+    github.rest.pulls.merge = async () => ({
+      data: { merged: false, message: 'Not merged' }
+    });
+    await relay(github);
+    expect(github.labels(31)).toContain(quality.BLOCKED_LABEL);
+    expect(github.state.deletedRefs).toEqual([]);
+    expect(github.comments(20).join(' ')).not.toContain(
+      'Autonomous Remediation Auto-Merged'
+    );
+  });
+
+  it('does not merge when the comparison API fails', async () => {
+    const { github } = world({
+      stacked: [
+        stackedPR(31, 'lint-remediation', {
+          body: quality.stackedBaseMarker('a'.repeat(40))
+        })
+      ]
+    });
+    github.rest.repos.compareCommitsWithBasehead = async () => {
+      throw new Error('API unavailable');
+    };
+    await relay(github);
+    expect(github.labels(31)).toContain(quality.BLOCKED_LABEL);
+    expect(github.state.merges).toEqual([]);
+  });
+
   it.each([
     'framework',
     'another app',

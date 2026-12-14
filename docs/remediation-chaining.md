@@ -104,7 +104,7 @@ of one full pipeline per repair round.
 | `verdict.yml` | Reusable verdict called by a gate re-checked alone (also `workflow_dispatch(pr_number)`). One verdict per PR at a time (`verdict-<PR>` concurrency group). Once an hour it runs as the watchdog for stalled `pr-quality` statuses. |
 | Reusable gates | Called by the pipeline via `workflow_call` (`from_pipeline: true`, `head_sha`). Each also has a `workflow_dispatch` that takes only `pr_number`; head/base refs and head SHA are resolved from the PR, and the run fails if it was not dispatched on the PR head branch. Every gate ends with a *Record gate result* step, and when run alone, a `verdict` job. They do not declare workflow-level concurrency. Gates are the only writers of their labels and `gate/<id>` statuses. |
 | gh-aw agents (`fix-*.md`) | Triggered only by `workflow_dispatch` with `pr_number` and `findings` inputs (the gate's concrete failure output — linter messages, failing tests and coverage, CodeQL rule/file/line). Safe outputs target the PR explicitly and cannot remove gate labels. They are declarative — a natural-language prompt plus gh-aw frontmatter (no `steps:`/`jobs:` scripts of their own) — and cannot dispatch workflows. Each imports `shared/remediation-handoff.md`, whose deterministic *Hand off to the remediation relay* step in the generated `conclusion` job (which runs after the agent and its safe outputs, whatever their result) dispatches the relay with `agent_result`: `success` when a repair was applied (stacked PR, PR metadata edit or decision label), `no-changes`, the agent job's result (`failure`, `cancelled`, `skipped`) or `safe-outputs-<result>`. |
-| `relay.yml` | The relay (run name `Relay: merge stacked fixes · <branch>`). Marks draft stacked PRs ready, squash-merges every open `*-remediation` PR into the parent branch, posts an audit comment naming the gate being re-checked, waits for a running pipeline, then re-checks the repaired gates on the new head (carrying the others over) and updates `pr-quality` — or, for the last repair on passing gates or a review fix, dispatches one full pipeline run instead. Only an `agent_result` of `success` (or a manual run without one) re-checks the dispatching agent's gate; any other result re-checks nothing new, so the still-failing gate fails `pr-quality` fast. With the GitHub App configured it merges with the App token and stops there: the pipeline run started by the merge re-checks the gates named in the commit's `Recheck-Gates` trailer. It does not wait for other agents: each agent's own relay re-checks its gate. A stacked PR that conflicts with the branch, or was built on a commit the author rebased or force-pushed away, is closed as `remediation-superseded` and its gate re-checked, so the fix is regenerated once on the current head ([Merge conflicts](#merge-conflicts)). |
+| `relay.yml` | Verifies scope before marking eligible stacked drafts ready and squash-merging into the parent branch. Posts an audit comment and rechecks repaired gates, or all gates for a review fix or final check. With the GitHub App, the resulting pipeline reads the `Recheck-Gates` trailer. Otherwise the relay dispatches rechecks directly. See [Merge conflicts](#merge-conflicts) for regeneration rules. |
 | `review-intake.yml` + `.github/scripts/review.cjs` | Runs when Copilot submits a review (`pull_request_review`, also `workflow_dispatch(pr_number)`). Hands every open Copilot comment to `fix-review-comments.lock.yml` in one dispatch — once per PR, and only while `pr-quality` is green ([Copilot review comments](#copilot-review-comments)). |
 
 ## Gate → agent mapping
@@ -183,8 +183,9 @@ the `pr-quality` status, which is tied to the exact commit.
 - **Repair scope**: before marking a draft ready, the relay checks the live contract
   when applicable, the complete parent and repair file lists (both sides of renames),
   and the repair's author, repository and label. Only same-repository Actions repairs
-  on files already changed under `apps/<app>/` qualify. A docs or tests fixer may
-  also supply matching docs or tests in an app with non-documentation changes.
+  on files already changed under `apps/<app>/` qualify, with two narrower roles:
+  the docs fixer can only edit Markdown, and the tests fixer only recognized test
+  paths. They can add these files in an app with non-documentation changes.
   A docs-only parent cannot acquire code changes. The merge pins the inspected
   repair SHA; independent acceptance still checks behavior and narrower issue constraints.
 - **Blocked stacked PRs**: a stacked PR the relay cannot merge gets `remediation-blocked` and a
@@ -236,7 +237,7 @@ branch rules, API errors) are blocked as before. For a real conflict the relay:
 Regenerating a small fix from fresh findings is cheaper and safer than resolving conflict markers:
 the agent keeps its scope rules (e.g. test files only) and the result is checked by the gate like
 any other repair. It happens **once per remediation label and branch**; a second conflict gets
-`remediation-blocked` and a manual-merge comment.
+`remediation-blocked` and a request for human review.
 
 ### Rebased or force-pushed feature branches
 
