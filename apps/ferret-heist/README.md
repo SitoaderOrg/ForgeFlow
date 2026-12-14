@@ -3,6 +3,9 @@
 A standalone, zero-deployment 2D stealth action browser game. It is the sample app used to exercise
 the ForgeFlow gates and remediation loops.
 
+See [product behavior](docs/product.md) and [architecture](docs/architecture.md)
+for the context used when preparing and implementing issues.
+
 ## Commands
 
 Run from this folder after `npm ci`:
