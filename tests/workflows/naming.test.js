@@ -3,9 +3,12 @@ import { listWorkflowFiles, loadWorkflow } from './helpers/harness.js';
 
 // Role prefix of the file name -> prefix of the display name (see readme "Naming convention").
 const ROLES = [
-  [/^gate-[a-z-]+\.yml$/, 'Gate: '],
+  [/^gate-[a-z-]+(?:\.lock)?\.yml$/, 'Gate: '],
+  [/^issue-assign-copilot\.yml$/, 'Issue: '],
   [/^scan-[a-z-]+\.yml$/, 'Scan: '],
+  [/^auto-label\.yml$/, 'Auto Label:'],
   [/^fix-[a-z-]+\.lock\.yml$/, 'Fix: '],
+  [/^issue-triage\.lock\.yml$/, 'Issue Triage'],
   [/^review-[a-z-]+\.yml$/, 'Review: '],
   [/^relay\.yml$/, 'Relay: '],
   [/^pr-pipeline\.yml$/, 'PR Pipeline'],
@@ -27,6 +30,8 @@ describe('workflow naming', () => {
     expect(runName).toEqual(expect.any(String));
     // An unquoted ` #` starts a YAML comment and silently truncates the expression.
     expect(runName.split('${{').length).toBe(runName.split('}}').length);
-    expect(runName).toMatch(/PR #|inputs\.branch|github\.ref_name/);
+    expect(runName).toMatch(
+      /PR #|Issue #|Pull request #|inputs\.branch|github\.ref_name/
+    );
   });
 });

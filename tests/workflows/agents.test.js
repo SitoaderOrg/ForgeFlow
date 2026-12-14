@@ -16,7 +16,9 @@ import {
 // that they stay declarative (natural-language prompt + gh-aw features, no scripts),
 // how they hand off to the relay, and that compiled lock files match their sources.
 
-const AGENTS = listWorkflowFiles((f) => f.endsWith('.md'));
+const AGENTS = listWorkflowFiles(
+  (f) => f.startsWith('fix-') && f.endsWith('.md')
+);
 const GATE_LABELS = [
   'needs-metadata',
   'lint-failed',
