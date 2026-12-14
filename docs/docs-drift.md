@@ -10,7 +10,10 @@ Rather than relying on brittle line counts or regex filename heuristics, this st
 
 ```mermaid
 flowchart TD
-    PR[PR Created / Synchronized] --> DocAgent[Autonomous Doc Evaluator & Updater\n.github/workflows/fix-docs.md]
+    PR[PR Created / Synchronized] --> Gate{Source without Markdown in the same app?}
+    Gate -->|No| DoneNoAction
+    Gate -->|Yes, no current exemption| DocAgent[Autonomous Doc Evaluator & Updater\n.github/workflows/fix-docs.md]
+    Gate -->|Current exemption| DoneNoAction
     
     DocAgent --> SemanticEval{Semantically Evaluate Diff\nagainst Documentation Criteria}
 
@@ -30,7 +33,7 @@ flowchart TD
 
 ## 1. Documentation Decision Criteria
 
-The agent evaluates every PR diff using strict semantic rules:
+The agent evaluates changes flagged by the per-app pre-check:
 
 ### ✅ Document These:
 - **Public APIs & Interfaces**: Exported functions, classes, interfaces, or HTTP/REST endpoints.
@@ -53,9 +56,9 @@ The agent evaluates every PR diff using strict semantic rules:
 ## 2. Autonomous Documentation Updater (`.github/workflows/fix-docs.md`)
 
 - **Documentation Drift Gate (`.github/workflows/gate-docs.yml`)**:
-  - Cheap deterministic pre-check inside the pipeline: passes when no application source under `apps/` changed or when Markdown under `apps/` (e.g. `apps/<app>/README.md`) changed alongside the code. Framework files and docs (`.github/`, `docs/`, root Markdown) are ignored.
+  - Checks the complete PR file list per app. Source removals and both sides of moves count. Only non-deleted Markdown in the same app counts as a documentation update. Changing app B's README cannot satisfy app A. This checks presence, not relevance.
   - Otherwise fails with `docs-required` and dispatches the documentation agent with the list of undocumented source files.
-  - Passes when the agent recorded the semantic decision `docs-not-required`.
+  - An exemption needs `docs-not-required` and an Actions bot comment starting with `Docs not required for <full head SHA>:`. A new push needs a fresh decision. An incomplete file list or missing decision output fails the gate.
 - **Autonomous Execution**:
   - Dispatched by the drift gate (`workflow_dispatch` with `pr_number`/`findings`).
   - Comprehends whether docs are required; if not, applies `docs-not-required` so the gate passes on the next run.

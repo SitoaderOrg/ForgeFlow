@@ -623,6 +623,64 @@ describe('gate-build.yml (Build gate)', () => {
 // ---------------------------------------------------------------------------
 
 describe('gate-docs.yml (Documentation drift gate)', () => {
+  const detect = getScript(
+    'gate-docs.yml',
+    'docs-drift',
+    'Detect Documentation Drift'
+  );
+  const a = 'apps/a/src/game.js';
+  const b = 'apps/b/src/clock.py';
+  const guide = 'apps/a/docs/product.md';
+  const readme = 'apps/b/README.md';
+  it.each([
+    [[guide], 'no-source-changes', ''],
+    [
+      ['apps/a/game.test.js', 'apps/a/test_clock.py', 'apps/a/vite.config.ts'],
+      'no-source-changes',
+      ''
+    ],
+    [[a, guide], 'docs-present', ''],
+    [[a, readme, 'docs/framework.md'], 'docs-missing', a],
+    [[a, b, guide], 'docs-missing', b],
+    [[a, b, guide, readme], 'docs-present', ''],
+    [
+      [{ filename: b, previous_filename: a, status: 'renamed' }, readme],
+      'docs-missing',
+      a
+    ],
+    [
+      [
+        { filename: a, status: 'removed' },
+        { filename: guide, status: 'removed' }
+      ],
+      'docs-missing',
+      a
+    ]
+  ])('checks each affected app for %j', async (paths, result, source) => {
+    const { github, pr } = world();
+    pr.changed_files = paths.length;
+    github.rest.pulls.listFiles = async () => ({
+      data: paths.map((p) => (typeof p === 'string' ? { filename: p } : p))
+    });
+    const { core } = await runScript(detect, {
+      github,
+      env: { PR_NUMBER: '20', HEAD_SHA: pr.head.sha }
+    });
+    expect(core.outputs).toMatchObject({ result, source });
+  });
+
+  it('rejects truncated file lists', async () => {
+    const { github, pr } = world();
+    pr.changed_files = 2;
+    github.rest.pulls.listFiles = async () => ({ data: [{ filename: guide }] });
+    const { core } = await runScript(detect, {
+      github,
+      env: { PR_NUMBER: '20', HEAD_SHA: pr.head.sha }
+    });
+    expect(core.failed[0]).toContain('diff');
+    expect(core.outputs.result).toBeUndefined();
+  });
+
   const script = getScript(
     'gate-docs.yml',
     'docs-drift',
@@ -635,11 +693,19 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
       env: {
         PR_NUMBER: '20',
         HEAD_REF: BRANCH,
+        HEAD_SHA: github.pr(20).head.sha,
         SOURCE_FILES: 'src/app.js\nsrc/util.js',
         DOC_FILES: '',
         ...env
       }
     });
+
+  it('never clears drift when detection returned no decision', async () => {
+    const { github } = world({ labels: ['docs-required'] });
+    const { core } = await run(github, { RESULT: '' });
+    expect(core.failed[0]).toContain('decision');
+    expect(github.labels(20)).toEqual(['docs-required']);
+  });
 
   it('fails and dispatches the docs fixer when docs are missing', async () => {
     const { github } = world();
@@ -655,6 +721,14 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
     const { github } = world({
       labels: ['docs-required', 'docs-not-required']
     });
+    github.rest.issues.listComments = async () => ({
+      data: [
+        {
+          user: { login: 'github-actions[bot]' },
+          body: `Docs not required for ${github.pr(20).head.sha}: internal only`
+        }
+      ]
+    });
     const { core } = await run(github, { RESULT: 'docs-missing' });
     expect(core.failed).toEqual([]);
     expect(github.labels(20)).toEqual(['docs-not-required']);
@@ -662,6 +736,26 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
     expect(core.summaryText).toContain(
       'determined no documentation is required'
     );
+  });
+
+  it('does not reuse an exemption on a new head or trust a copied comment', async () => {
+    const { github, pr } = world({ labels: ['docs-not-required'] });
+    github.rest.issues.listComments = async () => ({
+      data: [
+        {
+          user: { login: 'github-actions[bot]' },
+          body: 'Docs not required for old: internal only'
+        },
+        {
+          user: { login: 'contributor' },
+          body: `Docs not required for ${pr.head.sha}: copied`
+        }
+      ]
+    });
+    const { core } = await run(github, { RESULT: 'docs-missing' });
+    expect(core.failed[0]).toContain('Documentation drift');
+    expect(github.labels(20)).toEqual(['docs-required']);
+    expect(dispatched(github, 'fix-docs.lock.yml')).toHaveLength(1);
   });
 
   it.each([

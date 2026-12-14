@@ -66,40 +66,38 @@ jobs:
             core.setOutput('head_sha', process.env.HEAD_SHA || pr.head.sha);
             core.setOutput('base_ref', process.env.BASE_REF || pr.base.ref);
 
-      - name: Checkout Code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
       - name: Detect Documentation Drift
         id: drift
+        uses: actions/github-script@v7
         env:
-          BASE_REF: ${{ steps.pr.outputs.base_ref }}
+          PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-        run: |
-          git fetch --no-tags origin "$HEAD_SHA" 2>/dev/null || true
-          CHANGED=$(git diff --name-only --diff-filter=d "origin/$BASE_REF...$HEAD_SHA")
-          echo "Changed files:"; echo "$CHANGED"
-
-          # Source = application code under apps/ (tests, config, lockfiles and docs excluded)
-          SOURCE=$(echo "$CHANGED" \
-            | grep -E '^apps/[^/]+/.+\.(js|jsx|ts|tsx|mjs|cjs|py|go|java|kt|cs|rb|rs|php|swift|c|cpp|h|hpp)$' \
-            | grep -vE '(^|/)(tests?|spec|__tests__)/|\.(test|spec)\.[a-z]+$|_test\.go$|(^|/)[^/]*\.config\.[a-z]+$' || true)
-          # App docs live next to the app (apps/<app>/README.md); framework docs do not count.
-          DOCS=$(echo "$CHANGED" | grep -E '^apps/[^/]+/.+\.md$' || true)
-
-          {
-            echo "source<<EOF"; echo "$SOURCE"; echo "EOF"
-            echo "docs<<EOF"; echo "$DOCS"; echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
-          if [ -z "$SOURCE" ]; then
-            echo "result=no-source-changes" >> "$GITHUB_OUTPUT"
-          elif [ -n "$DOCS" ]; then
-            echo "result=docs-present" >> "$GITHUB_OUTPUT"
-          else
-            echo "result=docs-missing" >> "$GITHUB_OUTPUT"
-          fi
+        with:
+          script: |
+            const params = { ...context.repo, pull_number: Number(process.env.PR_NUMBER) };
+            const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 });
+            const { data: pr } = await github.rest.pulls.get(params);
+            if (!files.length || files.length !== pr.changed_files || pr.head.sha !== process.env.HEAD_SHA) {
+              return core.setFailed('Cannot confirm the current documentation diff.');
+            }
+            const docs = [];
+            const source = [];
+            for (const { filename, previous_filename, status } of files) {
+              if (status !== 'removed' && /^apps\/[^/]+\/.+\.md$/i.test(filename)) docs.push(filename);
+              // A move or removal can also change the source app's public interface.
+              for (const path of [filename, previous_filename]) {
+                const relative = /^apps\/[^/]+\/(.+)$/.exec(path)?.[1];
+                if (!relative || !/\.(js|jsx|ts|tsx|mjs|cjs|py|go|java|kt|cs|rb|rs|php|swift|c|cpp|h|hpp)$/.test(relative)) continue;
+                if (/(^|\/)(tests?|spec|__tests__)\/|\.(test|spec|config)\.[a-z]+$|_test\.go$|(^|\/)test_[^/]+\.py$/.test(relative)) continue;
+                source.push(path);
+              }
+            }
+            const app = path => path.split('/')[1];
+            const documented = new Set(docs.map(app));
+            const missing = source.filter(path => !documented.has(app(path)));
+            core.setOutput('source', missing.join('\n'));
+            core.setOutput('docs', docs.join('\n'));
+            core.setOutput('result', !source.length ? 'no-source-changes' : missing.length ? 'docs-missing' : 'docs-present');
 
       - name: Checkout shared scripts
         if: always()
@@ -118,6 +116,7 @@ jobs:
         env:
           PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_REF: ${{ steps.pr.outputs.head_ref }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
           RESULT: ${{ steps.drift.outputs.result }}
           SOURCE_FILES: ${{ steps.drift.outputs.source }}
           DOC_FILES: ${{ steps.drift.outputs.docs }}
@@ -126,11 +125,18 @@ jobs:
             const helpers = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/remediation.cjs`);
             const prNumber = Number(process.env.PR_NUMBER);
             const result = process.env.RESULT;
-            const labels = await helpers.getLabels({ github, context, prNumber });
+            if (!['no-source-changes', 'docs-present', 'docs-missing'].includes(result)) {
+              return core.setFailed('Missing or invalid documentation decision.');
+            }
 
-            // The docs fixer records a semantic "no docs needed" decision
-            // with the docs-not-required label so the gate does not loop.
-            if (result === 'docs-missing' && !labels.includes('docs-not-required')) {
+            let exempt = false;
+            if (result === 'docs-missing' && (await helpers.getLabels({ github, context, prNumber })).includes('docs-not-required')) {
+              const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: prNumber, per_page: 100 });
+              exempt = comments.some(c => c.user?.login === 'github-actions[bot]' &&
+                c.body?.includes(`Docs not required for ${process.env.HEAD_SHA}:`));
+              if (!exempt) await helpers.removeLabel({ github, context, core, prNumber, label: 'docs-not-required' });
+            }
+            if (result === 'docs-missing' && !exempt) {
               await helpers.addLabel({ github, context, core, prNumber, label: 'docs-required' });
               const status = await helpers.dispatchRemediation({
                 github, context, core, prNumber,
@@ -155,7 +161,7 @@ jobs:
               'no-source-changes': 'No application source changes detected.',
               'docs-present': `Documentation updated alongside code:\n\n\`\`\`\n${process.env.DOC_FILES}\n\`\`\``,
               'docs-missing': 'The docs fixer determined no documentation is required (`docs-not-required`).'
-            }[result] || result;
+            }[result];
             await core.summary.addRaw(`### ✅ Gate: Docs drift passed\n\n${reason}\n`).write();
 
       - name: Record gate result

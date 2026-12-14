@@ -133,7 +133,7 @@ Semantically evaluate the pull request diff to determine if documentation update
 2. Check documentation changes separately for each affected app:
    - If appropriate documentation is already included for all affected apps, call `noop` explaining which files document the change and conclude gracefully.
 3. Compare source changes against the **Documentation Decision Criteria**:
-   - If the PR contains only changes in the **❌ Skip** list, call `add-labels` with `docs-not-required` (this records your decision for the Documentation Drift gate), post a one-line `add-comment` explaining why, and exit. No documentation needed.
+   - If the remaining undocumented changes all match the **❌ Skip** list, run `git rev-parse HEAD`. Use `add-comment` on the parent PR with the exact prefix `Docs not required for <sha>:` (replace `<sha>` with that full 40-character commit ID), followed by a one-line explanation. Call `add-labels` with `docs-not-required` and exit. The gate requires both the label and the comment for this exact head.
    - If the PR introduces changes matching the **✅ Document** list without documentation, proceed to Step 2.
 
 ## Step 2: Discover Existing Documentation Conventions
