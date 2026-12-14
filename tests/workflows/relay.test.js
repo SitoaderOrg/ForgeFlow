@@ -85,7 +85,7 @@ async function seedGates(github, sha, states) {
       sha,
       gate,
       state,
-      rev: quality.revision({ ...github.pr(20), head: { sha } }),
+      rev: quality.revision({ ...github.pr(20), head: { ref: BRANCH, sha } }),
       description: `${gate} ${state}`,
       targetUrl: `https://github.com/octo/demo/actions/runs/${gate}`
     });

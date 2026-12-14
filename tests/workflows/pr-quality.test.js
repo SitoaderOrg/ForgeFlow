@@ -32,6 +32,9 @@ describe('pr-quality.cjs revision', () => {
     ).not.toBe(rev);
     expect(quality.revision({ ...base, title: 'fix: other' })).not.toBe(rev);
     expect(quality.revision({ ...base, body: 'new body' })).not.toBe(rev);
+    expect(
+      quality.revision({ ...base, head: { ...base.head, ref: 'bad' } })
+    ).not.toBe(rev);
   });
 
   it('changes when a decision label is added, but not for other labels', () => {

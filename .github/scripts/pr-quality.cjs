@@ -85,7 +85,7 @@ function revision(pr) {
     .sort();
   const metadata = crypto
     .createHash('sha256')
-    .update([pr.title || '', pr.body || '', labels.join(',')].join('\u0000'))
+    .update([pr.head.ref, pr.title || '', pr.body || '', labels.join(',')].join('\u0000'))
     .digest('hex')
     .slice(0, 8);
   return `${pr.head.sha.slice(0, 7)}.${metadata}.${policyRevision}`;
