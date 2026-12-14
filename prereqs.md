@@ -52,15 +52,20 @@ All `gh-aw` workflows use GitHub Copilot as their default reasoning engine via G
 
 ---
 
-## 4. GitHub Actions Secrets & Variables (Optional)
+## 4. Factory policy, GitHub Actions secrets and variables
+
+Install root dependencies with `npm ci` and run `npm run factory:check`.
+Review [FACTORY.md](FACTORY.md) before activation: trusted authors may start
+billable coding sessions by publishing complete issues. Create the mapped
+labels and configure [assignment and merge requirements](docs/intent-to-acceptance.md#setup)
+separately. The old `COVERAGE_THRESHOLD` and `MAX_REMEDIATION_ATTEMPTS` repository
+variables no longer override `quality.coverage-threshold` or `remediation.max-attempts`.
 
 Navigate to **Settings → Secrets and variables → Actions**:
 
 ### Variables (Repository Variables)
-- `COVERAGE_THRESHOLD`: (Default: `80`) Minimum line coverage percentage enforced by `gate-tests.yml`. Can be adjusted as needed (e.g. `70` or `85`).
 - `CODEQL_MIN_SECURITY_SEVERITY`: (Default: `4.0`) Minimum CodeQL `security-severity` that fails the security gate.
 - `GH_AW_AGENT_MODEL`: (Default: `gpt-4.1`) Copilot model used by all remediation agents (e.g. `gpt-5.3-codex`, `gpt-4.1`).
-- `MAX_REMEDIATION_ATTEMPTS`: (Default: `1`) How many times a gate may dispatch the same remediation agent for one PR branch. With `1`, a gate that still fails after its repair fails `pr-quality` and asks for manual intervention.
 - `PIPELINE_WAIT_MINUTES`: (Default: `30`) How long the remediation relay waits for a running pipeline before re-checking gates.
 - `REVIEW_WAIT_MINUTES`: (Default: `15`, max `30`) How long `review-request.yml` waits for the first Copilot review before leaving the hand-over to the watchdog. It checks every 20 seconds and stops as soon as the review arrives, so the full wait is only billed when no review comes.
 - `STALE_VERDICT_MINUTES`: (Default: `30`) How long `pr-quality` may stay pending (with no pipeline or relay running) before the watchdog re-evaluates it.

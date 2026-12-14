@@ -5,7 +5,8 @@ only when the change needs one. People decide what to build and approve merges.
 
 ## Setup
 
-Run `/forge-onboard` or `node .github/scripts/readiness.cjs` from the repository
+Run `npm ci` and `npm run factory:check`, then `/forge-onboard` or
+`node .github/scripts/readiness.cjs` from the repository
 root with Node.js and an authenticated GitHub CLI. This read-only check compares
 local workflow names with enabled workflows and checks labels, Actions,
 assignment availability for the current user, repository secret names and
@@ -16,7 +17,9 @@ An active workflow name does not prove the latest local edits are deployed.
 1. Install the repository changes on the default branch, including generated
    workflow lockfiles. Follow [prerequisites](../prereqs.md) for Actions and
    `gh-aw`. Enable Copilot coding agent and Copilot code review.
-2. Create any missing labels once in the target repository:
+2. Create the four lifecycle labels mapped in [FACTORY.md](../FACTORY.md).
+   With automatic classification, also provide `bug`, `enhancement`,
+   `documentation` and `question`. Example lifecycle defaults:
 
    ```sh
    gh label create needs-info --color D4C5F9 --description "Missing outcome, reproduction steps or criteria"
@@ -43,6 +46,28 @@ An active workflow name does not prove the latest local edits are deployed.
    read-only fork tokens cannot publish the application statuses.
    Copilot PRs can require a maintainer to approve Actions and mark the draft
    ready for review.
+
+## Changing the factory
+
+Only the YAML frontmatter is executable policy. Run `npm run factory:check`
+before proposing changes. The [schema](../.github/scripts/factory.schema.json)
+rejects unsupported versions, unknown keys and invalid settings. Missing or
+invalid policy stops the workflow; there is no permissive fallback.
+
+Trusted jobs load default-branch policy, not the version in the proposed app.
+Submit changes to `FACTORY.md`, its reader or schema separately from app work.
+The base-branch scope check reads the candidate definition as data and needs
+an independent human with write access to approve the current head. After
+approval, re-run **Auto Label: Pull requests**. This requires a second writer
+for a maintainer's own PR. Protect the definition, workflows and scripts with
+GitHub review rules; the definition cannot configure rulesets, access, secrets,
+events or the compiler. Only changes to agent workflow sources need recompilation.
+
+Settings take effect on subsequent runs after merge. A changed policy digest
+invalidates old approvals and gate revisions, including approvals from before
+policy support. Reapprove active work and recheck PRs. Prose-only edits do not
+change the digest. Before renaming labels, create replacements and reconcile
+open issues; no workflow renames or migrates repository labels for you.
 
 ## Application onboarding
 
@@ -88,7 +113,7 @@ or external connector.
 `/forge` distinguishes blocking questions from recommended improvements and
 future opportunities. Only explicitly accepted suggestions enter the draft.
 Keep each increment independently reviewable, with its own tests and docs.
-An estimate above 400 changed lines should prompt a discussion about splitting
+An estimate above `reviewability.justification-above` should prompt a discussion about splitting
 the outcome, not an instruction to drop tests.
 
 Example:
@@ -115,19 +140,40 @@ notes under another heading. One check is enough for a trivial task. For bugs,
 include observed behavior, steps and expected result. For large changes use a
 tracking parent and independently approved child issues.
 
-Triage comments on new issues and suggests labels for approval. Edit the **body**
-of an issue labeled `needs-info` or `needs-planning` to reassess it. Comments
-alone are not the implementation contract. Resolve outstanding product decisions,
-remove the lifecycle blockers, then have a person with write access add
-`ready-for-agent`. Triage never authorizes work. Other label events may show
-skipped Actions runs but cannot start a coding session.
+With `intake.auto-triage`, a human opening or editing the title/body of
+unassigned work triggers one read-only assessment. A trusted publisher checks
+the staged result and the current issue, updates one triage comment and routes
+work using the configured labels. `auto-classify` adds a confident type only
+when no type is present. It does not replace a form or maintainer label.
+`conversational-clarification` allows the author's replies on `needs-info` to
+refine the questions. Put the answers in the **body**: a reply cannot authorize
+implementation. Triage can clear its own clarification or planning label, not a
+human blocker or `needs-approval`.
+
+`assisted` always needs a human. `selective` permits small, low-risk work.
+`autonomous` also permits medium complexity or risk when explicitly listed.
+Only an allowed human author opening or editing a clear, verifiable contract
+for one existing `apps/<app>` can qualify. The publisher checks the author's
+repository role, type, size and risk allowlists, blocked areas and concurrent
+work. P1 or severe incidents escalate; urgency never grants permission.
+Large work needs planning. High risk, protected areas, unknowns and untrusted
+authors require a maintainer. Resolve decisions, clear lifecycle blockers,
+then have a person with write access apply `ready-for-agent` (or its mapped
+replacement). Manual authorization remains available with auto-triage off.
+
+The publisher records the authorization source and explicitly dispatches
+assignment. A bot label alone is not approval. Stale or malformed assessments
+cannot start work. If a run is interrupted, check the issue and delivery record
+before retrying. A withdrawn authorization needs a new human decision.
 
 ## Dependencies and assignment
 
 Use sub-issues to group work; tracking parents cannot be assigned. Use GitHub's
 [Blocked by relationships](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-issue-dependencies)
 for required code delivery. A mention in the issue body does not enforce ordering.
-Create the links **before** applying `ready-for-agent`. For example, if invoice
+Create the links **before** authorization. In automatic modes, open dependent
+work with `needs-approval` already applied or leave the criteria incomplete
+until links are verified. For example, if invoice
 download needs both the history view and the PDF service:
 
 ```sh
@@ -136,7 +182,7 @@ gh issue edit 30 --add-blocked-by 28,29
 
 Both prerequisites can proceed independently. A maintainer can approve the
 download issue immediately. The assignment Action records the issue number,
-title, body, default branch, label event and prerequisite identities in an
+title, body, default branch, label event, authorization source, policy digest and prerequisite identities in an
 approval fingerprint. It waits without assigning Copilot. Completing a
 prerequisite rechecks the open, labeled dependents. The last prerequisite
 unlocks assignment only when GitHub identifies a **merged closing PR into
@@ -187,7 +233,7 @@ or human judgment.
 | `gate/acceptance` | Next action |
 | --- | --- |
 | Pending | Wait for review or verification. Check Copilot review availability if missing. Intake and the hourly watchdog pick up late reviews. |
-| Failure | A demonstrated mismatch with complete evidence on a Copilot PR gets at most one `@copilot` correction request. A new push re-enters the pipeline. Missing evidence or further failures need a human. |
+| Failure | With repairs enabled, a demonstrated mismatch with complete evidence on a Copilot PR gets at most one `@copilot` correction request. A new push re-enters the pipeline. Missing evidence or further failures need a human. |
 | Error | Inspect the report and run log. Restore the link, reapprove changed requirements or supply reproducible evidence for unverified behavior. Missing evidence does not trigger rewriting code. |
 | Success | Check the report and engineering status, then review and merge manually. |
 

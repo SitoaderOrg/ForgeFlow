@@ -6,10 +6,12 @@ ForgeFlow turns product intent into a GitHub issue, hands approved work to the n
 
 ### From intent to acceptance
 
+[FACTORY.md](FACTORY.md) defines the operating mode, intake, delegation, lifecycle labels, quality limits and repair budget. Validate it with `npm ci` and `npm run factory:check`. The checked-in mode is **autonomous**: publishing or editing an eligible issue can start a Copilot coding session. Human merge remains separate.
+
 Start with `/forge-onboard` to check repository readiness without changing settings. For a new application, use `/forge-onboard apps/<app>` to [prepare its documentation and check factory compatibility](apps/README.md#onboard-an-existing-app).
 
 1. **Describe the outcome.** Use `/forge` in a skill-enabled Copilot client, or open a feature or bug issue directly. The skill gathers relevant app context and available product decisions, challenges ambiguity and drafts one or more issues for approval.
-2. **Review the contract.** Issue Triage checks completeness, duplicates, complexity and risk. A maintainer resolves blockers and applies `ready-for-agent` to one independently deliverable issue. The label authorizes implementation, not merge.
+2. **Review the contract.** One triage assessment checks completeness, duplicates, impact, complexity and risk. Policy can authorize trusted, well-scoped work for one `apps/<app>` path, including explicitly allowed medium risk or size. Otherwise resolve questions, plan smaller slices or ask a maintainer to clear blockers and apply the authorization label.
 3. **Delegate.** A deterministic Action records approval, waits for [native prerequisites](docs/intent-to-acceptance.md#dependencies-and-assignment) to merge and adds Copilot without replacing other assignees. Copilot implements the change and links the issue with `Closes #N`.
 4. **Verify.** Application PRs run engineering checks and a [reviewability budget](docs/metadata.md#reviewability). An independent agent checks approved criteria, scope, maintainability and the final review guide. Require **both** `pr-quality` and `gate/acceptance` before human approval.
 
@@ -64,8 +66,8 @@ Workflow files and names share a role prefix, so the Actions sidebar groups them
 | **Gate:** | Checks one aspect and records `gate/<id>`; never changes code | `gate-*.yml` |
 | **Scan:** | Code scanning shared by a gate and `main` (push and schedule) | `scan-*.yml` |
 | **Auto Label:** | Adds deterministic labels to pull requests based on changed paths | `auto-label.yml` |
-| **Issue Triage** | Summarizes new issues and suggests labels for maintainer approval | `issue-triage.md` |
-| **Issue:** | Hands approved issues to Copilot | `issue-assign-copilot.yml` |
+| **Issue Triage** | Assesses one revision; a separate publisher applies the factory policy | `issue-triage.md` |
+| **Issue:** | Routes intake and hands authorized issues to Copilot | `issue-assign-copilot.yml` |
 | **Gate: Acceptance criteria** | Verifies the approved issue after engineering review | `gate-acceptance.md` |
 | **Fix:** | gh-aw agent that repairs one failing gate through a stacked PR | `fix-*.md` |
 | **Relay:** | Merges stacked fixes into the feature branch and re-checks the repaired gates | `relay.yml` |
@@ -78,7 +80,7 @@ Workflow files and names share a role prefix, so the Actions sidebar groups them
 - **Gate: PR metadata (`gate-metadata.yml`)**: Validates branch names, PR templates, and Conventional Commit titles (reusable; also `workflow_dispatch`).
 - **Gate: Lint & format (`gate-lint.yml`)**: Polyglot linting using Super-Linter (reusable; also `workflow_dispatch`).
 - **Gate: Build (`gate-build.yml`)**: Compiles and builds each changed app in `apps/<app>/` (reusable; also `workflow_dispatch`).
-- **Gate: Tests & coverage (`gate-tests.yml`)**: Polyglot test runner with diff-scoped 80% coverage check, run inside each changed app in `apps/<app>/` (reusable; also `workflow_dispatch`).
+- **Gate: Tests & coverage (`gate-tests.yml`)**: Polyglot test runner with policy-defined coverage where supported, run inside each changed app in `apps/<app>/` (reusable; also `workflow_dispatch`).
 - **Gate: Security (`gate-security.yml`)**: CodeQL (via `scan-codeql.yml`) and Dependency Review (reusable; also `workflow_dispatch`).
 - **Scan: CodeQL (`scan-codeql.yml`)**: The repository's only CodeQL configuration (GitHub's default setup stays disabled). Analyzes the PR head for the security gate and uploads the results to the PR; also scans `main` on push and weekly.
 - **Gate: Docs drift (`gate-docs.yml`)**: Fails when application code under `apps/` changes without Markdown documentation in that app, unless the doc agent recorded `docs-not-required` (reusable; also `workflow_dispatch`).
@@ -97,7 +99,7 @@ validation. Stacked-fix conflict recovery remains automatic and bounded
 
 ### 2. `gh-aw` Workflows (Natural Language Markdown)
 
-- **Issue Triage (`issue-triage.md`)**: Checks new issues and relevant body edits on blocked issues. Proposes up to two labels for approval, never `ready-for-agent`.
+- **Issue Triage (`issue-triage.md`)**: Assesses new issues, title/body edits and eligible clarification replies. The model stages data only; trusted code manages labels and [delegation](docs/intent-to-acceptance.md#intake-and-authorization).
 - **Gate: Acceptance criteria (`gate-acceptance.md`)**: Checks approved criteria against a pinned PR head. A trusted publisher verifies the contract and evidence shape before posting a commit status and PR report.
 - **Fix: PR metadata (`fix-metadata.md`)**: Dispatched by the PR metadata gate (`needs-metadata`). Summarizes broad diffs into clean, template-compliant PR descriptions and Conventional Commit titles when missing.
 - **Fix: Lint & format (`fix-lint.md`)**: Dispatched by the lint gate (`lint-failed`) with the per-linter Super-Linter output. Automatically formats and resolves linter errors and opens a stacked PR (`lint-remediation`) that is auto-merged into the PR branch.
@@ -129,7 +131,7 @@ A standalone, zero-deployment 2D stealth action browser game built for testing t
 
 - **Run Directly**: Open `apps/ferret-heist/index.html` in any browser, or run `npm run dev` / `npm run preview`.
 - **Verify Build**: `npm run build` (builds bundled assets into `apps/ferret-heist/dist/`).
-- **Execute Tests & Coverage**: `npm test` or `npm run test:cov` (Vitest; the Tests gate enforces diff-scoped coverage >= 80%).
+- **Execute Tests & Coverage**: `npm test` or `npm run test:cov` (Vitest; see `quality.coverage-threshold` in `FACTORY.md`).
 - **Chaos Testing**:
   - Break a test in `apps/ferret-heist/tests/ferret.test.js` to trigger the **Fix: Tests** loop.
   - Introduce lint formatting issues in `apps/ferret-heist/` to trigger the **Fix: Lint & format** loop.
