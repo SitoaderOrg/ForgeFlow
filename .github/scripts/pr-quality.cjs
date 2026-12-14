@@ -244,18 +244,22 @@ async function setGateStatus({ github, context, core, prNumber, sha, gate, state
 }
 
 /** Record the outcome of a gate job (`job.status`: success, failure or cancelled). */
-async function recordGate({ github, context, core, prNumber, sha, gate, result }) {
+async function recordGate({ github, context, core, prNumber, sha, gate, result, checkedRevision }) {
   const { name } = gateById(gate);
+  const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });
+  const current = revision({ ...pr, head: { ...pr.head, sha } });
+  if (result === 'success' && checkedRevision !== undefined && checkedRevision !== current) {
+    result = 'PR revision changed during the check';
+    core.setFailed(`${name}: ${result}. Re-run the gate.`);
+  }
   const state = result === 'success' ? 'success' : result === 'failure' ? 'failure' : 'error';
   const description = {
     success: `${name} passed`,
     failure: `${name} failed`,
     error: `${name} did not finish (${result || 'unknown'})`
   }[state];
-  const { owner, repo } = context.repo;
-  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-  const rev = revision({ ...pr, head: { ...pr.head, sha } });
-  await setGateStatus({ github, context, core, prNumber, sha, gate, state, description, targetUrl: runUrl(context), rev });
+  await setGateStatus({ github, context, core, prNumber, sha, gate, state, description,
+    targetUrl: runUrl(context), rev: checkedRevision || current });
   core.info(`gate/${gate} = ${state} on ${sha}`);
   return state;
 }

@@ -162,6 +162,28 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     expect(core.summaryText).toContain('✅ PASS');
   });
 
+  it('cannot stamp a new title with the earlier preflight result', async () => {
+    const { github, pr } = metadata();
+    const { core: checked } = await run(github);
+    expect(checked.outputs.revision).toBe(quality.revision(pr));
+    pr.title = 'unchecked';
+    const { core } = await runScript(
+      getScript('gate-metadata.yml', 'metadata', 'Record gate result'),
+      {
+        github,
+        env: {
+          PR_NUMBER: '20',
+          HEAD_SHA: pr.head.sha,
+          GATE_RESULT: 'success',
+          CHECKED_REVISION: checked.outputs.revision
+        }
+      }
+    );
+    expect(core.failed[0]).toContain('revision changed');
+    expect(github.state.statuses[pr.head.sha][0].state).toBe('error');
+    expect(github.labels(20)).not.toContain('metadata-passed');
+  });
+
   it.each([
     ['a non-conventional title', { title: 'Added a sample feature' }],
     ['an empty description', { body: '' }],

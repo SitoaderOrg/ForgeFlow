@@ -112,6 +112,7 @@ jobs:
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
       - name: Evaluate Gate & Trigger Documentation Agent
+        id: decision
         uses: actions/github-script@v7
         env:
           PR_NUMBER: ${{ inputs.pr_number }}
@@ -129,8 +130,12 @@ jobs:
               return core.setFailed('Missing or invalid documentation decision.');
             }
 
+            const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });
+            if (pr.head.sha !== process.env.HEAD_SHA) return core.setFailed('PR changed during drift detection.');
+            const { revision } = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/pr-quality.cjs`);
+            core.setOutput('revision', revision(pr));
             let exempt = false;
-            if (result === 'docs-missing' && (await helpers.getLabels({ github, context, prNumber })).includes('docs-not-required')) {
+            if (result === 'docs-missing' && pr.labels.some(l => l.name === 'docs-not-required')) {
               const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: prNumber, per_page: 100 });
               exempt = comments.some(c => c.user?.login === 'github-actions[bot]' &&
                 c.body?.includes(`Docs not required for ${process.env.HEAD_SHA}:`));
@@ -171,11 +176,13 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_SHA: ${{ inputs.head_sha || github.sha }}
           GATE_RESULT: ${{ job.status }}
+          CHECKED_REVISION: ${{ steps.decision.outputs.revision }}
         with:
           script: |
             const quality = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/pr-quality.cjs`);
             await quality.recordGate({
               github, context, core, gate: 'docs',
+              checkedRevision: process.env.CHECKED_REVISION,
               prNumber: Number(process.env.PR_NUMBER),
               sha: process.env.HEAD_SHA,
               result: process.env.GATE_RESULT

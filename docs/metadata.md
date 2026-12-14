@@ -17,8 +17,8 @@ flowchart TD
     AddLabel --> Assistant[Autonomous gh-aw Workflow\n.github/workflows/fix-metadata.md]
     Assistant --> Analyze[Inspect git diff & commit history]
     Analyze --> Generate[Draft Conventional Title &\nFill .github/pull_request_template.md]
-    Generate --> SafeOutputs[Safe Outputs Execution:\n- Update PR title & description via API\n- Post explanatory comment\n- Remove 'needs-metadata' label]
-    SafeOutputs --> Recheck([PR Updated & Metadata gate re-checked alone])
+    Generate --> SafeOutputs[Update flagged fields and post an explanation]
+    SafeOutputs --> Recheck([Passing gate recheck removes needs-metadata])
 ```
 
 ---
@@ -28,6 +28,8 @@ flowchart TD
 The gate runs in parallel with the other engineering checks. It loads
 `conventions` from the default branch's validated `FACTORY.md`, not the PR.
 Assignment uses the same settings to generate Copilot's instructions.
+If the PR metadata changes while the check runs, the result cannot certify the
+new revision. Re-run the gate on the current PR.
 
 - **Scope**: The automatic PR pipeline runs for changes touching `apps/`, including mixed PRs. The metadata check itself uses no AI.
 - **Pre-Flight Validations**:
