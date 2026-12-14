@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ROOT,
@@ -16,6 +17,9 @@ import {
 } from './helpers/harness.js';
 
 const BRANCH = 'feat/sample';
+const { regressions } = createRequire(import.meta.url)(
+  '../../.github/scripts/maintainability.cjs'
+);
 const tempDirs = [];
 const tmp = () => {
   const dir = makeTempDir();
@@ -220,6 +224,17 @@ function lintWorkspace(files) {
 }
 
 describe('gate-lint.yml (Lint gate)', () => {
+  it('reports new complexity but not a relocated historical violation', () => {
+    const fn = `function legacy(x) { ${'if (x) return 1;'.repeat(12)} }`;
+    expect(regressions(fn, `\n${fn}`, 'example.js')).toEqual([]);
+    const worse = fn.replace('{', '{ if (!x) return 0;');
+    expect(regressions(worse, fn, 'example.js')).toEqual([]);
+    expect(regressions(fn, worse, 'example.js')).toHaveLength(1);
+    const added = `${fn}\n${fn.replace('legacy', 'added')}`;
+    expect(regressions(fn, added, 'example.js')).toMatchObject([
+      { ruleId: 'complexity', line: 2 }
+    ]);
+  });
   const failure = getScript(
     'gate-lint.yml',
     'lint',

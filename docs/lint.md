@@ -30,6 +30,16 @@ flowchart TD
 
 The linter gate uses GitHub's official **Super-Linter** to provide out-of-the-box linting across any programming language without manual per-language tooling setup.
 
+For changed JavaScript and JSX under `apps/`, a separate ESLint comparison
+inside this gate checks the merge base against the new code. It flags new
+cyclomatic complexity above 12, nesting beyond four levels, duplicate imports
+and duplicate `else if` conditions. Existing findings with matching messages
+or reduced complexity are not charged again in the same file. Run
+`node .github/scripts/maintainability.cjs <merge-base-sha>` after `npm ci`
+to compare committed changes. These design findings require author attention,
+not automatic style fixes. For other languages, use the app's linters plus
+the cross-language review of duplication, boundaries and dependencies.
+
 - **Universal & Polyglot**: Automatically detects languages in the repository (JavaScript, TypeScript, Python, Go, Rust, Java, C#, Shell, JSON, YAML, etc.) and executes the appropriate linters.
 - **Tuned & Noise-Free**:
   - Excludes noisy non-code linters (`VALIDATE_CHECKOV: false`, `VALIDATE_MARKDOWN: false`, `VALIDATE_NATURAL_LANGUAGE: false`, `VALIDATE_JSCPD: false`) to keep focus on code logic and formatting.

@@ -82,7 +82,17 @@ jobs:
           echo "merge_base=$MERGE_BASE" >> "$GITHUB_OUTPUT"
           echo "Linting changes between $MERGE_BASE and $(git rev-parse HEAD)"
 
+      - name: Check new JavaScript complexity, nesting and duplication
+        env:
+          MERGE_BASE: ${{ steps.diff-base.outputs.merge_base }}
+        run: |
+          if ! git diff --quiet --diff-filter=AMR "$MERGE_BASE" HEAD -- 'apps/*.js' 'apps/*.cjs' 'apps/*.mjs' 'apps/*.jsx'; then
+            npm ci --ignore-scripts --no-audit --no-fund
+            node .github/scripts/maintainability.cjs "$MERGE_BASE"
+          fi
+
       - name: Run Super-Linter
+        if: ${{ !cancelled() && steps.diff-base.outcome == 'success' }}
         id: super-linter
         uses: super-linter/super-linter/slim@12150456a73e248bdc94d0794898f94e23127c88 # v7.4.0
         env:
