@@ -73,6 +73,7 @@ function decision(issue, report, config = policy) {
   if (report.readiness === 'planning' || report.complexity === 'large') return 'planning';
   if (report.readiness === 'clarification' || !report.complete || !contract.criteria(issue.body).length) return 'clarification';
   if (report.readiness !== 'ready' || factory.autonomy === 'assisted' ||
+      types.some(type => type !== report.type && has(issue, type)) ||
       report.confidence !== 'high' || !report.app || !report.areas.length || report.areas.includes('unknown') ||
       report.priority === 'P1' || ['SEV1', 'SEV2', 'unknown'].includes(report.severity) ||
       !delegation.types.includes(report.type) || !delegation.risk.includes(report.risk) ||

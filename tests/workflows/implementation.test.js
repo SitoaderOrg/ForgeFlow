@@ -179,6 +179,27 @@ function request() {
 }
 
 describe('policy authorization', () => {
+  it('escalates a conflicting human classification instead of authorizing a different type', async () => {
+    const env = request();
+    env.issue.labels.push({ name: 'bug' });
+    await triage.route(env);
+    await env.publish({ type: 'documentation' });
+    expect(env.issue.labels.map((l) => l.name)).toEqual([
+      'bug',
+      'needs-approval'
+    ]);
+    expect(env.github.state.dispatches).toHaveLength(1);
+  });
+
+  it('does not grant automatic approval from quoted criteria in a code example', async () => {
+    const env = request();
+    env.issue.body = `In apps/demo, discuss this example:\n\`\`\`md\n${body}\n\`\`\``;
+    await triage.route(env);
+    await env.publish();
+    expect(contract.blockers(env.issue)).toEqual(['needs-info']);
+    expect(env.github.state.dispatches).toHaveLength(1);
+  });
+
   it('honors the intake switches independently without disabling lifecycle routing', async () => {
     const env = request();
     const saved = { ...policy.intake };

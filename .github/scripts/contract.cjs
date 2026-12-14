@@ -23,7 +23,16 @@ const digest = (issue, ...bindings) => createHash('sha256').update(JSON.stringif
 // Issue Forms use ### headings; conversational intake uses ##. Never silently
 // drop an unnumbered condition or accept duplicate IDs as independent evidence.
 function criteria(body) {
-  const lines = (body || '').split(/\r?\n/);
+  const lines = (body || '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r?\n/);
+  let fence;
+  for (const [i, line] of lines.entries()) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (!fence && !marker) continue;
+    // Keep an example inside the criteria section invalid rather than silently dropping it.
+    lines[i] = 'example';
+    if (!fence) fence = marker;
+    else if (marker?.startsWith(fence) && line.trim() === marker) fence = undefined;
+  }
   const headings = lines.flatMap((line, i) => /^#{2,3}\s+Acceptance criteria\s*$/i.test(line) ? [i] : []);
   if (headings.length !== 1) return [];
   const ids = [];

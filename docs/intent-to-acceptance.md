@@ -135,7 +135,8 @@ Persisting a run across browser reloads.
 ```
 
 Use one `## Acceptance criteria` (or GitHub form `### Acceptance criteria`)
-section with a unique `- [ ] AC1: ...` style line per criterion. Put other
+section with a unique `- [ ] AC1: ...` style line per criterion. Examples in
+fenced code blocks and HTML comments cannot supply criteria. Put other
 notes under another heading. One check is enough for a trivial task. For bugs,
 include observed behavior, steps and expected result. For large changes use a
 tracking parent and independently approved child issues.
@@ -145,6 +146,7 @@ unassigned work triggers one read-only assessment. A trusted publisher checks
 the staged result and the current issue, updates one triage comment and routes
 work using the configured labels. `auto-classify` adds a confident type only
 when no type is present. It does not replace a form or maintainer label.
+A conflicting classification requires a maintainer decision, not automatic assignment.
 `conversational-clarification` allows the author's replies on `needs-info` to
 refine the questions. Put the answers in the **body**: a reply cannot authorize
 implementation. Triage can clear its own clarification or planning label, not a
