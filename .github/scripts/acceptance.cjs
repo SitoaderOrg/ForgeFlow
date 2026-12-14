@@ -1,4 +1,4 @@
-const { approvalFor, blockers, criteria, eligibility, isAgent, isReady } = require('./contract.cjs');
+const { approvalFor, blockers, criteria, eligibility, isAgentPR, isReady } = require('./contract.cjs');
 const quality = require('./pr-quality.cjs');
 const review = require('./review.cjs');
 const delivery = require('./delivery.cjs');
@@ -45,7 +45,7 @@ async function loadPR({ github, context, prNumber, headSha, inspect = false }) {
 }
 
 // Use GitHub's actual closing relationships, not arbitrary references in a PR description.
-async function contractFor({ github, context, pr }) {
+async function contractFor({ github, context, pr, agent }) {
   const { local, truncated } = await delivery.links({ github, context, pr });
   const approved = [];
   for (const { number } of local) {
@@ -55,7 +55,7 @@ async function contractFor({ github, context, pr }) {
   }
   if (truncated || approved.length > 1) return { error: 'Link only one approved implementation issue per PR.' };
   if (!approved.length) {
-    return isAgent(pr.user?.login) ? { error: 'Link the approved issue using Closes #N and recheck.' } : null;
+    return (agent ?? await isAgentPR({ github, context, pr })) ? { error: 'Link the approved issue using Closes #N and recheck.' } : null;
   }
   const { issue, hash } = approved[0];
   const ids = criteria(issue.body);
@@ -225,7 +225,7 @@ async function publish({ github, context, core, result }) {
   await github.rest.issues.createComment({ ...context.repo, issue_number: pr.number, body });
   await status(args, failed ? 'failure' : unknown ? 'error' : 'success', `${summary} ${binding(target)}`);
   await core.summary.addRaw(body).write();
-  if (policy.remediation.enabled && failed && !unknown && isAgent(pr.user?.login)) core.setOutput('correct', 'true');
+  if (policy.remediation.enabled && failed && !unknown && await isAgentPR(args)) core.setOutput('correct', 'true');
   if (failed || unknown) core.setFailed(summary);
 }
 
@@ -234,7 +234,7 @@ async function correct({ github, context, core }) {
   // The user token can comment on a PR but need not read or publish commit statuses.
   const { pr_number, issue_number, head_sha, contract } = context.payload.inputs;
   const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: Number(pr_number) });
-  if (pr.state !== 'open' || pr.draft || pr.head.sha !== head_sha || !isAgent(pr.user?.login)) return;
+  if (pr.state !== 'open' || pr.draft || pr.head.sha !== head_sha || !await isAgentPR({ github, context, pr })) return;
   const approved = await contractFor({ github, context, pr });
   if (approved?.hash !== contract || String(approved?.issue?.number) !== issue_number) {
     return core.setFailed('Issue or dependency approval changed. Not requesting a correction.');
@@ -251,4 +251,4 @@ async function correct({ github, context, core }) {
   });
 }
 
-module.exports = { schedule, publish, correct, reconcile, framework, status, HANDOFF };
+module.exports = { schedule, publish, correct, reconcile, framework, status, contractFor, HANDOFF };

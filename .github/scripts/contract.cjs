@@ -8,6 +8,15 @@ const COPILOT = 'copilot-swe-agent[bot]';
 const isAgent = (login) => /^(copilot|copilot-swe-agent)(\[bot\])?$/i.test(login);
 const isReady = (issue) => issue.labels.some(({ name }) => name.toLowerCase() === READY);
 const hasAgent = (issue) => issue.assignees.some(({ login }) => isAgent(login));
+async function isAgentPR({ github, context, pr }) {
+  if (isAgent(pr.user?.login)) return true;
+  if (pr.head.repo?.full_name !== `${context.repo.owner}/${context.repo.repo}`) return false;
+  // Native assignment can credit the human requester as PR author.
+  const events = await github.paginate(github.rest.issues.listEventsForTimeline, {
+    ...context.repo, issue_number: pr.number, per_page: 100
+  });
+  return events.some(e => e.event === 'copilot_work_started' && e.performed_via_github_app?.slug === 'copilot-swe-agent');
+}
 const blockers = (issue) => issue.labels.map(l => l.name.toLowerCase()).filter(name => [clarification, planning, approval].includes(name));
 const digest = (issue, ...bindings) => createHash('sha256').update(JSON.stringify([issue.number, issue.title, issue.body, ...bindings])).digest('hex');
 
@@ -264,4 +273,4 @@ async function issueChanged({ github, context, core }) {
   }
 }
 
-module.exports = { approve, assign, approvalFor, blockers, criteria, digest, eligibility, isAgent, isReady, resumeWaiting, issueChanged, relationships, trustedAuthor, dependencyIds };
+module.exports = { approve, assign, approvalFor, blockers, criteria, digest, eligibility, isAgent, isAgentPR, isReady, resumeWaiting, issueChanged, relationships, trustedAuthor, dependencyIds };

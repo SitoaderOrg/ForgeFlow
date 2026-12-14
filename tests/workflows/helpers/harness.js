@@ -343,6 +343,7 @@ export function createGitHub(initial = {}) {
       )
     },
     issues: {
+      listEventsForTimeline: async () => ({ data: [] }),
       listForRepo: record('issues.listForRepo', async () => ({
         data: clone(state.issues || [])
       })),
