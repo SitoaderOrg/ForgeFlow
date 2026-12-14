@@ -7,6 +7,7 @@ import {
   getScript,
   loadWorkflow,
   makePR,
+  quality,
   runScript,
   seedQualityStatus
 } from './helpers/harness.js';
@@ -672,6 +673,99 @@ const report = (second = 'passed', scope = 'passed') =>
   });
 
 describe('independent acceptance', () => {
+  it('carries one real policy approval through assignment, engineering, review and acceptance', async () => {
+    const env = request();
+    const { github, issue, graph, core } = env;
+    await triage.route(env);
+    await env.publish();
+    const context = { ...createContext(), actor: 'github-actions[bot]' };
+    const args = { github, core, context, number: issue.number };
+    await contract.approve(args);
+    await contract.assign({ ...args, hash: core.outputs.hash });
+    expect(github.request).toHaveBeenCalledOnce();
+    issue.assignees = [bot];
+    const pr = makePR({
+      number: 42,
+      branch: 'copilot/pause',
+      body: 'Closes #12\nAC1: Tested clock\nAC2: Verified score'
+    });
+    pr.head.repo = { full_name: 'octo/demo' };
+    pr.user = { login: 'requester' };
+    pr.commits = pr.changed_files = 1;
+    github.state.pulls.push(pr);
+    graph.closedByPullRequestsReferences.nodes.push({ number: pr.number });
+    github.graphql = async () => ({
+      repository: {
+        issue: graph,
+        pullRequest: {
+          closingIssuesReferences: {
+            nodes: [{ number: issue.number, repository }],
+            pageInfo: { hasNextPage: false }
+          }
+        }
+      }
+    });
+    github.rest.issues.listEventsForTimeline = async () => ({
+      data: [
+        {
+          event: 'copilot_work_started',
+          performed_via_github_app: { slug: 'copilot-swe-agent' }
+        }
+      ]
+    });
+    github.rest.pulls.listCommits = async () => ({
+      data: [{ sha: pr.head.sha, commit: { message: 'feat: pause the clock' } }]
+    });
+    github.rest.pulls.listFiles = async () => ({
+      data: [{ filename: 'apps/demo/game.js', additions: 4, deletions: 1 }]
+    });
+    pr.body +=
+      '\n## Review guide\nCheck apps/demo/game.js and pause twice to check drift.';
+    const metadata = getScript(
+      'gate-metadata.yml',
+      'metadata',
+      'Run Pre-Flight Checks'
+    );
+    expect(
+      (await runScript(metadata, { github, context, env: { PR_NUMBER: '42' } }))
+        .core.failed
+    ).toEqual([]);
+    const target = { ...args, prNumber: pr.number, headSha: pr.head.sha };
+    for (const { id } of quality.GATES) {
+      await quality.recordGate({
+        ...target,
+        sha: pr.head.sha,
+        gate: id,
+        result: 'success'
+      });
+    }
+    await quality.evaluateVerdict(target);
+    expect(github.state.dispatches.at(-1).workflow_id).toBe(
+      'review-request.yml'
+    );
+    github.state.reviews = {
+      42: [
+        {
+          user: { login: 'copilot-pull-request-reviewer[bot]' },
+          commit_id: pr.head.sha
+        }
+      ]
+    };
+    await acceptance.schedule(target);
+    const handoff = github.state.dispatches.at(-1);
+    expect(handoff.workflow_id).toBe(gate);
+    expect(handoff.inputs.contract).toBe(core.outputs.hash);
+    context.payload.inputs = handoff.inputs;
+    await acceptance.publish({ ...target, result: report() });
+    expect(github.state.statuses[pr.head.sha][0]).toMatchObject({
+      context: 'gate/acceptance',
+      state: 'success'
+    });
+    expect(github.comments(12)).toHaveLength(2);
+    expect(github.comments(12)[1]).toContain('approve and merge');
+    expect(github.state.merges).toEqual([]);
+  });
+
   it('checks a human-credited cloud PR against its contract and verified generated commits', async () => {
     const { args, pr, links, state } = await delivery();
     const { github } = args;
