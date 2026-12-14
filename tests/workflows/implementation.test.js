@@ -180,6 +180,47 @@ function request() {
 }
 
 describe('policy authorization', () => {
+  it.each([
+    ['SEV1', 'approval'],
+    ['SEV2', 'approval'],
+    ['unknown', 'approval'],
+    ['SEV3', 'automatic'],
+    ['SEV4', 'automatic']
+  ])(
+    'routes a complete low-priority bug with impact %s to %s',
+    async (severity, expected) => {
+      const env = request();
+      env.issue.labels.push({ name: 'bug' });
+      env.issue.body = `### Steps to reproduce
+Pause a running game in apps/demo.
+### Actual behavior
+The clock continues.
+${body}`;
+      await triage.route(env);
+      await env.publish({ type: 'bug', severity });
+      expect(contract.isReady(env.issue)).toBe(expected === 'automatic');
+      if (expected === 'approval')
+        expect(contract.blockers(env.issue)).toContain('needs-approval');
+    }
+  );
+
+  it.each([
+    { type: 'question' },
+    { readiness: 'non-implementation' },
+    { duplicate: true }
+  ])(
+    'does not send non-actionable work to implementation: %j',
+    async (assessment) => {
+      const env = request();
+      await triage.route(env);
+      await env.publish(assessment);
+      expect(contract.isReady(env.issue)).toBe(false);
+      expect(env.github.state.dispatches.map((d) => d.workflow_id)).toEqual([
+        'issue-triage.lock.yml'
+      ]);
+    }
+  );
+
   it('escalates a conflicting human classification instead of authorizing a different type', async () => {
     const env = request();
     env.issue.labels.push({ name: 'bug' });
