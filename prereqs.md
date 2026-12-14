@@ -102,14 +102,15 @@ When developing and compiling workflows locally:
    ```bash
    gh --version # Ensure gh v2.40+ is installed
    ```
-2. **`gh-aw` Extension**:
+2. **`gh-aw` Extension**: Match the compiler pinned in CI. If another version is already installed, add `--force` to the install command to replace it.
    ```bash
-   gh extension install github/gh-aw
+   gh extension install github/gh-aw --pin v0.89.21
+   gh aw version
    ```
 3. **Compilation Command**:
-   Whenever modifying `.github/workflows/*.md`, recompile lockfiles before committing:
+   Whenever modifying workflow Markdown, including shared imports, recompile lockfiles before committing:
    ```bash
-   gh aw compile --validate
+   gh aw compile --validate --no-check-update
    ```
 
 ---

@@ -5,10 +5,14 @@ on:
     branches:
       - main
     paths:
-      - '.github/workflows/*.md'
+      - '.github/workflows/**/*.md'
+      - '.github/workflows/aw.json'
+      - '.github/workflows/agentic-workflows-compilation.yml'
   pull_request:
     paths:
-      - '.github/workflows/*.md'
+      - '.github/workflows/**/*.md'
+      - '.github/workflows/aw.json'
+      - '.github/workflows/agentic-workflows-compilation.yml'
 
 permissions:
   contents: write
@@ -31,15 +35,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh extension install github/gh-aw || curl -sL https://raw.githubusercontent.com/github/gh-aw/main/install-gh-aw.sh | bash
-          echo "$HOME/.local/share/gh/extensions/gh-aw" >> $GITHUB_PATH
+          gh extension install github/gh-aw --pin v0.89.21
+          gh aw version
 
       - name: Recompile and validate workflows
-        run: gh aw compile --validate
+        run: gh aw compile --validate --no-check-update
 
       - name: Check lockfile drift & create remediation PR
         env:
           GH_TOKEN: ${{ secrets.GH_AW_CI_TRIGGER_TOKEN || github.token }}
+          TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           if git diff --ignore-space-at-eol -I '^# gh-aw-metadata: ' --quiet .github/workflows/*.lock.yml; then
             echo "✅ All agentic workflow lockfiles are up to date."
@@ -47,13 +52,6 @@ jobs:
           fi
 
           echo "⚠️ Agentic workflow lockfiles are out of date with their markdown source."
-
-          # Determine target base branch
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            TARGET_BRANCH="${{ github.head_ref }}"
-          else
-            TARGET_BRANCH="${{ github.ref_name }}"
-          fi
 
           FIX_BRANCH="chore/recompile-agentic-workflows-${TARGET_BRANCH//\//-}"
 

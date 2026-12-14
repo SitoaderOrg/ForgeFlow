@@ -19,7 +19,7 @@ This CI check guarantees that every change to an agentic workflow is recompiled 
 ## Workflow Specification (`.github/workflows/agentic-workflows-compilation.yml`)
 
 ### Triggers
-Runs on **pull requests** that modify workflow markdown files, and on **commits pushed directly to `main`**:
+Runs on **pull requests** and **pushes to `main`** that change workflow Markdown (including shared imports), compiler settings, or the compilation workflow itself:
 
 ```yaml
 on:
@@ -27,10 +27,14 @@ on:
     branches:
       - main
     paths:
-      - '.github/workflows/*.md'
+      - '.github/workflows/**/*.md'
+      - '.github/workflows/aw.json'
+      - '.github/workflows/agentic-workflows-compilation.yml'
   pull_request:
     paths:
-      - '.github/workflows/*.md'
+      - '.github/workflows/**/*.md'
+      - '.github/workflows/aw.json'
+      - '.github/workflows/agentic-workflows-compilation.yml'
 ```
 
 - **Branch-isolated**: Feature branches only execute verification within pull requests, preventing redundant runs during feature branch updates.
@@ -48,8 +52,10 @@ permissions:
 > **Note**: `workflows: write` is strictly required for the action to push branch updates that touch `.github/workflows/*` files.
 
 ### Verification & Automated Remediation Steps
-1. **Installs `gh-aw`**: Bootstraps the official CLI compiler on the runner.
-2. **Executes `gh aw compile --validate`**: Recompiles all markdown workflows while checking GitHub Actions schema conformance, action SHA pinning, and container digests.
+The repository's [compiler settings](../.github/workflows/aw.json) disable automatic maintenance generation to keep failure issues from expiring and avoid adding a daily cleanup workflow.
+
+1. **Installs `gh-aw` v0.89.21**: CI fails if the pinned release cannot be installed. Newer compilers reject the `jobs.conclusion.pre-steps` used by remediation and acceptance. Migrate those steps before upgrading the pin and regenerating lockfiles together.
+2. **Executes `gh aw compile --validate --no-check-update`**: Recompiles all markdown workflows while checking GitHub Actions schema conformance, action SHA pinning, and container digests.
 3. **Drift Detection & Automated Remediation PR**:
    - If `.github/workflows/*.lock.yml` files are unchanged, the check passes immediately.
    - If drift is detected (i.e. someone committed `.md` changes without recompiling):
@@ -65,10 +71,10 @@ permissions:
 
 If you prefer to compile locally before pushing:
 
-1. Open your terminal at the repository root.
+1. Follow the [local tooling instructions](../prereqs.md#6-local-developer-tooling) and confirm `gh aw version` reports `v0.89.21`.
 2. Run the compiler:
    ```bash
-   gh aw compile
+   gh aw compile --validate --no-check-update
    ```
 3. Commit and push the updated lockfiles:
    ```bash
