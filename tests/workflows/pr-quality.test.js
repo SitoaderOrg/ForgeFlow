@@ -291,15 +291,11 @@ describe('pr-quality.cjs repairedGate', () => {
   it.each([
     ['lint-remediation', 'lint'],
     ['test-remediation', 'tests'],
-    ['security-remediation', 'security'],
     ['doc-remediation', 'docs'],
     ['Lint auto-fix (run 7)', 'lint'],
     ['Fix: PR metadata (run 12)', 'metadata'],
     ['Fix: Lint & format (run 3)', 'lint'],
     ['Fix: Tests', 'tests'],
-    ['Fix: CodeQL alerts (run 1)', 'security'],
-    ['Fix: Dependencies (run 1)', 'security'],
-    ['Fix: Secrets (run 1)', 'security'],
     ['Fix: Docs (run 9)', 'docs']
   ])('maps %s to the %s gate', (source, gate) => {
     expect(quality.repairedGate(source)).toBe(gate);
@@ -309,6 +305,17 @@ describe('pr-quality.cjs repairedGate', () => {
     expect(quality.repairedGate('')).toBeNull();
     expect(quality.repairedGate(undefined)).toBeNull();
     expect(quality.repairedGate('PR Review (run 1)')).toBeNull();
+  });
+
+  it.each([
+    'security-remediation',
+    'Fix: CodeQL alerts (run 1)',
+    'Fix: Dependencies (run 1)',
+    'Fix: Secrets (run 1)'
+  ])('restarts engineering after %s', (source) => {
+    expect(quality.repairedGates(source)).toEqual(
+      quality.GATES.map((g) => g.id)
+    );
   });
 
   it('maps Copilot review fixes to every gate (they can touch anything)', () => {

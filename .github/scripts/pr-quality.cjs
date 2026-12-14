@@ -28,22 +28,20 @@ const GATES = [
 ];
 
 // Gate repaired by a stacked remediation PR (label) or by its source (agent workflow name or the
-// pipeline's lint auto-fix). `ALL_GATES`: Copilot review fixes can touch anything.
+// pipeline's lint auto-fix). Late repairs always restart engineering.
 const ALL_GATES = '*';
+const SECURITY_REPAIRS = ['security-remediation', 'Fix: CodeQL alerts', 'Fix: Dependencies', 'Fix: Secrets'];
 const REPAIRED_GATE = {
+  ...Object.fromEntries(SECURITY_REPAIRS.map(source => [source, ALL_GATES])),
   'review-remediation': ALL_GATES,
   'Fix: Copilot review comments': ALL_GATES,
   'lint-remediation': 'lint',
   'test-remediation': 'tests',
-  'security-remediation': 'security',
   'doc-remediation': 'docs',
   'Lint auto-fix': 'lint',
   'Fix: PR metadata': 'metadata',
   'Fix: Lint & format': 'lint',
   'Fix: Tests': 'tests',
-  'Fix: CodeQL alerts': 'security',
-  'Fix: Dependencies': 'security',
-  'Fix: Secrets': 'security',
   'Fix: Docs': 'docs'
 };
 
@@ -181,12 +179,12 @@ const truncate = (text, max = 140) => (text.length > max ? `${text.slice(0, max 
 const runUrl = (context) =>
   `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
 
+const repairSource = source => String(source || '').replace(/\s*\(run \d+\)\s*$/, '').trim();
+const isSecurityRepair = source => SECURITY_REPAIRS.includes(repairSource(source));
+
 /** Gates repaired by a remediation label or agent source (`<workflow name> (run <id>)`). */
 function repairedGates(source) {
-  const name = String(source || '')
-    .replace(/\s*\(run \d+\)\s*$/, '')
-    .trim();
-  const gate = REPAIRED_GATE[name];
+  const gate = REPAIRED_GATE[repairSource(source)];
   if (gate === ALL_GATES) return GATES.map((g) => g.id);
   return gate ? [gate] : [];
 }
@@ -717,6 +715,7 @@ module.exports = {
   setQualityStatus,
   pendingRemediationRuns,
   repairedGate,
+  isSecurityRepair,
   repairedGates,
   passedLabel,
   getGateStatuses,

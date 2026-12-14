@@ -683,6 +683,38 @@ describe('relay.yml relay: waiting for a running pipeline', () => {
 });
 
 describe('relay.yml relay: lost hand-offs', () => {
+  it.each(['', 'app-token'])(
+    'restarts the whole pipeline after a security repair (token: %s)',
+    async (token) => {
+      const { github, parent } = world({
+        stacked: [stackedPR(31, 'security-remediation')]
+      });
+      await seedGates(github, parent.head.sha, ALL_PASSED);
+      await relay(github, {
+        SOURCE: 'Fix: Dependencies (run 100)',
+        APP_TOKEN: token
+      });
+      expect(github.state.merges[0].commit_message).toBe(
+        quality.recheckTrailer(quality.GATES.map((g) => g.id))
+      );
+      expect(pipelineDispatches(github)).toHaveLength(token ? 0 : 1);
+      expect(gateDispatches(github)).toEqual([]);
+    }
+  );
+
+  it.each(['success', 'failure'])(
+    'does not cycle through engineering when a security agent made no change: %s',
+    async (result) => {
+      const { github, parent } = world();
+      await seedGates(github, parent.head.sha, ALL_PASSED);
+      await relay(github, {
+        SOURCE: 'Fix: CodeQL alerts (run 1)',
+        AGENT_RESULT: result
+      });
+      expect(github.state.dispatches).toEqual([]);
+    }
+  );
+
   it('re-checks a docs-not-required decision whose own relay never ran', async () => {
     const { github, parent } = world({
       parentLabels: ['docs-required'],

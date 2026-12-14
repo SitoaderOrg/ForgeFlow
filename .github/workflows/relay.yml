@@ -316,6 +316,11 @@ jobs:
               }
             }
 
+            // A failed or no-op security repair must not restart the upstream pipeline.
+            if (!merged && !superseded.size && quality.isSecurityRepair(process.env.SOURCE)) {
+              return summary(`No security repair merged for #${parent.number}. Inspect gate/security before retrying.`);
+            }
+
             // With the App token, the pipeline run started by the merges re-checks the merged gates;
             // superseded gates are not in any merge commit, so the relay re-checks those itself.
             if (merged && appMerge && !superseded.size) {
