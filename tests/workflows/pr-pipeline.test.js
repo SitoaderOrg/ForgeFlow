@@ -562,7 +562,7 @@ describe('pr-pipeline.yml verdict job', () => {
     expect(status.target_url).toBe(
       'https://github.com/octo/demo/actions/runs/777'
     );
-    expect(core.summaryText).toContain('Ready for human review');
+    expect(core.summaryText).toContain('Check review and gate/acceptance');
     expect(github.state.dispatches).toEqual([
       {
         owner: 'octo',

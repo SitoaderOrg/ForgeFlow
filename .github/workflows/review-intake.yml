@@ -52,4 +52,11 @@ jobs:
             const { result, comments } = await review.addressCopilotReview({
               github, context, core, prNumber: Number(process.env.PR_NUMBER)
             });
+            if (context.payload.pull_request && ['no-comments', 'already-addressed'].includes(result)) {
+              const { schedule } = require('./.github/scripts/acceptance.cjs');
+              await schedule({
+                github, context, core, prNumber: Number(process.env.PR_NUMBER),
+                headSha: context.payload.pull_request.head.sha, waitingOnly: true
+              });
+            }
             await core.summary.addRaw(`### Copilot review intake\n\n- PR: #${process.env.PR_NUMBER}\n- Result: ${result}${comments ? ` (${comments} comment(s))` : ''}\n`).write();

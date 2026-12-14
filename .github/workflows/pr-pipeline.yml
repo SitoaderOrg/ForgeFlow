@@ -520,7 +520,7 @@ jobs:
               `### ${icon} pr-quality: ${verdict.summary}\n\n` +
               `Revision \`${verdict.rev}\` on \`${process.env.HEAD_SHA}\`. ` +
               ({
-                success: 'Ready for human review.',
+                success: 'Engineering gates passed. Check review and gate/acceptance before merging.',
                 pending: 'Remediation agents are repairing the failing gates in parallel; each repaired gate is re-checked on its own.',
                 failure: 'No remediation agent could repair the failing gates; manual changes are required.'
               }[verdict.state] || '') + '\n'

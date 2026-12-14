@@ -474,13 +474,18 @@ async function evaluateVerdict({ github, context, core, prNumber, reported, excl
 
   await setQualityStatus({ github, context, sha, state, summary, rev, targetUrl });
   core.info(`pr-quality = ${state}: ${summary} [rev ${rev}]`);
+  const delivery = require('./delivery.cjs');
+  await delivery.engineering({ github, context, core, pr }, state, summary);
 
   if (state === 'success' && !pr.draft) {
     const ref = (context.payload.repository && context.payload.repository.default_branch) || 'main';
     try {
       await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id: REVIEW_WORKFLOW, ref, inputs: { pr_number: String(prNumber) } });
     } catch (e) {
-      core.warning(`Could not dispatch ${REVIEW_WORKFLOW}: ${e.message}`);
+      const acceptance = require('./acceptance.cjs');
+      await acceptance.status({ github, context, core, pr }, 'error', acceptance.HANDOFF);
+      await delivery.engineering({ github, context, core, pr }, 'pending', acceptance.HANDOFF);
+      core.setFailed(`Could not dispatch ${REVIEW_WORKFLOW}: ${e.message}`);
     }
   } else if (state === 'failure' && announce) {
     const links = GATES.filter((g) => statuses[g.id] && ['failure', 'error'].includes(statuses[g.id].state))

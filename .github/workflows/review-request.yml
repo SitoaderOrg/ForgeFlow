@@ -20,6 +20,10 @@ on:
         description: 'Pull request number'
         required: true
         type: string
+      retry_acceptance:
+        description: 'Retry a paused acceptance check on this PR'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,6 +59,9 @@ jobs:
 
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
       # Copilot reviews at most twice per PR: once when the gates first pass, and once more to
       # confirm the review fixes (see .github/scripts/review.cjs).
@@ -77,11 +84,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COPILOT_REQUEST: ${{ steps.copilot.outputs.request }}
           COPILOT_REASON: ${{ steps.copilot.outputs.reason }}
+          PR_NUM: ${{ inputs.pr_number }}
+          HEAD_BRANCH: ${{ steps.pr.outputs.head_ref }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
         run: |
-          PR_NUM="${{ inputs.pr_number }}"
-          HEAD_BRANCH="${{ steps.pr.outputs.head_ref }}"
-          HEAD_SHA="${{ steps.pr.outputs.head_sha }}"
-
           echo "🔍 Evaluating quality status for PR #$PR_NUM ($HEAD_BRANCH @ $HEAD_SHA)..."
 
           if [ "$(gh pr view "$PR_NUM" --json isDraft --jq '.isDraft')" = "true" ]; then
@@ -145,6 +151,8 @@ jobs:
               echo "copilot_requested=true" >> "$GITHUB_OUTPUT"
             else
               echo "::warning::Could not request GitHub Copilot review (Copilot code review may not be enabled for this repository)."
+              echo "review_failed=true" >> "$GITHUB_OUTPUT"
+              exit 0
             fi
           else
             echo "ℹ️ No Copilot review requested: $COPILOT_REASON"
@@ -179,7 +187,7 @@ jobs:
             echo "### 🔍 Next Steps for Contributor:"
             echo -e "$COPILOT_STEPS"
             echo "3. If remediation commits were merged, review the changes via the links above."
-            echo "4. **⏳ Awaiting human review** — all gates passed (\`pr-quality\` is green). Final approval and the merge into \`main\` are up to a maintainer. 🚀"
+            echo "4. **Acceptance** — wait for \`gate/acceptance\` as well as \`pr-quality\`. A maintainer gives final approval and merges into \`main\`."
           } > "$COMMENT_FILE"
 
           gh pr comment "$PR_NUM" --body-file "$COMMENT_FILE"
@@ -228,3 +236,19 @@ jobs:
             }[result];
             core.info(detail);
             await core.summary.addRaw(`### Copilot review\n\n${detail}\n`).write();
+
+      - name: Check for an approved implementation contract
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+          REVIEW_FAILED: ${{ steps.request.outputs.review_failed }}
+          RETRY: ${{ inputs.retry_acceptance }}
+        with:
+          script: |
+            const { schedule } = require('./.github/scripts/acceptance.cjs');
+            await schedule({
+              github, context, core, prNumber: Number(process.env.PR_NUMBER),
+              headSha: process.env.HEAD_SHA, reviewFailed: process.env.REVIEW_FAILED === 'true',
+              retry: process.env.RETRY === 'true' || Number(process.env.GITHUB_RUN_ATTEMPT) > 1
+            });

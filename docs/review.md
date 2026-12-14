@@ -52,7 +52,10 @@ flowchart TD
     InlineFeedback --> ReviewFixer[Fix: Copilot review comments\n.github/workflows/fix-review-comments.md\nAll comments in one stacked PR: review-remediation]
     ReviewFixer --> AutoMerge
 
-    PostSummary --> DeveloperReview[Developer Final Review & Approval]
+    RequestCopilot -->|Review settled| Acceptance[gate/acceptance: verify approved issue]
+    Acceptance -->|Mismatch on Copilot PR: once| Correction[Ask Copilot for a correction]
+    Correction --> Pipeline
+    Acceptance -->|Passed or not applicable| DeveloperReview[Developer Final Review & Approval]
 
     DeveloperReview --> MergeMain([🚀 Human approves & merges into Main])
 ```
@@ -75,10 +78,14 @@ Instead of pinging the developer to manually review and merge 3–4 separate sta
 
 ## 2. Review: request (`.github/workflows/review-request.yml`)
 
+Engineering success is not product acceptance. The review request, late review intake
+and watchdog coordinate the separate [acceptance gate](intent-to-acceptance.md#verification-and-recovery).
+
 Once all automated checks pass and all stacked PRs are settled:
 - **Verifies All Gates Passed**: Confirms zero blocking labels (`needs-metadata`, `lint-failed`, `build-failed`, `test-required`, `docs-required`, `codeql-alert`, `dependency-alert`).
 - **Requests GitHub Copilot Code Review**: Automatically dispatches `@copilot` to perform deep architectural and semantic review — once when the gates first pass, and once more to confirm the review fixes when every comment was applied.
 - **Waits for the first review**: checks for Copilot's review of the head commit for up to `REVIEW_WAIT_MINUTES` (default 15) and hands its comments to the fixer as soon as it arrives (the intake run is held for approval because Copilot is its actor). It stops early on a new commit or a closed PR; a later review is handed over by the watchdog.
+- **Reports missing reviews**: for approved work, a rejected request blocks acceptance rather than claiming a review was requested. See [recovery and manual retry](intent-to-acceptance.md#verification-and-recovery) for interrupted handoffs.
 - **Posts Consolidated Summary**:
   - Itemizes every auto-merged remediation PR and commit with direct links.
   - Explains that Copilot's comments are addressed automatically and what is left for the developer.
@@ -88,7 +95,7 @@ Once all automated checks pass and all stacked PRs are settled:
 ## 3. Copilot Review Fixes (`.github/workflows/fix-review-comments.md`)
 
 When Copilot submits its review, `review-intake.yml` hands **all** of its open comments to the review-comments fixer in one batch:
-- **One stacked PR for the whole review** (`fix(review): …`, label `review-remediation`): accepted comments are applied together (a `suggestion` block as written), lint and tests are run, and the PR body lists an `applied` / `skipped` decision with a reason for every comment.
+- **One stacked PR for the whole review** (`fix(review): …`, label `review-remediation`): only necessary in-scope changes are applied together. Suggestions are not authorization to expand scope. Lint and tests are run, and the PR body lists an `applied` / `skipped` decision with a reason for every comment.
 - **Merged and re-checked like any repair**: the relay squash-merges it and re-checks **every** gate on the new commit.
 - **Every thread answered**: applied comments get "Applied in `<sha>`" and are resolved; skipped ones get the agent's reason and stay open for the developer.
 - **One automatic round per PR, then a confirmation review**: once the review fix passed every gate and every comment was applied, Copilot reviews the final commit once more and can approve it. If a comment was skipped, there is no confirmation review (Copilot does not remember earlier rounds and would repeat it). Open comments, and those of any later review (requested manually), are left to the developer's one-click **"Commit suggestion"**.
@@ -101,4 +108,4 @@ See [Copilot review comments](remediation-chaining.md#copilot-review-comments) f
 
 Only stacked remediation PRs are merged automatically, and only into the feature branch. The feature PR is never merged by automation:
 - **`pr-quality` commit status**: it turns green only when every `gate/<id>` status passed on the head commit itself — carried-over results trigger a final full run first (see [Remediation Chaining](remediation-chaining.md#check--repair--re-check-one-gate--final-check--review--merge)).
-- **Human merge**: once `pr-quality` is green and Copilot has reviewed, a maintainer approves and merges the PR into `main`.
+- **Human merge**: check `pr-quality` and `gate/acceptance`, including the final scope, maintainability and review guide evidence for approved work. A maintainer approves and merges the PR into `main`.
