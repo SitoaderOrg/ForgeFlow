@@ -177,7 +177,9 @@ describe('ready-for-agent handoff', () => {
   it('records the approved contract and adds Copilot without replacing a human', async () => {
     const env = intake();
     const { github, core } = env;
-    for (const step of loadWorkflow(assignment).jobs.assign.steps.slice(1)) {
+    for (const step of loadWorkflow(assignment).jobs.assign.steps.filter(
+      (s) => s.with?.script
+    )) {
       await runScript(step.with.script, {
         ...env,
         env: {

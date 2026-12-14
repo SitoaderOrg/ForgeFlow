@@ -1053,9 +1053,10 @@ describe('verdict.yml watchdog', () => {
 
   it('runs hourly with a configurable staleness', () => {
     expect(wf.on.schedule).toEqual([{ cron: '0 * * * *' }]);
-    expect(wf.jobs.verdict.steps[1].env.STALE_VERDICT_MINUTES).toBe(
-      "${{ vars.STALE_VERDICT_MINUTES || '30' }}"
-    );
+    expect(
+      wf.jobs.verdict.steps.find((s) => s.name === 'Publish pr-quality status')
+        .env.STALE_VERDICT_MINUTES
+    ).toBe("${{ vars.STALE_VERDICT_MINUTES || '30' }}");
   });
 
   it('sweeps stalled PRs when started without a PR number', async () => {
