@@ -63,41 +63,28 @@ jobs:
               repo: context.repo.repo,
               pull_number: Number(process.env.PR_NUMBER)
             });
-            const branchName = pr.head.ref;
             if (process.env.HEAD_SHA && process.env.HEAD_SHA !== pr.head.sha) {
               return core.setFailed('PR head changed before checking reviewability.');
             }
-            const title = pr.title.trim();
             const body = (pr.body || '').trim();
-
-            const errors = [];
-            const results = [];
-
-            // 1. Branch Naming Check
-            // Convention: feat/*, fix/*, chore/*, docs/*, test/*, refactor/*, ci/* (allows optional user prefix for worktree branches)
-            const branchRegex = /^([a-zA-Z0-9_\-]+[\/\-])?(feat|fix|chore|docs|test|refactor|ci|sample)[\/\-][a-zA-Z0-9_\-\.]+$/;
-            const { isAgent } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/contract.cjs`);
-            if (branchRegex.test(branchName) || (isAgent(pr.user?.login) && /^copilot\/[\w.-]+$/.test(branchName))) {
-              results.push({ check: 'Branch Naming', status: '✅ PASS', details: `\`${branchName}\`` });
-            } else {
-              const msg = `Branch name \`${branchName}\` does not follow convention \`category/description\` (allowed: feat/, fix/, chore/, docs/, test/, refactor/, ci/).`;
-              errors.push(msg);
-              results.push({ check: 'Branch Naming', status: '❌ FAIL', details: msg });
-            }
-
-            // 2. PR Title Check (Conventional Commits format)
-            // Example: feat(api): add auth endpoint
-            const titleRegex = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9_\-\.]+\))?:\s.+$/;
-            const titlePass = titleRegex.test(title);
+            const { isAgentPR } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/contract.cjs`);
+            const { preflight } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/conventions.cjs`);
+            const agent = await isAgentPR({ github, context, pr });
+            const { errors: violations, titlePass } = await preflight({ github, context, pr, agent });
+            const results = [{
+              check: 'Branch, commits and implementation contract',
+              status: violations.length ? '❌ FAIL' : '✅ PASS',
+              details: violations.join(' ') || 'Matches FACTORY.md'
+            }];
+            const repairable = [];
             if (titlePass) {
-              results.push({ check: 'PR Title', status: '✅ PASS', details: `\`${title}\`` });
+              results.push({ check: 'PR Title', status: '✅ PASS', details: `\`${pr.title.trim()}\`` });
             } else {
-              const msg = `PR title \`${title}\` does not follow Conventional Commits format (e.g. \`feat: summary\` or \`fix(core): summary\`).`;
-              errors.push(msg);
+              const msg = 'PR title must follow Conventional Commits format (e.g. `feat: summary` or `fix(core): summary`).';
+              repairable.push(msg);
               results.push({ check: 'PR Title', status: '❌ FAIL', details: msg });
             }
 
-            // 3. PR Description Check (Non-empty & minimum length)
             const { assess } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/reviewability.cjs`);
             const budget = await assess({ github, context, pr });
             const descPass = body.length >= 20 && !body.toLowerCase().includes('todo') && !body.toLowerCase().includes('fill this out') && !budget.missingGuide;
@@ -107,14 +94,14 @@ jobs:
               const msg = budget.missingGuide ?
                 'Replace placeholders and include a ## Review guide (20+ characters) naming a changed repository-relative path, risk and manual check.' :
                 'Provide a description of at least 20 characters without placeholders.';
-              errors.push(msg);
+              repairable.push(msg);
               results.push({ check: 'PR Description', status: '❌ FAIL', details: msg });
             }
 
             results.push({ check: 'Review budget', status: budget.errors.length ? '❌ FAIL' : '✅ PASS', details: [budget.details, ...budget.errors].join(' ') });
-            errors.push(...budget.errors);
+            const errors = [...violations, ...repairable, ...budget.errors];
             // A fixer may explain the diff, but cannot grant or invent an exception.
-            const metadataNeedsHelp = (!titlePass || !descPass) && !budget.errors.length;
+            const metadataNeedsHelp = repairable.length > 0 && !budget.errors.length;
             let remediation = 'not-needed';
             if (metadataNeedsHelp) {
               await helpers.addLabel({ github, context, core, prNumber: pr.number, label: 'needs-metadata' });
@@ -123,7 +110,7 @@ jobs:
                 prNumber: pr.number,
                 headRef: process.env.HEAD_REF || pr.head.ref,
                 workflow: 'fix-metadata.lock.yml',
-                findings: errors.join('\n')
+                findings: repairable.join('\n')
               });
             } else {
               await helpers.removeLabel({ github, context, core, prNumber: pr.number, label: 'needs-metadata' });
@@ -142,8 +129,7 @@ jobs:
 
             if (errors.length > 0) {
               summaryTable += '\n\n---\n\n### 💡 Manual Resolution (if needed)\n\n' +
-                '- **Branch name**: Rename branch locally using `git branch -m <category>/<name>` and push with `git push -u origin <category>/<name>`.\n' +
-                '- **PR Title**: Click **Edit** next to the PR title and use Conventional Commits (e.g., `feat: ...`, `fix(api): ...`).\n' +
+                '- **Conventions**: Check `FACTORY.md` on the default branch. Keep GitHub-generated agent branches intact.\n' +
                 '- **PR Description**: Fill out the sections defined in `.github/pull_request_template.md` (minimum 20 characters, no placeholder text).\n';
             }
 

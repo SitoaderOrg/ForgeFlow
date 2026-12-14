@@ -196,7 +196,7 @@ async function assign({ github, context, core, number = context.payload.issue.nu
     agent_assignment: {
       target_repo: `${owner}/${repo}`,
       base_branch: context.payload.repository.default_branch,
-      custom_instructions: `Implement only the approved issue. Include "Closes #${issue.number}" in the PR description. Map each AC ID to evidence and follow the PR template's Review guide policy. Do not edit the issue or its criteria. Report unrelated discoveries separately without fixing them. Stop for approval if the required scope expands.`
+      custom_instructions: require('./conventions.cjs').instructions(issue.number)
     }
   });
   if (!hasAgent(data)) throw new Error('GitHub did not assign Copilot. Check cloud agent availability and COPILOT_ASSIGNMENT_TOKEN permissions.');

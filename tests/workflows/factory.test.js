@@ -14,6 +14,10 @@ import {
 const require = createRequire(import.meta.url);
 const { parseFactory, policy } = require('../../.github/scripts/factory.cjs');
 const {
+  instructions,
+  validBranch
+} = require('../../.github/scripts/conventions.cjs');
+const {
   checkPolicyChange,
   assess
 } = require('../../.github/scripts/reviewability.cjs');
@@ -22,6 +26,21 @@ const { parseReport } = require('../../.github/scripts/triage.cjs');
 const source = readFileSync(join(ROOT, 'FACTORY.md'), 'utf8');
 
 describe('factory definition', () => {
+  it('uses configured prefixes in assignment and validation without granting agent identity', () => {
+    const config = parseFactory(
+      scenarioDefinition
+        .replace('feat, fix', 'feature, repair')
+        .replace('[copilot]', '[robot]')
+    );
+    const { branches } = config.conventions;
+    expect(instructions(12, config)).toContain('feature/, repair/');
+    expect(instructions(12, config)).toContain('robot/');
+    expect(validBranch('feature/cart', false, branches)).toBe(true);
+    expect(validBranch('feat/cart', false, branches)).toBe(false);
+    expect(validBranch('robot/fix-cart', false, branches)).toBe(false);
+    expect(validBranch('robot/fix-cart', true, branches)).toBe(true);
+  });
+
   it('binds policy to validated settings, not prose, line endings or map order', () => {
     const { hash, ...definition } = policy;
     const reversed = Object.fromEntries(Object.entries(definition).reverse());

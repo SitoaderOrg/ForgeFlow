@@ -63,7 +63,8 @@ async function assess({ github, context, pr, limits = require('./factory.cjs').p
   const guide = section(pr.body || '', 'review guide');
   const brief = files.length === 1 && total <= small && !files[0].previous_filename &&
     /^apps\/[^/]+\/(?:README|docs\/.+)\.(md|rst|adoc)$/i.test(files[0].filename);
-  const missingGuide = !brief && (guide.length < 20 || !files.some(f => guide.includes(f.filename)));
+  const missingGuide = require('./factory.cjs').policy.conventions['pull-requests']['require-review-guide'] &&
+    !brief && (guide.length < 20 || !files.some(f => guide.includes(f.filename)));
   const errors = [];
   if (total > justify && section(pr.body || '', 'size justification').length < 20) {
     errors.push('Split the PR or explain why it must ship together under ## Size justification (20+ characters).');

@@ -129,6 +129,15 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     ];
     pr.changed_files = files.length;
     pr.user = { login: 'author' };
+    pr.commits = 1;
+    github.rest.pulls.listCommits = async () => ({
+      data: [{ sha: pr.head.sha, commit: { message: 'feat: add basket' } }]
+    });
+    github.graphql = async () => ({
+      repository: {
+        pullRequest: { closingIssuesReferences: { nodes: [], pageInfo: {} } }
+      }
+    });
     github.rest.pulls.listFiles = async () => ({ data: files });
     return { github, pr, files };
   }
@@ -177,11 +186,27 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     }
   );
 
-  it('accepts generated Copilot branch names only for the coding agent', async () => {
+  it('does not trust a reserved branch or an unlinked agent implementation', async () => {
     const { github, pr } = metadata({ branch: 'copilot/add-controls' });
-    expect((await run(github)).core.failed).toHaveLength(1);
+    expect((await run(github)).core.failed[0]).toContain('Branch name');
     pr.user = { login: 'copilot-swe-agent[bot]' };
-    expect((await run(github)).core.failed).toEqual([]);
+    const { core } = await run(github);
+    expect(core.failed[0]).not.toContain('Branch name');
+    expect(core.failed[0]).toContain('Link the approved issue');
+  });
+
+  it('checks the full commit list and never asks a metadata fixer to rewrite history', async () => {
+    const { github, pr } = metadata();
+    pr.commits = 2;
+    await expect(run(github)).rejects.toThrow('verify all PR commits');
+    github.rest.pulls.listCommits = async () => ({
+      data: [
+        { sha: 'bad1234', commit: { message: 'Initial plan' } },
+        { sha: pr.head.sha, commit: { message: 'fix: correct total' } }
+      ]
+    });
+    expect((await run(github)).core.failed[0]).toContain('bad1234');
+    expect(github.state.dispatches).toEqual([]);
   });
 
   it('fails a bad branch name without dispatching an agent (agents cannot rename branches)', async () => {
@@ -218,6 +243,9 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     const { github } = metadata({ branch: 'bad', title: 'bad', body: '' });
     const { core } = await run(github);
     expect(core.failed[0]).toContain('3 error(s)');
+    const [repair] = dispatched(github, 'fix-metadata.lock.yml');
+    expect(repair.inputs.findings).toContain('PR title');
+    expect(repair.inputs.findings).not.toContain('Branch name');
   });
 
   it('requires a guide naming a file from the final diff, not just a placeholder', async () => {

@@ -651,6 +651,71 @@ const report = (second = 'passed', scope = 'passed') =>
   });
 
 describe('independent acceptance', () => {
+  it('checks a human-credited cloud PR against its contract and verified generated commits', async () => {
+    const { args, pr, links, state } = await delivery();
+    const { github } = args;
+    pr.user = { login: 'requester' };
+    pr.body += '\n- **AC1:** Tested pause\n- AC2: Verified score';
+    pr.changed_files = 1;
+    github.rest.pulls.listFiles = async () => ({
+      data: [{ filename: 'apps/demo/README.md', additions: 2, deletions: 1 }]
+    });
+    const event = {
+      event: 'copilot_work_started',
+      performed_via_github_app: { slug: 'copilot-swe-agent' }
+    };
+    github.rest.issues.listEventsForTimeline = async () => ({ data: [event] });
+    const signed = (sha, message) => ({
+      sha,
+      committer: { login: 'web-flow' },
+      commit: {
+        message,
+        verification: { verified: true },
+        tree: { sha: 'base' }
+      },
+      parents: [{ sha: 'parent' }]
+    });
+    const commits = [
+      signed('plan123', 'Initial plan'),
+      signed('docs123', 'docs: explain pause'),
+      signed(pr.head.sha, 'Merge stacked PR #43: docs: fix formatting')
+    ];
+    pr.commits = commits.length;
+    github.rest.pulls.listCommits = async () => ({ data: commits });
+    github.rest.git.getCommit = async () => ({
+      data: { tree: { sha: 'base' } }
+    });
+    github.state.pulls.push({
+      ...makePR({ number: 43, base: pr.head.ref }),
+      merged: true,
+      merge_commit_sha: pr.head.sha,
+      merged_by: { type: 'Bot' },
+      user: { login: 'github-actions[bot]' }
+    });
+    const script = getScript(
+      'gate-metadata.yml',
+      'metadata',
+      'Run Pre-Flight Checks'
+    );
+    const check = async () =>
+      (await runScript(script, { github, env: { PR_NUMBER: '42' } })).core
+        .failed;
+    expect(await check()).toEqual([]);
+    event.performed_via_github_app.slug = 'another-app';
+    expect((await check())[0]).toContain('Branch name');
+    event.performed_via_github_app.slug = 'copilot-swe-agent';
+    commits[0].commit.tree.sha = 'changed';
+    github.pr(43).merge_commit_sha = 'different';
+    expect((await check())[0]).toContain(`plan123, ${pr.head.sha.slice(0, 7)}`);
+    pr.body = 'Closes #12\nAC1: Tested pause\n<!-- AC2: hidden -->';
+    expect((await check())[0]).toContain('AC2');
+    links.nodes = [];
+    await seedQualityStatus(github, pr, 'success');
+    await acceptance.schedule(args);
+    expect(state()).toBe('error');
+    expect(github.state.dispatches).toEqual([]);
+  });
+
   it('recovers a lost review handoff once and reports a second timeout', async () => {
     const { args, state } = await delivery();
     const { github, headSha } = args;
