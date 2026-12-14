@@ -98,7 +98,7 @@ When Copilot submits its review, `review-intake.yml` hands **all** of its open c
 - **One stacked PR for the whole review** (`fix(review): …`, label `review-remediation`): only necessary in-scope changes are applied together. Suggestions are not authorization to expand scope. Lint and tests are run, and the PR body lists an `applied` / `skipped` decision with a reason for every comment.
 - **Merged and re-checked like any repair**: the relay squash-merges it and re-checks **every** gate on the new commit.
 - **Every thread answered**: applied comments get "Applied in `<sha>`" and are resolved; skipped ones get the agent's reason and stay open for the developer.
-- **One automatic round per PR, then a confirmation review**: once the review fix passed every gate and every comment was applied, Copilot reviews the final commit once more and can approve it. If a comment was skipped, there is no confirmation review (Copilot does not remember earlier rounds and would repeat it). Open comments, and those of any later review (requested manually), are left to the developer's one-click **"Commit suggestion"**.
+- **One automatic repair round per PR, review per commit**: Copilot confirms a merged review fix when every comment was applied. With skipped comments, resolve them and request review manually. A later push, including an acceptance or security correction, needs a fresh review of its exact SHA. That does not renew the repair budget. Further feedback is for the author.
 
 See [Copilot review comments](remediation-chaining.md#copilot-review-comments) for the guard rails.
 

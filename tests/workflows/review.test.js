@@ -315,17 +315,18 @@ describe('review.cjs copilotReviewRequest', () => {
     expect((await ask(github)).request).toBe('');
   });
 
-  it('does not re-request when no review fix was merged', async () => {
-    // The fixer skipped every comment, or the human addressed them: nothing new to confirm.
-    const { github } = await world({ reviews: { 20: [copilotReview(T0)] } });
+  it('requires a fresh review after a push without replenishing the repair budget', async () => {
+    const { github, pr } = await world({
+      reviews: { 20: [copilotReview(T0)] }
+    });
+    github.state.reviews[20][0].commit_id = pr.head.sha;
     github.state.pulls.push(
       reviewFix(31, null),
       reviewFix(32, T1, ['lint-remediation'])
     );
-    expect(await ask(github)).toMatchObject({
-      request: '',
-      reason: expect.stringContaining('no review fixes were merged')
-    });
+    expect((await ask(github)).request).toBe('');
+    pr.head.sha = 'b'.repeat(40);
+    expect((await ask(github)).request).toBe('updated');
   });
 
   it('requests one confirmation review once every comment was applied', async () => {
@@ -337,7 +338,10 @@ describe('review.cjs copilotReviewRequest', () => {
         thread('T2', 9002, { isResolved: true, isOutdated: true })
       ]
     });
-    github.state.pulls.push(reviewFix(31, T1));
+    github.state.pulls.push({
+      ...reviewFix(31, T1),
+      merge_commit_sha: github.pr(20).head.sha
+    });
     expect((await ask(github)).request).toBe('confirmation');
   });
 
@@ -350,21 +354,25 @@ describe('review.cjs copilotReviewRequest', () => {
         thread('T2', 9002, { isOutdated: true })
       ]
     });
-    github.state.pulls.push(reviewFix(31, T1));
+    github.state.pulls.push({
+      ...reviewFix(31, T1),
+      merge_commit_sha: github.pr(20).head.sha
+    });
     expect(await ask(github)).toMatchObject({
       request: '',
       reason: expect.stringContaining('1 Copilot comment(s) are still open')
     });
   });
 
-  it('never requests a third review', async () => {
+  it('never requests a third review of an already reviewed head', async () => {
     const { github } = await world({
       reviews: { 20: [copilotReview(T0), copilotReview(T2, 'APPROVED')] }
     });
     github.state.pulls.push(reviewFix(31, T1));
+    github.state.reviews[20][1].commit_id = github.pr(20).head.sha;
     expect(await ask(github)).toMatchObject({
       request: '',
-      reason: expect.stringContaining('already reviewed the review fixes')
+      reason: expect.stringContaining('already reviewed this commit')
     });
   });
 

@@ -131,10 +131,9 @@ async function schedule({ github, context, core, prNumber, headSha, retry = fals
   if (waitingOnly && !handoff && !recover && ![WAITING, REVIEW_FAILED].includes(current?.description)) return;
   if (!waitingOnly && current && ![WAITING, RESUMING, HANDOFF].includes(current.description) && !retry) return;
   const contract = await checkedContract(args);
-  if (!contract) return status(args, 'success', NO_CONTRACT);
-  args.issue = contract.issue;
-  args.hash = contract.hash;
-  if (contract.error) return status(args, 'error', contract.error);
+  args.issue = contract?.issue;
+  args.hash = contract?.hash;
+  if (contract?.error) return status(args, 'error', contract.error);
   if (handoff) {
     if (current?.description === RESUMING) return status(args, 'error', REVIEW_FAILED);
     await status(args, 'pending', RESUMING);
@@ -148,15 +147,14 @@ async function schedule({ github, context, core, prNumber, headSha, retry = fals
     }
     return;
   }
-  const { request } = await review.copilotReviewRequest({ github, context, prNumber });
-  const { data: requested } = await github.rest.pulls.listRequestedReviewers({ ...context.repo, pull_number: prNumber });
-  const pending = requested.users.some(u => review.isCopilot(u.login));
-  if (request || pending) {
+  const reviewed = await review.reviewState(args);
+  if (reviewed !== 'reviewed') {
     if (waitingOnly && current.description === REVIEW_FAILED) return;
-    if ((reviewFailed && !pending) || (stale && !retry)) return status(args, 'error', REVIEW_FAILED);
+    if ((reviewFailed && reviewed !== 'pending') || (stale && !retry)) return status(args, 'error', REVIEW_FAILED);
     if (!current || current.description !== WAITING) await status(args, 'pending', WAITING);
     return;
   }
+  if (!contract) return status(args, 'success', NO_CONTRACT);
   if (interrupted && current.description.endsWith('(retry)')) {
     return status(args, 'error', 'Acceptance retry timed out. Re-run Review: request.');
   }
@@ -191,7 +189,7 @@ function parseEvidence(result, ids) {
 async function publicationTarget({ github, context }) {
   const { pr_number, head_sha, issue_number, contract } = context.payload.inputs;
   const live = await loadPR({ github, context, prNumber: Number(pr_number), headSha: head_sha });
-  if (!live) return;
+  if (!live || await review.reviewState({ github, context, pr: live.pr }) !== 'reviewed') return;
   const approved = await checkedContract({ github, context, pr: live.pr });
   if (!approved?.hash || approved.hash !== contract || String(approved.issue.number) !== issue_number) {
     await status({ github, context, pr: live.pr }, 'error', 'Approved issue or link changed. Review and recheck.');

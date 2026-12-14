@@ -64,8 +64,7 @@ jobs:
           persist-credentials: false
       - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
-      # Copilot reviews at most twice per PR: once when the gates first pass, and once more to
-      # confirm the review fixes (see .github/scripts/review.cjs).
+      # A new head needs a new review, not a new repair budget.
       - name: Decide on a Copilot review
         id: copilot
         uses: actions/github-script@v7
@@ -160,6 +159,8 @@ jobs:
           fi
 
           case "$COPILOT_REQUEST" in
+            updated)
+              COPILOT_STEPS="1. A new commit needs a fresh **GitHub Copilot Code Review**.\n2. The automatic review repair budget is shared across commits." ;;
             initial)
               COPILOT_STEPS="1. **GitHub Copilot Code Review** has been requested for deep semantic and architectural analysis.\n2. Copilot's inline comments are addressed automatically, **all at once in one stacked PR** (\`fix(review): …\`) that is merged here and re-checked by every gate. Each comment gets a reply: applied ones are resolved, skipped ones say why and are left to you. If every comment was applied, Copilot then reviews the result once more (and can approve it)." ;;
             confirmation)

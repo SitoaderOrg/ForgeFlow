@@ -1068,6 +1068,21 @@ describe('independent acceptance', () => {
     expect(core.outputs.correct).toBeUndefined();
   });
 
+  it('ignores stale and dismissed reviews even for an ordinary PR without a contract', async () => {
+    const { args, pr, links, start, state } = await delivery();
+    pr.user = { login: 'dev' };
+    links.nodes = [];
+    const reviewed = args.github.state.reviews[42][0];
+    reviewed.commit_id = 'previous';
+    await start();
+    expect(state()).toBe('pending');
+    reviewed.commit_id = pr.head.sha;
+    reviewed.state = 'DISMISSED';
+    await start();
+    expect(state()).toBe('pending');
+    expect(args.github.state.dispatches).toEqual([]);
+  });
+
   it('waits for a late review and resumes via the review watchdog', async () => {
     const { args, start, state } = await delivery();
     const { github } = args;

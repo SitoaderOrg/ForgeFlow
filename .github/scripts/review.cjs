@@ -204,33 +204,38 @@ async function answerCopilotReview({ github, context, core, prNumber, stacked, s
 /**
  * Whether the review-request workflow should request a Copilot review now (the gates just passed):
  * - `initial`: Copilot never reviewed the PR; its comments get the one automatic fix round;
+ * - `updated`: a later push (including an acceptance or security fix) needs a fresh review;
  * - `confirmation`: a review fix was merged, every Copilot comment is resolved (all applied) and
  *   Copilot has not reviewed since. This review can approve the final commit (the fix commit
  *   dismissed any earlier Copilot approval); its comments are left to the author, since the fix
  *   round is used up. With a comment still open (skipped), no confirmation: Copilot would only
  *   repeat it (it does not remember earlier rounds).
- * Only one review fix round merges per PR, so Copilot is requested at most twice: no loop.
- * @returns {Promise<{request: ''|'initial'|'confirmation', reason: string}>}
+ * Review requests are per head; the automatic fix budget remains per PR.
  */
+async function reviewState({ github, context, pr }) {
+  const { owner, repo } = context.repo;
+  const params = { owner, repo, pull_number: pr.number };
+  const { data: requested } = await github.rest.pulls.listRequestedReviewers(params);
+  if ((requested.users || []).some((u) => isCopilot(u.login))) return 'pending';
+  const reviews = (await github.paginate(github.rest.pulls.listReviews, { ...params, per_page: 100 })).filter(
+    (r) => isCopilot(r.user?.login) && !['DISMISSED', 'PENDING'].includes(r.state)
+  );
+  if (!reviews.length) return 'initial';
+  return reviews.some(r => r.commit_id === pr.head.sha) ? 'reviewed' : 'updated';
+}
+
 async function copilotReviewRequest({ github, context, prNumber }) {
   const { owner, repo } = context.repo;
   const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-  const { data: requested } = await github.rest.pulls.listRequestedReviewers({ owner, repo, pull_number: prNumber });
-  if ((requested.users || []).some((u) => isCopilot(u.login))) {
-    return { request: '', reason: 'A Copilot review is already requested.' };
-  }
-  const reviews = (await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100 })).filter(
-    (r) => isCopilot(r.user && r.user.login)
-  );
-  if (!reviews.length) return { request: 'initial', reason: 'Copilot has not reviewed this PR yet.' };
+  const state = await reviewState({ github, context, pr });
+  if (state === 'pending') return { request: '', reason: 'A Copilot review is already requested.' };
+  if (state === 'reviewed') return { request: '', reason: 'Copilot already reviewed this commit.' };
+  if (state === 'initial') return { request: 'initial', reason: 'Copilot has not reviewed this PR yet.' };
 
   const fixes = (await github.paginate(github.rest.pulls.list, { owner, repo, state: 'closed', base: pr.head.ref, per_page: 100 }))
-    .filter((p) => p.merged_at && p.labels.some((l) => l.name === REVIEW_LABEL))
-    .map((p) => Date.parse(p.merged_at));
-  if (!fixes.length) return { request: '', reason: 'Copilot already reviewed this PR and no review fixes were merged since.' };
-  const lastFix = Math.max(...fixes);
-  if (reviews.some((r) => Date.parse(r.submitted_at) > lastFix)) {
-    return { request: '', reason: 'Copilot already reviewed the review fixes; request another review manually for a new pass.' };
+    .some((p) => p.merged_at && p.merge_commit_sha === pr.head.sha && p.labels.some((l) => l.name === REVIEW_LABEL));
+  if (!fixes) {
+    return { request: 'updated', reason: 'The current commit has not been reviewed.' };
   }
   // Applied comments were resolved when the fix merged; an open one was skipped (or left
   // unanswered). Copilot does not remember earlier rounds and would raise it again, so it would
@@ -304,6 +309,7 @@ module.exports = {
   parseReviewDecisions,
   answerCopilotReview,
   copilotReviewRequest,
+  reviewState,
   awaitCopilotReview,
   sweepCopilotReviews
 };
