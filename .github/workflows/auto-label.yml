@@ -19,3 +19,24 @@ jobs:
         with:
           configuration-path: .github/labeler.yml
           sync-labels: false
+
+  scope:
+    name: Resolve application check scope
+    if: github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { framework } = require('./.github/scripts/acceptance.cjs');
+            await framework({ github, context, core });

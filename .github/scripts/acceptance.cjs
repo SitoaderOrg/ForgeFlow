@@ -90,6 +90,28 @@ async function reconcile({ github, context, core, prNumber, headSha, issue }) {
   }
 }
 
+// Called by the existing base-branch labeler. Never check out or run PR code here.
+async function framework({ github, context, core }) {
+  const event = context.payload.pull_request;
+  const params = { ...context.repo, pull_number: event.number };
+  const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 });
+  if (files.some(f => [f.filename, f.previous_filename].some(name => name?.startsWith('apps/')))) return;
+  const { data: pr } = await github.rest.pulls.get(params);
+  if (pr.state !== 'open' || pr.head.sha !== event.head.sha || pr.base.ref !== context.payload.repository.default_branch) return;
+  if (!files.length || pr.changed_files !== files.length) throw new Error('Cannot confirm framework-only diff.');
+  const args = { github, context, core, pr };
+  const contract = await checkedContract(args);
+  if (contract) {
+    return status(args, 'error',
+      'Implementation PR without app changes. Verify scope and run the full PR Pipeline manually.');
+  }
+  await quality.setQualityStatus({
+    github, context, sha: pr.head.sha, state: 'success', rev: quality.revision(pr),
+    summary: 'Application gates not applicable: framework-only diff', targetUrl: pr.html_url
+  });
+  await status(args, 'success', NO_CONTRACT);
+}
+
 async function schedule({ github, context, core, prNumber, headSha, retry = false, waitingOnly = false, reviewFailed = false }) {
   const live = await loadPR({ github, context, prNumber, headSha });
   if (!live) return;
@@ -221,4 +243,4 @@ async function correct({ github, context, core }) {
   });
 }
 
-module.exports = { schedule, publish, correct, reconcile, status, HANDOFF };
+module.exports = { schedule, publish, correct, reconcile, framework, status, HANDOFF };

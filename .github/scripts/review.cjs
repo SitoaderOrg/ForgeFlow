@@ -97,6 +97,7 @@ async function addressCopilotReview({ github, context, core, prNumber }) {
 
   const status = await q.getQualityStatus({ github, context, sha: pr.head.sha });
   if (!status || status.state !== 'success') return skip('gates-not-green');
+  if (status.description?.startsWith('Application gates not applicable:')) return skip('framework-only');
 
   let runs = [];
   try {

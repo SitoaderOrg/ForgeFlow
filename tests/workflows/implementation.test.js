@@ -528,6 +528,34 @@ describe('independent acceptance', () => {
     }
   });
 
+  it('limits not-applicable statuses to a complete framework-only diff with no contract', async () => {
+    const { args, pr, state, links } = await delivery();
+    const { github, context } = args;
+    context.payload.pull_request = structuredClone(pr);
+    const file = {
+      filename: 'docs/review.md',
+      previous_filename: 'apps/store/index.js'
+    };
+    github.rest.pulls.listFiles = async () => ({ data: [file] });
+    pr.changed_files = 1;
+    await acceptance.framework(args);
+    expect(state()).toBeUndefined();
+    delete file.previous_filename;
+    pr.changed_files = 2;
+    await expect(acceptance.framework(args)).rejects.toThrow('framework-only');
+    pr.changed_files = 1;
+    await acceptance.framework(args);
+    expect(state()).toBe('error');
+    pr.user = { login: 'dev' };
+    links.nodes = [];
+    await acceptance.framework(args);
+    expect(state()).toBe('success');
+    expect(github.qualityStatuses(pr.head.sha)[0].description).toContain(
+      'not applicable'
+    );
+    expect(github.state.dispatches).toEqual([]);
+  });
+
   it('blocks unrelated work even when all product criteria pass', async () => {
     const { args, start, state } = await delivery();
     await start();
