@@ -95,11 +95,17 @@ async function framework({ github, context, core }) {
   const event = context.payload.pull_request;
   const params = { ...context.repo, pull_number: event.number };
   const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 });
-  if (files.some(f => [f.filename, f.previous_filename].some(name => name?.startsWith('apps/')))) return;
   const { data: pr } = await github.rest.pulls.get(params);
   if (pr.state !== 'open' || pr.head.sha !== event.head.sha || pr.base.ref !== context.payload.repository.default_branch) return;
   if (!files.length || pr.changed_files !== files.length) throw new Error('Cannot confirm framework-only diff.');
   const args = { github, context, core, pr };
+  try {
+    await require('./reviewability.cjs').checkPolicyChange({ ...args, files });
+  } catch (error) {
+    await status(args, 'error', 'Check FACTORY.md and obtain independent human review. Re-run the scope check.');
+    throw error;
+  }
+  if (files.some(f => [f.filename, f.previous_filename].some(name => name?.startsWith('apps/')))) return;
   const contract = await checkedContract(args);
   if (contract) {
     return status(args, 'error',

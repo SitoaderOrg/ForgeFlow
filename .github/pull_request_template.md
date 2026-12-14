@@ -13,10 +13,10 @@
 <!-- For approved work, link one implementation issue using Closes #123. -->
 
 ## Review guide
-<!-- Optional for one non-renamed app README or docs page up to 200 changed lines. Otherwise start with a changed repository-relative path. Explain the flow, risks and a manual check. Refresh after repairs. -->
+<!-- Optional for one non-renamed app README or docs page within FACTORY.md's preferred-lines limit. Otherwise start with a changed repository-relative path. Explain the flow, risks and a manual check. Refresh after repairs. -->
 
 ## Size justification
-<!-- Above 400 handwritten lines added + deleted, explain why this cannot be split. Otherwise omit. -->
+<!-- Above FACTORY.md's justification-above limit (handwritten lines added + deleted), explain why this cannot be split. Otherwise omit. -->
 
 ## Additional observations
 <!-- Optional: unrelated findings left unchanged, not part of the approved scope. -->

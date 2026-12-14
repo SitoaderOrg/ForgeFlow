@@ -1,10 +1,24 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { stringify } from 'yaml';
-import { scenarioDefinition } from './helpers/harness.js';
+import {
+  ROOT,
+  createContext,
+  createGitHub,
+  makePR,
+  scenarioDefinition
+} from './helpers/harness.js';
 
 const require = createRequire(import.meta.url);
 const { parseFactory, policy } = require('../../.github/scripts/factory.cjs');
+const {
+  checkPolicyChange,
+  assess
+} = require('../../.github/scripts/reviewability.cjs');
+const { regressions } = require('../../.github/scripts/maintainability.cjs');
+const source = readFileSync(join(ROOT, 'FACTORY.md'), 'utf8');
 
 describe('factory definition', () => {
   it('binds policy to validated settings, not prose, line endings or map order', () => {
@@ -37,5 +51,70 @@ describe('factory definition', () => {
     expect(() =>
       parseFactory(scenarioDefinition.replace(original, invalid))
     ).toThrow();
+  });
+
+  it('validates the candidate blob with trusted code and requires a separate human on this head', async () => {
+    const pr = makePR();
+    pr.user = { login: 'author' };
+    const github = createGitHub({ pulls: [pr] });
+    const files = [{ filename: 'FACTORY.md', sha: 'blob' }];
+    const check = () =>
+      checkPolicyChange({ github, context: createContext(), pr, files });
+    const blob = (text) => ({
+      data: {
+        encoding: 'base64',
+        content: Buffer.from(text).toString('base64')
+      }
+    });
+    github.rest.git.getBlob = vi
+      .fn()
+      .mockResolvedValueOnce(blob('invalid'))
+      .mockResolvedValue(blob(source));
+    await expect(check()).rejects.toThrow('frontmatter');
+    const review = {
+      user: { login: 'author', type: 'User' },
+      state: 'APPROVED',
+      commit_id: pr.head.sha
+    };
+    github.rest.pulls.listReviews = async () => ({ data: [review] });
+    github.rest.repos.getCollaboratorPermissionLevel = async () => ({
+      data: { permission: 'write' }
+    });
+    await expect(check()).rejects.toThrow('independent');
+    review.user.login = 'reviewer';
+    review.commit_id = 'previous';
+    await expect(check()).rejects.toThrow('independent');
+    review.commit_id = pr.head.sha;
+    await check();
+    files.push({ filename: 'apps/demo/main.js' });
+    await expect(check()).rejects.toThrow('separately');
+  });
+
+  it('enforces custom review and JS limits against the same diff', async () => {
+    const pr = { ...makePR(), changed_files: 1 };
+    const github = createGitHub({ pulls: [pr] });
+    github.rest.pulls.listFiles = async () => ({
+      data: [{ filename: 'apps/demo/README.md', additions: 12, deletions: 2 }]
+    });
+    const limits = {
+      'preferred-lines': 5,
+      'justification-above': 10,
+      'approval-above': 20
+    };
+    const result = await assess({
+      github,
+      pr,
+      context: createContext(),
+      limits
+    });
+    expect(result.missingGuide).toBe(true);
+    expect(result.errors[0]).toContain('Size justification');
+    const js = 'function f(x) { if (x) { if (x.a) return 1; } }';
+    const strict = { 'max-complexity': 2, 'max-depth': 1 };
+    expect(regressions('', js, 'app.js', strict).map((m) => m.ruleId)).toEqual([
+      'complexity',
+      'max-depth'
+    ]);
+    expect(regressions(js, js, 'app.js', strict)).toEqual([]);
   });
 });

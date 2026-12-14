@@ -41,6 +41,11 @@ The gate acts as the deterministic first line of defense before any expensive pa
 
 ### Reviewability
 
+The numbers below illustrate the shipped `reviewability` settings in
+[FACTORY.md](../FACTORY.md). The gate uses `preferred-lines` for the small
+change and brief-guide limit, `justification-above` for splitting and
+`approval-above` for independent human exceptions.
+
 For one non-renamed app README or page under `apps/<app>/docs/` (`.md`,
 `.rst` or `.adoc`, at most 200 changed lines), a clear description suffices.
 All other application PRs need a `## Review guide` with at least 20 characters

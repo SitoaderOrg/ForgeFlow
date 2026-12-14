@@ -7,7 +7,7 @@ function section(body, heading) {
   return index < 0 ? '' : parts[index + 1].trim();
 }
 
-async function exception({ github, context, pr }) {
+async function approved({ github, context, pr }, requiredLine) {
   const reviews = await github.paginate(github.rest.pulls.listReviews, {
     ...context.repo, pull_number: pr.number, per_page: 100
   });
@@ -17,18 +17,36 @@ async function exception({ github, context, pr }) {
     if (review.commit_id !== pr.head.sha || user?.type !== 'User' || user.login === pr.user.login ||
         seen.has(user.login) || review.state === 'COMMENTED') continue;
     seen.add(user.login);
-    if (review.state !== 'APPROVED' || !/^ForgeFlow: allow large PR[ \t]*$/im.test(review.body || '')) continue;
+    if (review.state !== 'APPROVED' || (requiredLine && !requiredLine.test(review.body || ''))) continue;
     const { data } = await github.rest.repos.getCollaboratorPermissionLevel({ ...context.repo, username: user.login });
     if (['admin', 'maintain', 'write'].includes(data.permission)) return true;
   }
   return false;
 }
 
-async function assess({ github, context, pr }) {
+async function checkPolicyChange({ github, context, pr, files }) {
+  const paths = files.flatMap(f => [f.filename, f.previous_filename]).filter(Boolean);
+  if (!paths.some(p => /^(FACTORY\.md|\.github\/scripts\/factory\.(cjs|schema\.json))$/.test(p))) return;
+  if (paths.some(p => p.startsWith('apps/'))) throw new Error('Submit factory policy separately from application changes.');
+  if (paths.includes('FACTORY.md')) {
+    const file = files.find(f => f.filename === 'FACTORY.md');
+    if (!file || file.status === 'removed') throw new Error('FACTORY.md cannot be removed or renamed.');
+    // Fetch the candidate as data; never load its validator, package scripts or dependencies.
+    const { data } = await github.rest.git.getBlob({ ...context.repo, file_sha: file.sha });
+    if (data.encoding !== 'base64') throw new Error('Cannot verify proposed FACTORY.md.');
+    require('./factory.cjs').parseFactory(Buffer.from(data.content, 'base64').toString('utf8'));
+  }
+  if (!await approved({ github, context, pr })) {
+    throw new Error('Factory changes need an independent write-level human approval on this SHA. Re-run the scope check after review.');
+  }
+}
+
+async function assess({ github, context, pr, limits = require('./factory.cjs').policy.reviewability }) {
   const files = await github.paginate(github.rest.pulls.listFiles, {
     ...context.repo, pull_number: pr.number, per_page: 100
   });
   if (files.length !== pr.changed_files) throw new Error('Incomplete PR file list; split the PR or retry on the current head.');
+  await checkPolicyChange({ github, context, pr, files });
   const counts = { code: 0, tests: 0, docs: 0, generated: 0 };
   const apps = new Set();
   for (const { filename, additions, deletions } of files) {
@@ -39,20 +57,21 @@ async function assess({ github, context, pr }) {
     counts[kind] += additions + deletions;
   }
   const total = counts.code + counts.tests + counts.docs;
-  const size = total <= 200 ? 'Small' : total <= 400 ? 'Medium' : total <= 800 ? 'Large' : 'Excessive';
+  const { 'preferred-lines': small, 'justification-above': justify, 'approval-above': approve } = limits;
+  const size = total <= small ? 'Small' : total <= justify ? 'Medium' : total <= approve ? 'Large' : 'Excessive';
   const details = `${size}: ${total} handwritten lines (${counts.code} code, ${counts.tests} tests, ${counts.docs} docs), ${counts.generated} generated; ${files.length} files, ${apps.size} apps.`;
   const guide = section(pr.body || '', 'review guide');
-  const brief = files.length === 1 && total <= 200 && !files[0].previous_filename &&
+  const brief = files.length === 1 && total <= small && !files[0].previous_filename &&
     /^apps\/[^/]+\/(?:README|docs\/.+)\.(md|rst|adoc)$/i.test(files[0].filename);
   const missingGuide = !brief && (guide.length < 20 || !files.some(f => guide.includes(f.filename)));
   const errors = [];
-  if (total > 400 && section(pr.body || '', 'size justification').length < 20) {
+  if (total > justify && section(pr.body || '', 'size justification').length < 20) {
     errors.push('Split the PR or explain why it must ship together under ## Size justification (20+ characters).');
   }
-  if (total > 800 && !await exception({ github, context, pr })) {
+  if (total > approve && !await approved({ github, context, pr }, /^ForgeFlow: allow large PR[ \t]*$/im)) {
     errors.push('Split the PR or obtain a write-level human approval on this SHA with the line "ForgeFlow: allow large PR", then force a pipeline recheck.');
   }
   return { details, missingGuide, errors };
 }
 
-module.exports = { assess };
+module.exports = { assess, checkPolicyChange };
