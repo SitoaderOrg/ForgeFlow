@@ -303,6 +303,9 @@ export function createGitHub(initial = {}) {
       )
     },
     issues: {
+      listForRepo: record('issues.listForRepo', async () => ({
+        data: clone(state.issues || [])
+      })),
       listLabelsOnIssue: record(
         'issues.listLabelsOnIssue',
         async ({ issue_number }) => ({
@@ -334,8 +337,23 @@ export function createGitHub(initial = {}) {
       createComment: record(
         'issues.createComment',
         async ({ issue_number, body }) => {
-          state.comments.push({ issue_number, body });
-          return { data: {} };
+          const comment = {
+            id: state.comments.length + 1,
+            issue_number,
+            body,
+            user: { login: 'github-actions[bot]' }
+          };
+          state.comments.push(comment);
+          return { data: clone(comment) };
+        }
+      ),
+      updateComment: record(
+        'issues.updateComment',
+        async ({ comment_id, body }) => {
+          const comment = state.comments.find((c) => c.id === comment_id);
+          if (!comment) throw notFound();
+          comment.body = body;
+          return { data: clone(comment) };
         }
       ),
       listComments: record('issues.listComments', async ({ issue_number }) => ({

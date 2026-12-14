@@ -81,6 +81,10 @@ jobs:
               // Fallback for a Copilot review whose pull_request_review event started no intake run.
               const review = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/review.cjs`);
               const reviews = await review.sweepCopilotReviews({ github, context, core });
+              if (context.eventName === 'schedule') {
+                const { resumeWaiting } = require('./.github/scripts/contract.cjs');
+                await resumeWaiting({ github, context, core });
+              }
               lines.push(...reviews.map(r => `- #${r.number}: handed ${r.comments} Copilot review comment(s) to the review-comments fixer`));
               await core.summary.addRaw(`### pr-quality watchdog\n\n${lines.join('\n') || 'No stalled PRs.'}\n`).write();
               return;
