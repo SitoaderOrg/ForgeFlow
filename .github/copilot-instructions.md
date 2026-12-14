@@ -22,10 +22,15 @@
 - For framework changes use `npm run factory:check` and `npm run test:workflows`. Recompile modified
   `.github/workflows/*.md` with `gh aw compile --validate` and include the
   matching generated lockfiles. Never hand edit generated lockfiles.
-- For an implementation PR, use the repository template and a Conventional
-  Commit title. Include `Closes #N` for the approved issue. Map each AC ID
-  to the command, test or manual observation that verifies it. Explicitly flag
-  unverified behavior. Keep the Review guide current with the final diff:
+- For changes touching `apps/`, read `conventions` in the default branch's
+  `FACTORY.md`. Use an `allowed-prefixes` entry followed by `/` and a short
+  slug. Keep GitHub's native agent branch; never impersonate it by naming
+  a manual branch with an `agent-prefixes` entry. Follow `commits.conventional`
+  for implementation commits and `pull-requests.conventional-title` for titles.
+- For an app implementation PR, use the repository template. Include `Closes #N`
+  for the approved issue. Map each AC ID to a command, test or observation
+  (`AC1: ...`). Flag unverified behavior. When `require-review-guide` is on,
+  keep the Review guide current with the final diff:
   explain the path through the code, key files, risks and manual check.
   Use the `reviewability` limits in `FACTORY.md`. For a single non-renamed
   app README or docs page with up to `preferred-lines` changed

@@ -83,6 +83,26 @@ Only a maintainer with write access can manually authorize work by applying
 the configured label. Neither a comment nor a classification label authorizes
 implementation. Wait for merged prerequisite PRs, never just a closed issue.
 
+## Where policy is enforced
+
+`npm run factory:check` parses and validates the frontmatter; it does not run
+the gates. Workflows load the trusted default-branch definition through
+`.github/scripts/factory.cjs`. Changing a setting changes the policy fingerprint:
+reapprove active contracts and recheck PRs after deployment.
+
+| Settings | Consumer and effect |
+| --- | --- |
+| `factory.name` | Display name in policy diagnostics, not an authorization rule. |
+| `factory.autonomy`, `intake`, `delegation`, `labels` | Issue routing, triage, approval and assignment decide whether work can start. |
+| `conventions` | Assignment sends concrete instructions. [PR metadata](docs/metadata.md) independently checks branch, commits, title, implementation link, AC references and guide. |
+| `quality` | Lint checks new JS complexity and nesting regressions; supported test runners enforce coverage. |
+| `reviewability` | Metadata counts handwritten lines, checks the guide exception, size justification and human approval. |
+| `remediation` | Pipeline and repair dispatchers limit automatic repairs; they do not disable checks. |
+
+PR switches control metadata preflight, not the independent acceptance gate.
+An approved implementation still needs a valid contract and verified outcomes.
+GitHub branch protection and required statuses are separate repository settings.
+
 ## Definition of done
 
 Copilot implements only the contract. Keep related tests and documentation

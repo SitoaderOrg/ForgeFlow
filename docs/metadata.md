@@ -25,12 +25,16 @@ flowchart TD
 
 ## 1. Gate: PR metadata (`.github/workflows/gate-metadata.yml`)
 
-The gate acts as the deterministic first line of defense before any expensive parallel test suites, CodeQL scans, or builds execute.
+The gate runs in parallel with the other engineering checks. It loads
+`conventions` from the default branch's validated `FACTORY.md`, not the PR.
+Assignment uses the same settings to generate Copilot's instructions.
 
-- **Lightweight Execution**: minimal standard GitHub Actions runner minutes, **zero AI tokens** and 
+- **Scope**: The automatic PR pipeline runs for changes touching `apps/`, including mixed PRs. The metadata check itself uses no AI.
 - **Pre-Flight Validations**:
-  - **Branch Naming**: Enforces standard prefixes (`feat/*`, `fix/*`, `chore/*`, `docs/*`, `test/*`, `refactor/*`, `ci/*`). Native coding-agent PRs can also use their generated `copilot/*` branch names.
-  - **PR Title**: Enforces [Conventional Commits](https://www.conventionalcommits.org/) format (e.g. `feat(scope): description` or `fix: description`).
+  - **Branch**: Use `allowed-prefixes` and a slug, optionally with a worktree owner prefix. `agent-prefixes` are reserved for the coding bot or same-repository PRs with a GitHub `copilot_work_started` event from the Copilot app. A name or assignee alone is not proof.
+  - **Commits and title**: `commits.conventional` checks every implementation subject; `conventional-title` independently checks the title (e.g. `docs(app): explain controls`). Incomplete commit lists fail. Only GitHub-verified setup and relay commits are exempt: the first `Initial plan` on an agent PR must have its parent's tree; a stacked merge must match a bot-merged Actions PR into this branch by SHA.
+  - **Implementation contract**: `require-linked-issue` checks GitHub closing links and current approval for agent and approved work. Ordinary human PRs without a contract remain supported. `require-acceptance-evidence` checks visible entries such as `AC1: verified movement` for each approved criterion. Independent acceptance evaluates the evidence itself.
+  - **Guide**: `require-review-guide` applies the reviewability rules below. Disabling preflight checks does not waive final acceptance.
   - **PR Description**: Verifies that the PR body is not empty (at least 20 characters) and placeholder text has been replaced.
 - **Fail-Fast & Triggering Remediation**:
   - If title or description checks fail, it automatically applies the **`needs-metadata`** label to the PR.
@@ -75,7 +79,7 @@ can draft the guide but cannot grant an exception or invent a justification.
 
 When a developer submits a PR with missing context or a non-standard title, this GitHub Agentic Workflow autonomously steps in to remediate it.
 
-- **Trigger**: Activates automatically when the **`needs-metadata`** label is added to a PR (or manually via `workflow_dispatch`).
+- **Trigger**: The gate dispatches the fixer for title or description findings, subject to the repair budget. It cannot rename a branch, rewrite commits, authorize an issue or supply missing AC evidence.
 - **Semantic Code Understanding**:
   - Uses `gh pr diff` and `gh pr view` via pre-authenticated `gh-proxy` to read code changes, modified files, and commit logs.
   - Uses `.github/pull_request_template.md` as its strict layout contract.
@@ -85,4 +89,4 @@ When a developer submits a PR with missing context or a non-standard title, this
 - **Safe Outputs Execution**:
   - `update-pull-request`: Atomically updates the PR title and description.
   - `add-comment`: Adds a transparent comment explaining the generated metadata and inviting the author to review.
-  - `remove-labels`: Removes the `needs-metadata` label to unblock the gate.
+  - The gate removes `needs-metadata` on recheck, not the fixer.
