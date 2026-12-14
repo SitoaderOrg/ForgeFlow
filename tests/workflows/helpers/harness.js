@@ -20,6 +20,36 @@ export const WORKFLOWS_DIR = path.join(ROOT, '.github', 'workflows');
 export const SCRIPTS_DIR = path.join(ROOT, '.github', 'scripts');
 
 const nodeRequire = createRequire(import.meta.url);
+// Validate the installed definition, but keep scenario inputs stable when a
+// maintainer changes a label, a threshold or the operating mode.
+const factory = nodeRequire(path.join(SCRIPTS_DIR, 'factory.cjs'));
+export const scenarioDefinition = `---
+version: 1
+factory: { name: Example, autonomy: autonomous }
+intake: { auto-triage: true, auto-classify: true, conversational-clarification: true }
+delegation:
+  trusted-authors: [write, maintain, admin]
+  types: [bug, documentation, enhancement]
+  complexity: [small, medium]
+  risk: [low, medium]
+  require-human-approval:
+    - authentication
+    - authorization
+    - payments
+    - infrastructure
+    - database-migrations
+    - customer-data
+    - security
+    - factory
+labels: { clarification: needs-info, planning: needs-planning, approval: needs-approval, authorized: ready-for-agent }
+quality:
+  coverage-threshold: 80
+  max-complexity: 12
+  max-depth: 4
+reviewability: { preferred-lines: 200, justification-above: 400, approval-above: 800 }
+remediation: { enabled: true, max-attempts: 1 }
+---`;
+factory.policy = factory.parseFactory(scenarioDefinition);
 export const quality = nodeRequire(path.join(SCRIPTS_DIR, 'pr-quality.cjs'));
 export const remediation = nodeRequire(
   path.join(SCRIPTS_DIR, 'remediation.cjs')

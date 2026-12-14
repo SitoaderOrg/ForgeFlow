@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "factory", "intake", "delegation", "labels", "quality", "reviewability", "remediation"],
+  "properties": {
+    "version": { "const": 1 },
+    "factory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "autonomy"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$" },
+        "autonomy": { "enum": ["assisted", "selective", "autonomous"] }
+      }
+    },
+    "intake": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["auto-triage", "auto-classify", "conversational-clarification"],
+      "properties": {
+        "auto-triage": { "type": "boolean" },
+        "auto-classify": { "type": "boolean" },
+        "conversational-clarification": { "type": "boolean" }
+      }
+    },
+    "delegation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trusted-authors", "types", "complexity", "risk", "require-human-approval"],
+      "properties": {
+        "trusted-authors": { "type": "array", "uniqueItems": true, "items": { "enum": ["write", "maintain", "admin"] } },
+        "types": { "type": "array", "uniqueItems": true, "items": { "enum": ["bug", "documentation", "enhancement"] } },
+        "complexity": { "type": "array", "uniqueItems": true, "items": { "enum": ["small", "medium"] } },
+        "risk": { "type": "array", "uniqueItems": true, "items": { "enum": ["low", "medium"] } },
+        "require-human-approval": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/slug" } }
+      }
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clarification", "planning", "approval", "authorized"],
+      "properties": {
+        "clarification": { "$ref": "#/definitions/slug" },
+        "planning": { "$ref": "#/definitions/slug" },
+        "approval": { "$ref": "#/definitions/slug" },
+        "authorized": { "$ref": "#/definitions/slug" }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coverage-threshold", "max-complexity", "max-depth"],
+      "properties": {
+        "coverage-threshold": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "max-complexity": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "max-depth": { "type": "integer", "minimum": 1, "maximum": 50 }
+      }
+    },
+    "reviewability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preferred-lines", "justification-above", "approval-above"],
+      "properties": {
+        "preferred-lines": { "$ref": "#/definitions/lines" },
+        "justification-above": { "$ref": "#/definitions/lines" },
+        "approval-above": { "$ref": "#/definitions/lines" }
+      }
+    },
+    "remediation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "max-attempts"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "max-attempts": { "type": "integer", "minimum": 1, "maximum": 10 }
+      }
+    }
+  },
+  "definitions": {
+    "slug": { "type": "string", "pattern": "^[a-z][a-z0-9:_-]{0,49}$" },
+    "lines": { "type": "integer", "minimum": 1, "maximum": 100000 }
+  }
+}

@@ -7,15 +7,19 @@
   "scripts": {
     "test": "vitest run",
     "test:workflows": "vitest run tests/workflows",
+    "factory:check": "node .github/scripts/factory.cjs",
     "lint": "eslint . && prettier --check . && htmlhint \"apps/**/*.html\" --ignore \"**/node_modules/**,**/coverage/**,**/dist/**\"",
     "lint:fix": "eslint . --fix && prettier --write ."
   },
   "license": "MIT",
+  "dependencies": {
+    "ajv": "^6.15.0",
+    "yaml": "^2.9.1"
+  },
   "devDependencies": {
     "eslint": "^8.57.1",
     "htmlhint": "^1.9.2",
     "prettier": "^3.9.10",
-    "vitest": "^5.0.1",
-    "yaml": "^2.9.1"
+    "vitest": "^5.0.1"
   }
 }
