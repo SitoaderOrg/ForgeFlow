@@ -25,22 +25,25 @@ const existingLabels = new Set([
 describe('issue triage', () => {
   const frontmatter = loadAgentFrontmatter('issue-triage.md');
 
-  it('reassesses blocked issue body edits without authorizing implementation', () => {
-    expect(frontmatter.on.issues.types).toEqual(['opened', 'edited']);
-    expect(frontmatter.if).toContain('github.event.changes.body');
-    expect(frontmatter.if).toContain(
-      "!contains(github.event.issue.labels.*.name, 'ready-for-agent')"
-    );
-    expect(frontmatter.on.label_command).toBeUndefined();
-    expect(frontmatter['safe-outputs']['add-labels']['issue-intent']).toBe(
+  it('stages one read-only assessment and publishes only after detection', () => {
+    expect(frontmatter.on.workflow_dispatch.inputs.snapshot.required).toBe(
       true
     );
-    expect(frontmatter['safe-outputs']['add-labels'].max).toBe(2);
-    expect(frontmatter['safe-outputs']['add-comment'].max).toBe(1);
+    expect(frontmatter.if).toContain("github.actor == 'github-actions[bot]'");
+    expect(frontmatter.permissions.issues).toBe('read');
+    expect(frontmatter.on.label_command).toBeUndefined();
+    expect(frontmatter['safe-outputs'].staged).toBe(true);
+    expect(frontmatter['safe-outputs']['add-labels']).toBeUndefined();
+    expect(frontmatter['safe-outputs']['add-comment']).toBeUndefined();
     expect(frontmatter['safe-outputs']['assign-to-agent']).toBeUndefined();
-    for (const label of frontmatter['safe-outputs']['add-labels'].allowed) {
-      expect(existingLabels.has(label), `${label} exists`).toBe(true);
-    }
+    const publisher = frontmatter.jobs.conclusion['pre-steps'].find(
+      (s) => s.env?.RESULT
+    );
+    expect(publisher.env.RESULT).toContain("needs.agent.result == 'success'");
+    expect(publisher.env.RESULT).toContain(
+      "needs.detection.result == 'success'"
+    );
+    expect(publisher.env.RESULT).toContain("detection_success == 'true'");
   });
 });
 

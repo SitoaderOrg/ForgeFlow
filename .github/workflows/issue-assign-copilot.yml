@@ -1,9 +1,11 @@
-name: 'Issue: Assign Copilot'
-run-name: "Issue: Assign Copilot · Issue #${{ github.event.issue.number || inputs.issue_number }} · ${{ github.event.action || 'Recheck approval' }}"
+name: 'Issue: Route and assign Copilot'
+run-name: "Issue: Route and assign · Issue #${{ github.event.issue.number || inputs.issue_number }} · ${{ github.event.action || 'Recheck approval' }}"
 
 on:
   issues:
-    types: [labeled, unlabeled, edited, closed]
+    types: [opened, labeled, unlabeled, edited, closed]
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -19,52 +21,19 @@ permissions:
 jobs:
   targets:
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) ||
-      (github.event.action == 'labeled' && github.event.label.name == 'ready-for-agent' &&
-       github.event.issue.state == 'open' && github.event.sender.type == 'User') ||
-      (github.event.action == 'closed' && github.event.issue.state_reason == 'completed' &&
-       (github.event.issue.issue_dependencies_summary.total_blocking == null ||
-        github.event.issue.issue_dependencies_summary.total_blocking > 0))
-    runs-on: ubuntu-latest
-    permissions:
-      issues: read
-    outputs:
-      numbers: ${{ steps.targets.outputs.result }}
-    steps:
-      - name: Find approved dependents
-        id: targets
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const { action, issue } = context.payload;
-            if (context.eventName === 'workflow_dispatch') {
-              const number = Number(context.payload.inputs.issue_number);
-              if (!Number.isSafeInteger(number) || number <= 0) throw new Error('Invalid issue number.');
-              return [number];
-            }
-            if (action === 'labeled') return [issue.number];
-            const dependents = await github.paginate(
-              'GET /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocking',
-              { ...context.repo, issue_number: issue.number, per_page: 100 }
-            );
-            return dependents.filter(d => d.repository_url === issue.repository_url &&
-              d.state === 'open' && d.labels.some(l => l.name === 'ready-for-agent') &&
-              !d.assignees.some(a => /^(copilot|copilot-swe-agent)(\[bot\])?$/i.test(a.login))
-            ).map(d => d.number);
-
-  reconcile:
-    name: Recheck linked delivery
-    if: >-
-      (github.event.action == 'unlabeled' && github.event.label.name == 'ready-for-agent') ||
-      (contains(github.event.issue.labels.*.name, 'ready-for-agent') &&
-       (github.event.action == 'closed' || github.event.action == 'edited' ||
-        (github.event.action == 'labeled' && contains(fromJSON('["needs-info","needs-planning","needs-approval"]'), github.event.label.name))))
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name != 'issue_comment' ||
+       (!github.event.issue.pull_request && github.event.issue.state == 'open' &&
+        github.event.sender.type == 'User' && github.event.sender.login == github.event.issue.user.login))
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: write
       pull-requests: read
       statuses: write
+      actions: write
+    outputs:
+      numbers: ${{ steps.targets.outputs.result }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,11 +41,30 @@ jobs:
           sparse-checkout: .github/scripts
           persist-credentials: false
       - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-      - uses: actions/github-script@v7
+      - name: Find approved dependents
+        id: targets
+        uses: actions/github-script@v7
         with:
           script: |
-            const { issueChanged } = require('./.github/scripts/contract.cjs');
-            await issueChanged({ github, context, core });
+            const { action, issue } = context.payload;
+            const contract = require('./.github/scripts/contract.cjs');
+            if (context.eventName === 'workflow_dispatch') {
+              const number = Number(context.payload.inputs.issue_number);
+              if (!Number.isSafeInteger(number) || number <= 0) throw new Error('Invalid issue number.');
+              return [number];
+            }
+            const { route } = require('./.github/scripts/triage.cjs');
+            const targets = await route({ github, context, core });
+            if (action !== 'closed' || issue.state_reason !== 'completed' ||
+                issue.issue_dependencies_summary?.total_blocking === 0) return targets;
+            const dependents = await github.paginate(
+              'GET /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocking',
+              { ...context.repo, issue_number: issue.number, per_page: 100 }
+            );
+            return dependents.filter(d => d.repository_url === issue.repository_url &&
+              d.state === 'open' && contract.isReady(d) &&
+              !d.assignees.some(a => contract.isAgent(a.login))
+            ).map(d => d.number);
 
   assign:
     needs: targets
@@ -135,5 +123,5 @@ jobs:
             if (process.env.OUTCOME === 'success' && issue.assignees.some(a => isAgent(a.login))) {
               await update(args, 'Copilot assigned', 'Watch for the draft PR. Approve Actions runs if prompted, then mark the completed draft ready for review.');
             } else {
-              await update(args, 'Assignment not confirmed', 'Check assignees, approval and Copilot access with `/forge-onboard` before retrying Issue: Assign Copilot.');
+              await update(args, 'Assignment not confirmed', 'Check assignees, approval and Copilot access with `/forge-onboard` before retrying Issue: Route and assign Copilot.');
             }

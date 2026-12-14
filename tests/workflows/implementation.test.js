@@ -396,7 +396,12 @@ describe('ready-for-agent handoff', () => {
   it('rechecks only open, authorized same-repository dependents without Copilot', async () => {
     const { github, context, issue } = intake();
     context.payload.action = 'closed';
-    context.payload.issue = { number: 9, repository_url: 'repo' };
+    context.payload.issue = {
+      number: 9,
+      repository_url: 'repo',
+      state_reason: 'completed',
+      labels: []
+    };
     const candidate = { ...issue, repository_url: 'repo' };
     github.paginate = vi
       .fn()
