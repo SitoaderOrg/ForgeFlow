@@ -36,9 +36,11 @@ An active workflow name does not prove the latest local edits are deployed.
    requests read/write. Arrange rotation. Never paste it into issues or commits.
    Only the assignment step and the one correction request use this token and
    act as that user. Neither agent receives it.
-4. Verify the [Code Scanning threshold](../prereqs.md#static-analysis--secret-protection)
-   before rollout. Require `pr-quality`, `gate/acceptance` and `gate/security`
-   from GitHub Actions in your merge rules. Keep human approval.
+4. Keep GitHub's [default Code Scanning threshold](../prereqs.md#static-analysis--secret-protection)
+   for security alerts (High and Critical). After the [live pilot](#first-live-pilot),
+   [configure and verify the `main` branch ruleset](../prereqs.md#5-branch-ruleset-for-main).
+   Require `pr-quality`, `gate/acceptance` and `gate/security` from GitHub Actions
+   and at least one human approval.
    For ordinary framework-only PRs the labeling workflow confirms the diff
    and reports all three checks as not applicable. This is not a framework test.
    An approved implementation or Copilot PR cannot use this shortcut. For one

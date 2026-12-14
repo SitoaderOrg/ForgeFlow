@@ -79,25 +79,29 @@ Navigate to **Settings → Secrets and variables → Actions**:
 
 ---
 
-## 5. Branch Protection for `main` (Recommended)
+## 5. Branch ruleset for `main`
 
-GitHub does not block merging on failed checks by default: without a ruleset, a red pipeline is only a warning and the PR can still be merged.
+ForgeFlow publishes results. GitHub blocks a merge only when the applicable rules require them.
 
-Navigate to **Settings → Rules → Rulesets** (or **Settings → Branches**) and target `main`:
+**Before activation**, deploy the workflows to `main` and run the [live pilot](docs/intent-to-acceptance.md#first-live-pilot). Confirm all three statuses appear on the latest app PR commit. Also check an ordinary framework-only PR: `pr-scope.yml` (`pull_request`) signals `auto-label.yml` (`workflow_run`), which verifies the diff and posts all three statuses as successful with a not-applicable explanation. Keep both workflows enabled. Forks may need approval for the first run.
 
-- **Enforcement status**: **Active**, with an empty **Bypass list** (otherwise admins still get "Merge without waiting for requirements")
-- **Require status checks to pass**: after the [live pilot](docs/intent-to-acceptance.md#first-live-pilot), require `pr-quality`, `gate/acceptance` and **`gate/security`** with source **GitHub Actions**. Do not rely on the old two-status rule: it allows merge before security completes.
-  - Check: **Require branches to be up to date before merging**
-  - Leave **Do not require status checks on creation** unchecked
-  - Require these commit statuses, not the individual stage jobs. They cover engineering, product behavior and final security respectively. A successful CodeQL upload alone is not a verdict.
-  - `pr-quality` is always posted with the workflow `GITHUB_TOKEN`, so pinning the source to **GitHub Actions** prevents another app or token from spoofing it. If the name does not appear in the search, type it exactly and add it.
-  - Keep `pr-scope.yml` and `auto-label.yml` enabled. Allow `pull_request` and `workflow_run`; no `pull_request_target` exception is needed. The first run signals an update to a PR targeting `main`. The second uses only trusted default-branch code, verifies the repository, branch and SHA, and checks the complete file list including rename sources. It reports all three application statuses as not applicable only on ordinary framework-only PRs. Forks may need approval for the first run. Verify both runs before requiring statuses globally.
-- **Require code scanning results** is a separate native rule, not the check threshold. If enabled for CodeQL, verify its coverage on framework-only PRs first: ForgeFlow does not upload app analysis for those PRs and GitHub can block on missing results.
-- **Require a pull request before merging**: at least 1 approval
-  - Check: **Dismiss stale pull request approvals when new commits are pushed**
-  - Check: **Require approval of the most recent reviewable push**
-- **Require conversation resolution before merging**
-- **Block force pushes** and **Restrict deletions**
+1. Open **Settings → Rules → Rulesets**. Edit the existing `main` branch ruleset or choose **New ruleset → New branch ruleset** and name it `ForgeFlow main`.
+2. Under **Target branches → Add target**, choose **Include default branch** if `main` is the default, otherwise include the exact pattern `main`. Leave the **Bypass list** empty. Do not target feature branches: stacked repairs merge into those branches, not `main`.
+3. Enable **Require a pull request before merging**. Set **Required approvals** to at least **1**. Enable **Dismiss stale pull request approvals when new commits are pushed**, **Require approval of the most recent reviewable push** and **Require conversation resolution before merging**. Copilot review does not replace human approval.
+4. Enable **Require status checks to pass**. Use **Add checks** for each name below and select **GitHub Actions** as the source, not **Any source**. If a check or its source is missing, confirm the deployed workflow has posted it recently before activating the rule.
+
+   | Required status | What must finish |
+   | --- | --- |
+   | `pr-quality` | Metadata, lint, build, tests and docs |
+   | `gate/acceptance` | Current Copilot review and applicable acceptance criteria |
+   | `gate/security` | Final CodeQL comparison and applicable dependency review |
+
+5. Enable **Require branches to be up to date before merging**, **Block force pushes** and **Restrict deletions**. Leave **Do not require status checks on creation** unchecked.
+6. Set **Enforcement status** to **Active** and click **Create** or **Save changes**.
+
+**Verify** with `node .github/scripts/readiness.cjs` from the repository root. Look for `Ready` on all three required statuses and the human approval rule. Check the source and bypass list manually. On an app PR, confirm GitHub still blocks merging after acceptance while `gate/security` is pending, and requires human approval even after all three pass.
+
+Require the three statuses, not individual jobs or a successful CodeQL upload. **Require code scanning results** is a [separate rule](https://docs.github.com/en/code-security/concepts/code-scanning/merge-protection) and does not change the [PR check threshold](#static-analysis--secret-protection). Do not add it as a substitute: it can block framework-only PRs that intentionally skip app analysis.
 
 ---
 
