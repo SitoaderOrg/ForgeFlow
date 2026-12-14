@@ -349,6 +349,15 @@ describe('pr-pipeline.yml context job (Check entry point)', () => {
     expect(core.outputs.skip).toBe('true');
   });
 
+  it('re-enters review when a green draft becomes ready without a new commit', async () => {
+    const pr = makePR({ number: 31 });
+    const { github, context } = setupContext({ pr, eventName: 'pull_request' });
+    context.payload.action = 'ready_for_review';
+    await seedQualityStatus(github, pr, 'success');
+    const { core } = await runScript(contextScript, { github, context });
+    expect(core.outputs.skip).toBe('false');
+  });
+
   it.each([
     ['force=true', { FORCE: 'true' }],
     ['a manual re-run attempt', { GITHUB_RUN_ATTEMPT: '2' }]

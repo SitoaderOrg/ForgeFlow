@@ -175,7 +175,9 @@ jobs:
             // Check each revision once: skip when it already has a final verdict
             // (e.g. a relay re-dispatch racing a `pull_request` run for the same commit).
             if (!skip) {
-              const forced = process.env.FORCE === 'true' || Number(process.env.GITHUB_RUN_ATTEMPT) > 1;
+              // Drafts can have green engineering gates without a review or acceptance run.
+              const forced = context.payload.action === 'ready_for_review' ||
+                process.env.FORCE === 'true' || Number(process.env.GITHUB_RUN_ATTEMPT) > 1;
               const existing = await quality.getQualityStatus({ github, context, sha: pr.head.sha });
               if (!forced && existing && existing.final && existing.revision === rev && !quality.isBaseConflict(existing)) {
                 core.notice(`Revision ${rev} already has a '${existing.state}' verdict (${existing.targetUrl}). Skipping duplicate check; dispatch with force=true to re-check.`);

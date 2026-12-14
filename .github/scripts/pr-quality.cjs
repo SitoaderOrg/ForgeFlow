@@ -475,7 +475,7 @@ async function evaluateVerdict({ github, context, core, prNumber, reported, excl
   await setQualityStatus({ github, context, sha, state, summary, rev, targetUrl });
   core.info(`pr-quality = ${state}: ${summary} [rev ${rev}]`);
 
-  if (state === 'success') {
+  if (state === 'success' && !pr.draft) {
     const ref = (context.payload.repository && context.payload.repository.default_branch) || 'main';
     try {
       await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id: REVIEW_WORKFLOW, ref, inputs: { pr_number: String(prNumber) } });
