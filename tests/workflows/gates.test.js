@@ -319,7 +319,7 @@ describe('gate-lint.yml (Lint gate)', () => {
   it('reports new complexity but not a relocated historical violation', () => {
     const fn = `function legacy(x) { ${'if (x) return 1;'.repeat(12)} }`;
     expect(regressions(fn, `\n${fn}`, 'example.js')).toEqual([]);
-    const worse = fn.replace('{', '{ if (!x) return 0;');
+    const worse = fn.replace(/\{/g, '{ if (!x) return 0;');
     expect(regressions(worse, fn, 'example.js')).toEqual([]);
     expect(regressions(fn, worse, 'example.js')).toHaveLength(1);
     const added = `${fn}\n${fn.replace('legacy', 'added')}`;
