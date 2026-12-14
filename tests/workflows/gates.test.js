@@ -698,6 +698,15 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
 // ---------------------------------------------------------------------------
 
 describe('gate-security.yml (Security gate)', () => {
+  function evidence() {
+    const workspace = tmp();
+    fs.mkdirSync(path.join(workspace, 'codeql-findings'));
+    fs.writeFileSync(
+      path.join(workspace, 'codeql-findings', 'javascript.txt'),
+      'PR finding at apps/demo/index.js:12\n'
+    );
+    return workspace;
+  }
   const script = getScript(
     'gate-security.yml',
     'security-status',
@@ -729,8 +738,7 @@ describe('gate-security.yml (Security gate)', () => {
 
   it.each([
     ['success', 'success'],
-    ['skipped', 'skipped'],
-    ['success', 'skipped']
+    ['skipped', 'success']
   ])(
     'passes with dependency review %s and CodeQL %s and clears alerts',
     async (dep, codeql) => {
@@ -739,6 +747,7 @@ describe('gate-security.yml (Security gate)', () => {
       });
       const { core } = await run(github, {
         DEP_REVIEW_RESULT: dep,
+        HAS_DEPENDENCIES: 'false',
         CODEQL_RESULT: codeql
       });
       expect(core.failed).toEqual([]);
@@ -747,10 +756,37 @@ describe('gate-security.yml (Security gate)', () => {
     }
   );
 
+  it.each([
+    ['success', 'skipped'],
+    ['skipped', 'success'],
+    ['cancelled', 'success'],
+    ['failure', 'success'],
+    ['success', 'cancelled'],
+    ['success', 'failure']
+  ])(
+    'does not claim a pass or request a repair without evidence (%s, %s)',
+    async (dep, codeql) => {
+      const { github } = world({ labels: ['codeql-alert'] });
+      const { core } = await run(
+        github,
+        {
+          DEP_REVIEW_RESULT: dep,
+          HAS_DEPENDENCIES: 'true',
+          CODEQL_RESULT: codeql
+        },
+        tmp()
+      );
+      expect(core.failed[0]).toContain('retry');
+      expect(github.labels(20)).toEqual(['codeql-alert']);
+      expect(github.state.dispatches).toEqual([]);
+    }
+  );
+
   it('dispatches the dependency fixer for vulnerable dependencies', async () => {
     const { github } = world();
     const { core } = await run(github, {
       DEP_REVIEW_RESULT: 'failure',
+      DEP_FINDINGS: 'true',
       CODEQL_RESULT: 'success'
     });
     expect(core.failed[0]).toContain('Security vulnerabilities');
@@ -774,7 +810,11 @@ describe('gate-security.yml (Security gate)', () => {
     const { github } = world();
     await run(
       github,
-      { DEP_REVIEW_RESULT: 'skipped', CODEQL_RESULT: 'failure' },
+      {
+        DEP_REVIEW_RESULT: 'skipped',
+        HAS_DEPENDENCIES: 'false',
+        CODEQL_RESULT: 'failure'
+      },
       workspace
     );
     expect(github.labels(20)).toEqual(['codeql-alert']);
@@ -787,8 +827,12 @@ describe('gate-security.yml (Security gate)', () => {
     const { github } = world();
     const { core } = await run(
       github,
-      { DEP_REVIEW_RESULT: 'failure', CODEQL_RESULT: 'failure' },
-      tmp()
+      {
+        DEP_REVIEW_RESULT: 'failure',
+        DEP_FINDINGS: 'true',
+        CODEQL_RESULT: 'failure'
+      },
+      evidence()
     );
     expect(github.state.dispatches.map((d) => d.workflow_id)).toEqual([
       'fix-dependencies.lock.yml',
@@ -797,7 +841,7 @@ describe('gate-security.yml (Security gate)', () => {
     expect(core.summaryText).toContain('Dependency fixer: **dispatched**');
     expect(core.summaryText).toContain('CodeQL fixer: **dispatched**');
     expect(github.state.dispatches[1].inputs.findings).toContain(
-      '(see run artifacts codeql-findings-*)'
+      'apps/demo/index.js:12'
     );
     expect(github.labels(20).sort()).toEqual([
       'codeql-alert',
@@ -817,8 +861,12 @@ describe('gate-security.yml (Security gate)', () => {
     );
     const { core } = await run(
       github,
-      { DEP_REVIEW_RESULT: 'failure', CODEQL_RESULT: 'failure' },
-      tmp()
+      {
+        DEP_REVIEW_RESULT: 'failure',
+        DEP_FINDINGS: 'true',
+        CODEQL_RESULT: 'failure'
+      },
+      evidence()
     );
     expect(github.state.dispatches).toEqual([]);
     expect(core.summaryText.match(/pending-stacked-pr/g)).toHaveLength(2);
@@ -826,6 +874,63 @@ describe('gate-security.yml (Security gate)', () => {
 });
 
 describe('scan-codeql.yml (the only CodeQL configuration)', () => {
+  const { changedLines, findings } = createRequire(import.meta.url)(
+    '../../.github/scripts/pr-findings.cjs'
+  );
+  const location = (uri, startLine) => ({
+    physicalLocation: { artifactLocation: { uri }, region: { startLine } }
+  });
+  const result = (file, line) => ({
+    ruleId: 'example',
+    message: { text: 'sample' },
+    locations: [location(file, line)]
+  });
+  const report = (...results) => [
+    {
+      tool: {
+        driver: {
+          rules: [{ id: 'example', properties: { 'security-severity': '4.0' } }]
+        }
+      },
+      results
+    }
+  ];
+
+  it('keeps inherited results on main but out of a docs-only repair request', () => {
+    const runs = report(result('.github/scripts/helper.cjs', 7));
+    const docs = changedLines('+++ b/apps/demo/help.md\n@@ -0,0 +1 @@\n+Text');
+    expect(findings(runs, 4)).toHaveLength(1);
+    expect(findings(runs, 4, docs)).toEqual([]);
+  });
+
+  it('attributes changed ranges and flow steps, not adjacent lines or removals', () => {
+    const file = 'apps/demo/game.js';
+    const changed = changedLines(
+      `+++ b/${file}\n@@ -1 +1,2 @@\n@@ -4 +5,0 @@\n@@ -8 +9 @@`
+    );
+    const crossFile = result('unchanged.js', 5);
+    crossFile.codeFlows = [
+      { threadFlows: [{ locations: [{ location: location(file, 9) }] }] }
+    ];
+    const runs = report(
+      result(file, 2),
+      result(file, 3),
+      result(file, 5),
+      crossFile
+    );
+    expect(findings(runs, 4, changed)).toEqual([
+      expect.stringContaining(`${file}:2`),
+      expect.stringContaining(`${file}:9`)
+    ]);
+    expect(findings(runs, 5, changed)).toEqual([]);
+  });
+
+  it('does not interpret missing analysis or unmappable locations as a clean comparison', () => {
+    expect(() => findings([], 4)).toThrow('Missing analysis');
+    expect(() => findings(report(result('', 0)), 4, changedLines(''))).toThrow(
+      'Cannot map'
+    );
+  });
   const scan = loadWorkflow('scan-codeql.yml');
   const steps = scan.jobs.analyze.steps;
   const step = (name) => steps.find((s) => s.name === name);
@@ -835,6 +940,7 @@ describe('scan-codeql.yml (the only CodeQL configuration)', () => {
     expect(job.uses).toBe('./.github/workflows/scan-codeql.yml');
     expect(job.with).toEqual({
       sha: '${{ needs.detect-environment.outputs.head_sha }}',
+      base_sha: '${{ needs.detect-environment.outputs.base_sha }}',
       upload_ref: 'refs/pull/${{ inputs.pr_number }}/head',
       gate: true
     });

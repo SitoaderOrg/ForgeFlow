@@ -106,8 +106,8 @@ Automatically create a stacked remediation pull request targeting the developer'
 
 ## Instructions
 1. Inspect the pull request using `gh pr diff` and `gh pr view --json number,files,commits,headRefName`.
-2. Start from the **Gate findings** above: each line lists the CodeQL rule id, security severity, message and `file:line`. Optionally cross-check open alerts with `gh api "repos/${{ github.repository }}/code-scanning/alerts?ref=refs/pull/${{ github.event.inputs.pr_number }}/head&state=open"`.
-3. For each detected vulnerability:
+2. Address **only** the supplied gate findings in application files changed by this PR. Never expand the task to other open alerts. If the findings are absent, stale, or require changes outside the approved scope, call `noop` with the reason and stop.
+3. For each in-scope finding:
    - Check if **GitHub Copilot Autofix** produced a suggestion: `gh api repos/{owner}/{repo}/code-scanning/alerts/<alert-number>/autofix` or inspect inline review suggestions on the PR.
    - If a valid Copilot Autofix suggestion exists, validate its safety and apply the suggested patch.
    - If Copilot Autofix is not available: analyze the CodeQL taint path, vulnerable sink, and rule ID (e.g., SQL injection, unsanitized input/XSS, path traversal, command injection), and refactor the code defensively using parameterized queries, safe path resolution, or input sanitization.
@@ -121,8 +121,8 @@ Automatically create a stacked remediation pull request targeting the developer'
        - **Commit Title & Summary**: A conventional commit title for each vulnerability resolved.
        - **Vulnerability Details**: Rule ID, CWE number, affected file and line number.
        - **Remediation Applied**: Explain the defensive pattern or Copilot Autofix patch.
-       - **Lifecycle**: "This stacked PR was automatically opened by the **Fix: CodeQL alerts** agent and will be automatically squashed and merged into your feature branch by \`relay.yml\`."
-   - Call `add-comment` on the parent PR to inform the developer that a stacked remediation PR has been opened with the itemized fixes and will be automatically consolidated into their branch. Include the direct link to the stacked PR.
+       - **Lifecycle**: The relay checks scope before attempting to merge into the feature branch.
+   - Call `add-comment` on the parent PR to report the proposed fixes without promising a merge.
 
 ## Safe Output Rules
 - Before editing files, create a new branch from the checked-out pull request branch with `git switch -c security-fix/pr-${{ github.event.inputs.pr_number }}` and commit your changes there. Call `create_pull_request` with `branch` set to that new branch and `base` set to the pull request's head branch. Never use the pull request's head branch as `branch`: a pull request cannot be stacked on its own branch.
@@ -130,4 +130,4 @@ Automatically create a stacked remediation pull request targeting the developer'
 - Do not invent or guess URLs for the stacked pull request in comments. Refer to it as "the stacked remediation PR"; the remediation relay posts the exact link once it is merged.
 
 ## When You Are Done
-Stop after your safe outputs: the remediation relay is dispatched automatically when this run ends. It merges any stacked remediation pull request into the feature branch and re-checks the gate. Only the gates decide whether the findings are fixed, so never claim they are.
+Stop after your safe outputs: the remediation relay is dispatched automatically when this run ends. Only the gates decide whether the findings are fixed, so never claim they are.

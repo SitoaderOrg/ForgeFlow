@@ -30,7 +30,6 @@ flowchart TD
 
     AutoMerge --> Recheck([Feature Branch Updated & Security gate re-checked alone])
 ```
-```
 
 ---
 
@@ -40,7 +39,7 @@ The deterministic security gate leverages native GitHub Code Security features:
 
 - **Dynamic Environment Detection**:
   - Automatically identifies whether the repository contains dependency manifests (`package.json`, `requirements.txt`, `go.mod`, `pom.xml`, `Cargo.lock`, etc.); the CodeQL scan detects its languages itself.
-  - Skips jobs cleanly if no relevant source files exist, guaranteeing polyglot compatibility without false failures.
+  - Dependency Review may skip when no supported manifests exist. An unexpected skip, cancellation or failure without findings requires inspection, not an automatic fix.
 - **GitHub Dependency Review (`actions/dependency-review-action`)**:
   - Evaluates changes to dependency manifests introduced in the pull request against GitHub's Advisory Database.
   - Blocks high- and critical-severity CVEs from entering the codebase.
@@ -49,7 +48,8 @@ The deterministic security gate leverages native GitHub Code Security features:
   - The repository's single CodeQL configuration (advanced setup); GitHub's CodeQL *default setup* must stay disabled, otherwise every PR is scanned twice and the uploads are rejected.
   - The gate calls it on the PR head: a per-language matrix (`actions` for workflow files, plus `javascript-typescript`, `python`, `ruby`, `java-kotlin`, `csharp`, `go`, `rust`, `c-cpp`, `swift` as detected) and the `security-extended` query suite. Languages are analyzed without a build where CodeQL supports it; Go, Swift and Kotlin (CodeQL analyzes only Java without a build) use `autobuild`. Swift analysis requires a macOS runner, which the scan does not provide.
   - Source files in languages CodeQL cannot analyze (e.g. `.php`, `.scala`, `.sh`, `.sql`) are reported as a *Not scanned by CodeQL* notice and in the run summary instead of passing silently; they do not fail the gate.
-  - CodeQL's analyze step succeeds even when it finds vulnerabilities, so the scan evaluates the SARIF output itself and fails on any result whose `security-severity` is at or above `CODEQL_MIN_SECURITY_SEVERITY` (repository variable, default `4.0` = medium).
+  - The PR gate counts results at or above `CODEQL_MIN_SECURITY_SEVERITY` (default `4.0`) only when a reported location or flow step overlaps lines added or replaced since the merge base. An old finding in an untouched script does not block a help-page edit or trigger repairs. `main` reporting remains repository-wide.
+  - This is line attribution, not proof of causality: an edited line may still carry an old finding, and a change can affect behavior without appearing in any reported location. Inspect the full report for those cases. A failed comparison or missing report is not a pass.
   - Results are uploaded to `refs/pull/<n>/head` for the analyzed commit (also for re-checks dispatched on the branch), so the same scan provides the PR's code scanning alerts, annotations and Copilot Autofix suggestions. Fork PRs only get a read-only token and keep their results in the run.
   - The same workflow scans `main` on every push and weekly, keeping the default-branch alerts that PR results are compared against.
   - Applies the **`codeql-alert`** label on failure and dispatches the CodeQL fixer with the rule id, severity, message and `file:line` of each finding.
@@ -93,7 +93,7 @@ gitGraph
   - If a valid Copilot Autofix suggestion exists, it incorporates the patch into the remediation.
   - If Copilot Autofix is not enabled or produces no fix, the agent performs autonomous defensive refactoring using CodeQL taint analysis.
 - **Itemized Commit-Style Structure**:
-  - Remediates all open CodeQL alerts together in a single stacked PR.
+  - Proposes fixes only for the supplied findings within changed app files. The relay checks scope independently before merging.
   - The PR body documents each vulnerability resolved with a distinct commit title (e.g. `fix(security): sanitize input to prevent path traversal in <file>`), CWE number, sink, and defensive pattern.
 
 ### 2c. Fix: Secrets (`.github/workflows/fix-secrets.md`)

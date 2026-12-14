@@ -46,6 +46,7 @@ jobs:
       head_ref: ${{ steps.pr.outputs.head_ref }}
       head_sha: ${{ steps.pr.outputs.head_sha }}
       base_ref: ${{ steps.pr.outputs.base_ref }}
+      base_sha: ${{ steps.pr.outputs.base_sha }}
     steps:
       - name: Resolve PR context
         id: pr
@@ -70,6 +71,7 @@ jobs:
             core.setOutput('head_ref', process.env.HEAD_REF || pr.head.ref);
             core.setOutput('head_sha', process.env.HEAD_SHA || pr.head.sha);
             core.setOutput('base_ref', process.env.BASE_REF || pr.base.ref);
+            core.setOutput('base_sha', pr.base.sha);
 
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -88,6 +90,8 @@ jobs:
   dependency-review:
     name: GitHub Dependency Review
     needs: detect-environment
+    outputs:
+      has_findings: ${{ steps.review.outputs.vulnerable-changes != '' && steps.review.outputs.vulnerable-changes != '[]' }}
     if: needs.detect-environment.outputs.has_dependencies == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -95,21 +99,23 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Dependency Review
+        id: review
         uses: actions/dependency-review-action@v4
         with:
           fail-on-severity: high
           # Explicit refs so the review also works for dispatched (non pull_request) runs
-          base-ref: ${{ needs.detect-environment.outputs.base_ref }}
+          base-ref: ${{ needs.detect-environment.outputs.base_sha }}
           head-ref: ${{ needs.detect-environment.outputs.head_sha }}
 
   # The repository's only CodeQL scan: analyzes the PR head, uploads the results to the PR and
-  # fails on findings at or above CODEQL_MIN_SECURITY_SEVERITY (see scan-codeql.yml).
+  # gates only findings in the PR diff (see scan-codeql.yml).
   codeql-analysis:
     name: CodeQL
     needs: detect-environment
     uses: ./.github/workflows/scan-codeql.yml
     with:
       sha: ${{ needs.detect-environment.outputs.head_sha }}
+      base_sha: ${{ needs.detect-environment.outputs.base_sha }}
       upload_ref: refs/pull/${{ inputs.pr_number }}/head
       gate: true
     permissions:
@@ -146,6 +152,8 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_REF: ${{ needs.detect-environment.outputs.head_ref }}
           DEP_REVIEW_RESULT: ${{ needs.dependency-review.result }}
+          HAS_DEPENDENCIES: ${{ needs.detect-environment.outputs.has_dependencies }}
+          DEP_FINDINGS: ${{ needs.dependency-review.outputs.has_findings }}
           CODEQL_RESULT: ${{ needs.codeql-analysis.result }}
         with:
           script: |
@@ -157,6 +165,12 @@ jobs:
             const depReviewResult = process.env.DEP_REVIEW_RESULT;
             const codeqlResult = process.env.CODEQL_RESULT;
             const dispatches = [];
+            const dependencySkipped = depReviewResult === 'skipped' && process.env.HAS_DEPENDENCIES === 'false';
+            if ((depReviewResult === 'failure' && process.env.DEP_FINDINGS !== 'true') ||
+                (!dependencySkipped && !['success', 'failure'].includes(depReviewResult)) ||
+                !['success', 'failure'].includes(codeqlResult)) {
+              return core.setFailed('Security checks incomplete. Inspect the scan jobs and retry.');
+            }
 
             // Evaluate Dependency Review
             if (depReviewResult === 'failure') {
@@ -174,7 +188,6 @@ jobs:
 
             // Evaluate CodeQL SAST
             if (codeqlResult === 'failure') {
-              await helpers.addLabel({ github, context, core, prNumber, label: 'codeql-alert' });
               let findings = '';
               const dir = path.join(process.env.GITHUB_WORKSPACE, 'codeql-findings');
               if (fs.existsSync(dir)) {
@@ -182,11 +195,15 @@ jobs:
                   findings += fs.readFileSync(path.join(dir, f), 'utf8');
                 }
               }
+              if (!findings.trim()) {
+                return core.setFailed('CodeQL failed without actionable PR findings. Inspect the scan jobs and retry.');
+              }
+              await helpers.addLabel({ github, context, core, prNumber, label: 'codeql-alert' });
               const status = await helpers.dispatchRemediation({
                 github, context, core, prNumber, headRef,
                 workflow: 'fix-codeql.lock.yml',
                 stackedLabel: 'security-remediation',
-                findings: `CodeQL SAST findings (run ${context.runId}):\n${findings || '(see run artifacts codeql-findings-*)'}`
+                findings: `Address only the following PR findings within the changed app files (run ${context.runId}):\n${findings}`
               });
               dispatches.push(`CodeQL fixer: **${status}**`);
             } else {
@@ -202,11 +219,11 @@ jobs:
               const summary = '### ❌ Gate: Security failed\n\n' +
                 `- **Dependency Review**: ${depReviewResult}\n` +
                 `- **CodeQL SAST**: ${codeqlResult}\n\n` +
-                '> 🛡️ **Autonomous Remediation**: ' + dispatches.join(', ') + '. Fixes arrive as stacked PRs that are auto-merged into your branch.\n';
+                '> 🛡️ **Autonomous Remediation**: ' + dispatches.join(', ') + '. Only in-scope repairs qualify for automatic merge.\n';
               await core.summary.addRaw(summary).write();
               core.setFailed('Security vulnerabilities or insecure dependencies detected.');
             } else {
-              await core.summary.addRaw('### ✅ Gate: Security passed\n\nAll GitHub Code Security checks passed successfully.\n').write();
+              await core.summary.addRaw(`### ✅ Gate: Security passed\n\nDependency Review: ${depReviewResult}. CodeQL: ${codeqlResult} (PR diff).\n`).write();
             }
 
       - name: Record gate result

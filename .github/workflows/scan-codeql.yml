@@ -5,7 +5,7 @@ run-name: 'Scan: CodeQL · ${{ github.ref_name }}'
 # must stay disabled: it would scan every PR a second time and rejects uploads from workflows.
 #   Pull requests: called by gate-security.yml on the PR head. Results are uploaded to
 #                  refs/pull/<n>/head (alerts, PR annotations, Copilot Autofix) and, with
-#                  `gate: true`, any finding at or above CODEQL_MIN_SECURITY_SEVERITY fails the
+#                  `gate: true`, a finding on a changed line at or above CODEQL_MIN_SECURITY_SEVERITY fails the
 #                  job; the findings are handed to the gate as `codeql-findings-*` artifacts.
 #   main:          every push and a weekly schedule refresh the default-branch alerts that PR
 #                  results are compared against.
@@ -20,6 +20,10 @@ on:
     inputs:
       sha:
         description: 'Commit to analyze (the PR head)'
+        required: true
+        type: string
+      base_sha:
+        description: 'Target branch commit used to compute the PR diff'
         required: true
         type: string
       upload_ref:
@@ -140,28 +144,22 @@ jobs:
           # The gate decides from the local SARIF below; don't wait for server-side processing.
           wait-for-processing: false
 
+      - name: Checkout reporting helper
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          path: .gate-scripts
+          persist-credentials: false
+
       - name: Evaluate CodeQL Findings
         id: findings
+        env:
+          BASE_SHA: ${{ inputs.base_sha }}
+          PR_GATE: ${{ inputs.gate }}
+          LANGUAGE: ${{ matrix.language }}
         run: |
-          MIN="$CODEQL_MIN_SECURITY_SEVERITY"
-          FINDINGS_FILE="codeql-findings-${{ matrix.language }}.txt"
-          : > "$FINDINGS_FILE"
-          for SARIF in sarif-results/*.sarif; do
-            jq -r --argjson min "$MIN" '
-              .runs[] as $run
-              | ([$run.tool.driver.rules[]?, $run.tool.extensions[]?.rules[]?]
-                  | map({key: .id, value: .}) | from_entries) as $rules
-              | $run.results[]?
-              | . as $r
-              | (($rules[$r.ruleId].properties["security-severity"] // "0") | tonumber) as $sev
-              | select($sev >= $min)
-              | "- [\($r.ruleId)] severity \($sev): \($r.message.text | gsub("\n"; " ")) (\($r.locations[0].physicalLocation.artifactLocation.uri):\($r.locations[0].physicalLocation.region.startLine))"
-            ' "$SARIF" >> "$FINDINGS_FILE"
-          done
-          COUNT=$(grep -c '^- ' "$FINDINGS_FILE" || true)
-          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
-          echo "### CodeQL (${{ matrix.language }}): $COUNT finding(s) with security-severity >= $MIN" >> "$GITHUB_STEP_SUMMARY"
-          cat "$FINDINGS_FILE" >> "$GITHUB_STEP_SUMMARY"
+          node .gate-scripts/.github/scripts/pr-findings.cjs sarif-results/*.sarif
 
       - name: Upload Findings
         if: always() && inputs.gate
