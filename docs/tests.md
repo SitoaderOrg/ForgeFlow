@@ -51,7 +51,7 @@ Projects live in `apps/<app>/` (see [apps/README.md](../apps/README.md)). The te
   - **Rust**: Discovers `Cargo.toml` and runs `cargo test`.
   - **Ruby**: Discovers `Gemfile` and runs `COVERAGE_MIN=${COVERAGE_THRESHOLD} bundle exec rspec`.
   - **PHP**: Discovers `composer.json` and runs `phpunit --min-covered-elements=${COVERAGE_THRESHOLD}`.
-  - **Zero Noise**: Repositories without test suites or manifests skip cleanly without failing the check.
+  - **Applicability**: Documentation-only edits (`.md`, `.rst`, `.adoc`) and deleted app directories do not require a runner. For every other changed app, missing runner support fails the gate without dispatching the tests fixer. Run `/forge-onboard apps/<app>` and configure a supported test entry point. A detected runner does not guarantee nonzero tests or uniform coverage enforcement across ecosystems.
 - **Fail-Fast & Triggering Remediation**:
   - If test assertions fail, or if test coverage is below the configured threshold, the gate fails and attaches the **`test-required`** label.
   - When all tests pass and coverage requirements are met, the `test-required` label is automatically cleared.

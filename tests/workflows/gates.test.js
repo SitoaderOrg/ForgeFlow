@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ROOT,
@@ -336,6 +337,46 @@ describe('gate-lint.yml (Lint gate)', () => {
 // ---------------------------------------------------------------------------
 
 describe('gate-tests.yml (Tests & coverage gate)', () => {
+  it('distinguishes a documentation edit from untested app code in the actual gate', () => {
+    const steps = loadWorkflow('gate-tests.yml').jobs.test.steps;
+    const script = steps.find((s) => s.id === 'run-tests').run;
+    const cwd = tmp();
+    fs.mkdirSync(path.join(cwd, 'apps', 'shop'), { recursive: true });
+    const run = (file) =>
+      spawnSync(
+        'bash',
+        [
+          '-e',
+          '-c',
+          `GITHUB_OUTPUT="$PWD/result"; GITHUB_STEP_SUMMARY="$PWD/summary"
+git() { printf '%s\\0' "$FILE"; }
+${script}`
+        ],
+        {
+          cwd,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            FILE: file,
+            RUNNER_TEMP: '.',
+            BASE_REF: 'main'
+          }
+        }
+      );
+    const docs = run('apps/shop/README.md');
+    expect(docs.status, docs.stderr).toBe(0);
+    expect(fs.readFileSync(path.join(cwd, 'result'), 'utf8')).toContain(
+      'not_applicable=true'
+    );
+    const code = run('apps/shop/cart.js');
+    expect(code.status, code.stderr).toBe(1);
+    expect(fs.readFileSync(path.join(cwd, 'result'), 'utf8')).toContain(
+      'unsupported=true'
+    );
+    expect(
+      steps.find((s) => s.name.startsWith('Handle Test Failure')).if
+    ).toContain("outputs.unsupported != 'true'");
+  });
   const failure = getScript(
     'gate-tests.yml',
     'test',
