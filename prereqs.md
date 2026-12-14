@@ -90,7 +90,7 @@ Navigate to **Settings → Rules → Rulesets** (or **Settings → Branches**) a
   - Leave **Do not require status checks on creation** unchecked
   - Require these commit statuses, not the individual stage jobs (`Stage 2: Build`, etc.). `pr-quality` covers engineering checks; `gate/acceptance` covers product behavior. The latter runs separately so an engineering recheck cannot clear failed acceptance.
   - `pr-quality` is always posted with the workflow `GITHUB_TOKEN`, so pinning the source to **GitHub Actions** prevents another app or token from spoofing it. If the name does not appear in the search, type it exactly and add it.
-  - Keep `auto-label.yml` enabled. Its base-branch scope check reports both application statuses as not applicable on ordinary framework-only PRs. It checks the complete file list, including rename sources, and does not execute PR code. Verify your fork contribution process separately before requiring statuses globally.
+  - Keep `pr-scope.yml` and `auto-label.yml` enabled. Allow `pull_request` and `workflow_run`; no `pull_request_target` exception is needed. The first run signals an update to a PR targeting `main`. The second uses only trusted default-branch code, verifies the repository, branch and SHA, and checks the complete file list including rename sources. It reports both application statuses as not applicable only on ordinary framework-only PRs. Forks may need approval for the first run. Verify both runs before requiring statuses globally.
 - **Require a pull request before merging**: at least 1 approval
   - Check: **Dismiss stale pull request approvals when new commits are pushed**
   - Check: **Require approval of the most recent reviewable push**

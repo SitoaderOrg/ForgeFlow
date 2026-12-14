@@ -92,12 +92,11 @@ async function reconcile({ github, context, core, prNumber, headSha, issue }) {
 }
 
 // Called by the existing base-branch labeler. Never check out or run PR code here.
-async function framework({ github, context, core }) {
-  const event = context.payload.pull_request;
-  const params = { ...context.repo, pull_number: event.number };
+async function framework({ github, context, core, prNumber, headSha }) {
+  const params = { ...context.repo, pull_number: prNumber };
   const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 });
   const { data: pr } = await github.rest.pulls.get(params);
-  if (pr.state !== 'open' || pr.head.sha !== event.head.sha || pr.base.ref !== context.payload.repository.default_branch) return;
+  if (pr.state !== 'open' || pr.head.sha !== headSha || pr.base.ref !== context.payload.repository.default_branch) return;
   if (!files.length || pr.changed_files !== files.length) throw new Error('Cannot confirm framework-only diff.');
   const args = { github, context, core, pr };
   try {

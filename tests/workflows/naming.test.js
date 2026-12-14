@@ -7,6 +7,7 @@ const ROLES = [
   [/^issue-assign-copilot\.yml$/, 'Issue: '],
   [/^scan-[a-z-]+\.yml$/, 'Scan: '],
   [/^auto-label\.yml$/, 'Auto Label:'],
+  [/^pr-scope\.yml$/, 'PR scope:'],
   [/^fix-[a-z-]+\.lock\.yml$/, 'Fix: '],
   [/^issue-triage\.lock\.yml$/, 'Issue Triage'],
   [/^review-[a-z-]+\.yml$/, 'Review: '],
@@ -31,7 +32,7 @@ describe('workflow naming', () => {
     // An unquoted ` #` starts a YAML comment and silently truncates the expression.
     expect(runName.split('${{').length).toBe(runName.split('}}').length);
     expect(runName).toMatch(
-      /PR #|Issue #|Pull request #|inputs\.branch|github\.ref_name/
+      /PR #|Issue #|Pull request #|inputs\.branch|github\.ref_name|workflow_run\.head_branch/
     );
   });
 });

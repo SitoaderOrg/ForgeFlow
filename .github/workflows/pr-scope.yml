@@ -1,0 +1,17 @@
+name: 'PR scope: notify labeler'
+run-name: 'PR scope: notify labeler · PR #${{ github.event.pull_request.number }}'
+
+# No checkout, writes or artifacts. The default-branch workflow independently
+# resolves the PR from GitHub's run metadata, including for forks.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'PR event received'

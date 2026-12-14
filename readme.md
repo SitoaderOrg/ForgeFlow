@@ -65,7 +65,7 @@ Workflow files and names share a role prefix, so the Actions sidebar groups them
 | **PR Pipeline** | Entry point for every feature PR into `main` | `pr-pipeline.yml` |
 | **Gate:** | Checks one aspect and records `gate/<id>`; never changes code | `gate-*.yml` |
 | **Scan:** | Code scanning shared by a gate and `main` (push and schedule) | `scan-*.yml` |
-| **Auto Label:** | Adds deterministic labels to pull requests based on changed paths | `auto-label.yml` |
+| **PR scope:** / **Auto Label:** | Signals a PR update and applies path labels from the default branch | `pr-scope.yml`, `auto-label.yml` |
 | **Issue Triage** | Assesses one revision; a separate publisher applies the factory policy | `issue-triage.md` |
 | **Issue:** | Routes intake and hands authorized issues to Copilot | `issue-assign-copilot.yml` |
 | **Gate: Acceptance criteria** | Verifies the approved issue after engineering review | `gate-acceptance.md` |
@@ -84,7 +84,7 @@ Workflow files and names share a role prefix, so the Actions sidebar groups them
 - **Gate: Security (`gate-security.yml`)**: CodeQL (via `scan-codeql.yml`) and Dependency Review (reusable; also `workflow_dispatch`).
 - **Scan: CodeQL (`scan-codeql.yml`)**: The repository's only CodeQL configuration (GitHub's default setup stays disabled). Analyzes the PR head for the security gate and uploads the results to the PR; also scans `main` on push and weekly.
 - **Gate: Docs drift (`gate-docs.yml`)**: Fails when application code under `apps/` changes without Markdown documentation in that app, unless the doc agent recorded `docs-not-required` (reusable; also `workflow_dispatch`).
-- **Auto Label: Pull requests (`auto-label.yml`)**: Applies existing path labels without removing manual labels. For framework-only PRs without an implementation contract, a separate job reports application checks as not applicable without running app gates.
+- **PR scope / Auto Label**: `pr-scope.yml` signals updates targeting `main` without a checkout or token permissions. `auto-label.yml` runs on the default branch, verifies the current PR, adds path labels without removing manual labels, and reports application checks as not applicable only for verified framework-only work without an implementation contract.
 - **Review: request (`review-request.yml`)**: Requests a Copilot code review (once when the gates pass, once more to confirm the review fixes), waits a few minutes to hand the first review's comments to the fixer, and posts consolidated audit summaries (reusable; also `workflow_dispatch`).
 - **Review: Copilot intake (`review-intake.yml`)**: When Copilot submits a review, hands all of its open comments to the review-comments fixer in one batch (see [Copilot review comments](docs/remediation-chaining.md#copilot-review-comments)).
 - **Relay: merge stacked fixes (`relay.yml`)**: Dispatched by every agent when it finishes; merges remediation PRs into the feature branch and re-runs only the repaired gate on the new commit (all gates together for the last repair or a review fix). A stacked PR that conflicts with the feature branch is superseded and regenerated once on the current head.

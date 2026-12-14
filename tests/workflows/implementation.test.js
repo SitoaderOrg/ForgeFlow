@@ -963,8 +963,7 @@ describe('independent acceptance', () => {
 
   it('limits not-applicable statuses to a complete framework-only diff with no contract', async () => {
     const { args, pr, state, links } = await delivery();
-    const { github, context } = args;
-    context.payload.pull_request = structuredClone(pr);
+    const { github } = args;
     const file = {
       filename: 'docs/review.md',
       previous_filename: 'apps/store/index.js'
@@ -981,6 +980,8 @@ describe('independent acceptance', () => {
     expect(state()).toBe('error');
     pr.user = { login: 'dev' };
     links.nodes = [];
+    await acceptance.framework({ ...args, headSha: 'previous' });
+    expect(state()).toBe('error');
     await acceptance.framework(args);
     expect(state()).toBe('success');
     expect(github.qualityStatuses(pr.head.sha)[0].description).toContain(

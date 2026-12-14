@@ -1,43 +1,69 @@
 name: 'Auto Label: Pull requests'
-run-name: 'Auto Label: Pull request #${{ github.event.pull_request.number }}'
+run-name: 'Auto Label: ${{ github.event.workflow_run.head_branch }} · ${{ github.event.workflow_run.head_sha }}'
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: ['PR scope: notify labeler']
+    types: [completed]
 
 permissions:
   contents: read
   pull-requests: write
+  issues: read
+  statuses: write
 
 jobs:
   label:
-    name: Apply path labels
+    name: Label PR and resolve application check scope
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Apply labels based on changed files
-        uses: actions/labeler@v6
+      - name: Resolve current PR
+        id: pr
+        uses: actions/github-script@v7
         with:
-          configuration-path: .github/labeler.yml
-          sync-labels: false
-
-  scope:
-    name: Resolve application check scope
-    if: github.event.pull_request.base.ref == github.event.repository.default_branch
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: read
-      statuses: write
-    steps:
-      - uses: actions/checkout@v4
+          script: |
+            const run = context.payload.workflow_run;
+            const source = run.head_repository;
+            if (run.path !== '.github/workflows/pr-scope.yml' || !source?.owner?.login ||
+                !source.id || !run.head_branch || !run.head_sha) {
+              return core.setFailed('Cannot verify PR event source.');
+            }
+            // GitHub may omit pull_requests for forks. Never infer a PR from a SHA alone.
+            const prs = await github.paginate(github.rest.pulls.list, {
+              ...context.repo, state: 'open', base: context.payload.repository.default_branch,
+              head: `${source.owner.login}:${run.head_branch}`, per_page: 100
+            });
+            const matches = prs.filter(pr => pr.head.repo?.id === source.id && pr.head.ref === run.head_branch &&
+              pr.head.sha === run.head_sha && pr.base.ref === context.payload.repository.default_branch &&
+              (!run.pull_requests?.length || run.pull_requests.some(p => p.number === pr.number)));
+            if (!matches.length) return core.notice('PR closed, retargeted or superseded; no writes.');
+            if (matches.length !== 1) return core.setFailed('Ambiguous PR event; no writes.');
+            core.setOutput('number', matches[0].number);
+      - name: Checkout trusted scope checks
+        if: steps.pr.outputs.number
+        uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.sha }}
           sparse-checkout: .github/scripts
           persist-credentials: false
-      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-      - uses: actions/github-script@v7
+      - name: Apply labels based on changed files
+        if: steps.pr.outputs.number
+        uses: actions/labeler@v6
+        with:
+          pr-number: ${{ steps.pr.outputs.number }}
+          configuration-path: .github/labeler.yml
+          sync-labels: false
+      - if: ${{ !cancelled() && steps.pr.outputs.number }}
+        id: install
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Check framework-only scope
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         with:
           script: |
             const { framework } = require('./.github/scripts/acceptance.cjs');
-            await framework({ github, context, core });
+            await framework({ github, context, core, prNumber: Number(process.env.PR_NUMBER), headSha: process.env.HEAD_SHA });

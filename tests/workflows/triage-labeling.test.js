@@ -4,8 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import {
   ROOT,
+  createContext,
+  createGitHub,
+  getScript,
   loadAgentFrontmatter,
   loadWorkflow,
+  makePR,
   runScript
 } from './helpers/harness.js';
 
@@ -79,21 +83,85 @@ describe('pull request auto-labeling', () => {
     fs.readFileSync(path.join(ROOT, '.github', 'labeler.yml'), 'utf8')
   );
 
-  it('uses pull_request_target to label fork PRs without checking out PR code', () => {
-    expect(workflow.on.pull_request_target.types).toEqual([
+  it('takes no PR code or artifacts into the default-branch writer', () => {
+    const signal = loadWorkflow('pr-scope.yml');
+    expect(signal.on.pull_request.types).toEqual([
       'opened',
       'reopened',
       'synchronize',
       'ready_for_review'
     ]);
-    expect(workflow.permissions).toEqual({
-      contents: 'read',
-      'pull-requests': 'write'
-    });
+    expect(signal.permissions).toEqual({});
+    expect(workflow.on.workflow_run.workflows).toEqual([signal.name]);
+    expect(workflow.on.workflow_run.types).toEqual(['completed']);
     const steps = workflow.jobs.label.steps;
-    expect(steps).toHaveLength(1);
-    expect(steps[0].uses).toBe('actions/labeler@v6');
-    expect(steps[0].with['sync-labels']).toBe(false);
+    expect(
+      steps
+        .filter((s) => s.uses?.startsWith('actions/checkout'))
+        .map((s) => s.with.ref)
+    ).toEqual(['${{ github.sha }}']);
+    expect(steps.some((s) => s.uses?.includes('download-artifact'))).toBe(
+      false
+    );
+    expect(
+      steps.find((s) => s.uses === 'actions/labeler@v6').with
+    ).toMatchObject({
+      'pr-number': '${{ steps.pr.outputs.number }}',
+      'sync-labels': false
+    });
+  });
+
+  async function resolve(owner, overrides = {}, duplicate = false) {
+    const pr = makePR({ number: 17 });
+    pr.head.repo = { id: 55, owner: { login: owner } };
+    const workflow_run = {
+      path: '.github/workflows/pr-scope.yml',
+      head_repository: pr.head.repo,
+      head_branch: pr.head.ref,
+      head_sha: pr.head.sha,
+      pull_requests: owner === 'octo' ? [{ number: 17 }] : [],
+      ...overrides
+    };
+    const github = createGitHub();
+    github.rest.pulls.list = async ({ head, base }) => {
+      expect(head).toBe(`${owner}:${pr.head.ref}`);
+      expect(base).toBe('main');
+      return { data: duplicate ? [pr, { ...pr, number: 18 }] : [pr] };
+    };
+    const { core } = await runScript(
+      getScript('auto-label.yml', 'label', 'Resolve current PR'),
+      {
+        github,
+        context: createContext({
+          eventName: 'workflow_run',
+          payload: { workflow_run }
+        })
+      }
+    );
+    return core;
+  }
+
+  it.each(['octo', 'fork-owner'])(
+    'resolves a current PR from %s',
+    async (owner) => {
+      expect((await resolve(owner)).outputs.number).toBe('17');
+    }
+  );
+
+  it.each([
+    { head_sha: 'stale' },
+    { pull_requests: [{ number: 19 }] },
+    { head_repository: { id: 66, owner: { login: 'octo' } } },
+    { head_repository: null },
+    { path: '.github/workflows/other.yml' }
+  ])('refuses a mismatched event: %j', async (overrides) => {
+    expect((await resolve('octo', overrides)).outputs.number).toBeUndefined();
+  });
+
+  it('will not guess between ambiguous fork candidates', async () => {
+    const core = await resolve('fork-owner', {}, true);
+    expect(core.failed[0]).toContain('Ambiguous');
+    expect(core.outputs.number).toBeUndefined();
   });
 
   it('only uses existing labels and maps each to specific path patterns', () => {
