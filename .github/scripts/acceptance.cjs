@@ -60,7 +60,7 @@ async function contractFor({ github, context, pr }) {
   const { issue, hash } = approved[0];
   const ids = criteria(issue.body);
   if (issue.state !== 'open' || !isReady(issue) || blockers(issue).length || !ids.length) {
-    return { issue, error: `Review issue #${issue.number}, resolve blockers and reapply ready-for-agent before rechecking.` };
+    return { issue, error: `Review issue #${issue.number}, resolve blockers and reapply ${policy.labels.authorized} before rechecking.` };
   }
   const live = await eligibility({ github, context, issue });
   if (hash !== live.hash || live.waiting.length) {

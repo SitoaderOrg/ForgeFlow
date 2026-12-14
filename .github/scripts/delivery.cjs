@@ -2,6 +2,7 @@
 const marker = '<!-- forgeflow:delivery -->';
 const approved = /^<!-- forgeflow:approved:([a-f0-9]{64}) -->/;
 const waitingMarker = '<!-- forgeflow:waiting-for-dependencies -->';
+const authorizedMarker = '<!-- forgeflow:pending-assignment -->';
 
 async function approval({ github, context, issue }) {
   const comments = await github.paginate(github.rest.issues.listComments, {
@@ -16,7 +17,7 @@ async function approvalFor(args) {
 
 function render(header, stage, next, pr) {
   const link = pr ? ` | PR #${pr.number} at \`${pr.head.sha.slice(0, 7)}\`` : '';
-  const waiting = stage === 'Waiting for prerequisites' ? `\n${waitingMarker}` : '';
+  const waiting = stage === 'Waiting for prerequisites' ? `\n${waitingMarker}` : stage === 'Authorized' ? `\n${authorizedMarker}` : '';
   return `${header.trimEnd()}\n\n${marker}${waiting}\n### ForgeFlow delivery${link}\n\n**${stage}**\n\n**Next:** ${next}`;
 }
 
@@ -68,4 +69,4 @@ async function engineering(args, state, summary) {
   }
 }
 
-module.exports = { approval, approvalFor, render, update, links, engineering, waitingMarker };
+module.exports = { approval, approvalFor, render, update, links, engineering, waitingMarker, authorizedMarker };

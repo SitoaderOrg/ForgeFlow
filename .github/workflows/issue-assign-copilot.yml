@@ -129,9 +129,9 @@ jobs:
           script: |
             const { update } = require('./.github/scripts/delivery.cjs');
             const { data: issue } = await github.rest.issues.get({ ...context.repo, issue_number: Number(process.env.ISSUE_NUMBER) });
-            const { isAgent } = require('./.github/scripts/contract.cjs');
+            const { isAgent, isReady } = require('./.github/scripts/contract.cjs');
             const args = { github, context, core, issue, hash: process.env.APPROVED_HASH, assigning: true };
-            if (issue.state !== 'open' || !issue.labels.some(l => l.name === 'ready-for-agent')) return;
+            if (issue.state !== 'open' || !isReady(issue)) return;
             if (process.env.OUTCOME === 'success' && issue.assignees.some(a => isAgent(a.login))) {
               await update(args, 'Copilot assigned', 'Watch for the draft PR. Approve Actions runs if prompted, then mark the completed draft ready for review.');
             } else {
