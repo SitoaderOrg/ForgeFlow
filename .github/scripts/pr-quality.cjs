@@ -14,7 +14,6 @@
 const crypto = require('crypto');
 const path = require('path');
 const policyRevision = require('./factory.cjs').policy.hash.slice(0, 12);
-const stalePolicy = status => status.revision?.split('.')[2] !== policyRevision;
 
 const STATUS_CONTEXT = 'pr-quality';
 
@@ -55,6 +54,11 @@ const BLOCKED_LABEL = 'remediation-blocked';
 const { SUPERSEDED_LABEL } = require(path.join(__dirname, 'remediation.cjs'));
 // Gates whose result depends on PR metadata / decision labels, not only on the commit.
 const METADATA_GATES = ['metadata', 'docs'];
+function outdated(id, status, rev) {
+  const [, metadata, policy] = status.revision?.split('.') || [];
+  return (status.state === 'success' && policy !== policyRevision) ||
+    (METADATA_GATES.includes(id) && metadata && metadata !== rev.split('.')[1]);
+}
 const RELAY_WORKFLOW = 'relay.yml';
 const PIPELINE_WORKFLOW = 'pr-pipeline.yml';
 const REVIEW_WORKFLOW = 'review-request.yml';
@@ -344,22 +348,20 @@ async function recheckGates({ github, context, core, prNumber, branch, before, s
   const current = await getGateStatuses({ github, context, sha });
   const previous = before && before !== sha ? await getGateStatuses({ github, context, sha: before }) : {};
   const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-  const metadataHash = revision(pr).split('.')[1];
+  const rev = revision(pr);
   const plan = { recheck: [], carried: [], kept: [] };
 
   for (const gate of GATES) {
     const cur = current[gate.id];
     const prev = previous[gate.id];
-    const outdated = (status) => (status.state === 'success' && stalePolicy(status)) ||
-      (METADATA_GATES.includes(gate.id) && status.revision && status.revision.split('.')[1] !== metadataHash);
     if (repaired.includes(gate.id)) {
       plan.recheck.push(gate.id);
     } else if (cur && cur.state !== 'pending') {
-      (outdated(cur) ? plan.recheck : plan.kept).push(gate.id);
+      (outdated(gate.id, cur, rev) ? plan.recheck : plan.kept).push(gate.id);
     } else if (cur) {
       const running = await activeRuns({ github, context, workflow: gate.workflow, branch, event: 'workflow_dispatch' });
       (running.length ? plan.kept : plan.recheck).push(gate.id);
-    } else if (prev && FINAL_STATES.has(prev.state) && !outdated(prev)) {
+    } else if (prev && FINAL_STATES.has(prev.state) && !outdated(gate.id, prev, rev)) {
       const description = prev.carriedFrom ? prev.description : `carried from ${before.slice(0, 7)}: ${prev.description}`;
       await setGateStatus({
         github,
@@ -436,10 +438,10 @@ async function evaluateVerdict({ github, context, core, prNumber, reported, excl
   const sha = pr.head.sha;
   const rev = revision(pr);
   const statuses = await getGateStatuses({ github, context, sha });
-  const names = (predicate) => GATES.filter((g) => predicate(statuses[g.id])).map((g) => g.name);
+  const names = (predicate) => GATES.filter((g) => predicate(statuses[g.id], g.id)).map((g) => g.name);
   const waiting = names((s) => !s || s.state === 'pending');
-  const failed = names((s) => s && (s.state === 'failure' || s.state === 'error' ||
-    (s.state === 'success' && stalePolicy(s))));
+  const failed = names((s, id) => s && (s.state === 'failure' || s.state === 'error' ||
+    (s.state === 'success' && outdated(id, s, rev))));
   const carried = names((s) => s && s.state === 'success' && s.carriedFrom);
 
   let state;
@@ -492,7 +494,7 @@ async function evaluateVerdict({ github, context, core, prNumber, reported, excl
     }
   } else if (state === 'failure' && announce) {
     const links = GATES.filter(g => failed.includes(g.name)).map(({ id, name }) => {
-      const reason = statuses[id].state === 'success' ? 'Policy changed; re-run the gate' : statuses[id].description;
+      const reason = statuses[id].state === 'success' ? 'Policy or PR metadata changed; re-run the gate' : statuses[id].description;
       return `- **${name}**: ${reason} ([run](${statuses[id].targetUrl}))`;
     });
     await helpers().commentOnce({

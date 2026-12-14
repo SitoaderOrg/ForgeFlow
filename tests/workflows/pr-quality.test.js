@@ -16,7 +16,7 @@ import {
 describe('pr-quality.cjs revision', () => {
   const base = makePR({ sha: 'abcdef1234567890abcdef1234567890abcdef12' });
 
-  it('is <sha7>.<8 hex metadata hash>', () => {
+  it('binds the head, metadata and policy hashes', () => {
     expect(quality.revision(base)).toMatch(
       /^abcdef1\.[0-9a-f]{8}\.[0-9a-f]{12}$/
     );
@@ -920,12 +920,23 @@ describe('pr-quality.cjs gate revisions', () => {
     expect((await recheck(w)).recheck).toEqual(['tests']);
   });
 
+  it('never hands off a green verdict after an unchecked title edit on the same SHA', async () => {
+    const w = gateWorld();
+    await recordAll(w, w.pr.head.sha, w.pr, ALL_PASSED);
+    w.github.pr(20).title = 'Changed after metadata passed';
+    const verdict = await quality.evaluateVerdict({ ...w, prNumber: 20 });
+    expect(verdict.failed).toEqual(['Metadata', 'Docs']);
+    expect(dispatched(w.github)).toEqual([]);
+    expect(w.github.comments(20)[0]).toContain('metadata changed');
+  });
+
   it('re-checks Metadata and Docs when the PR metadata changed since they ran', async () => {
     const w = gateWorld();
     await recordAll(w, w.pr.head.sha, w.pr, {
       ...ALL_PASSED,
       metadata: 'failure'
     });
+
     w.github.pr(20).title = 'feat(app): a better title';
     const plan = await recheck(w);
     expect(plan.recheck).toEqual(['metadata', 'docs']);
