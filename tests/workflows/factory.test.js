@@ -167,8 +167,32 @@ describe('factory definition', () => {
     await expect(check()).rejects.toThrow('independent');
     review.commit_id = pr.head.sha;
     await check();
+    Object.assign(files[0], {
+      filename: 'factory/FACTORY.md',
+      previous_filename: 'FACTORY.md',
+      status: 'renamed'
+    });
+    await check();
+    expect(github.rest.git.getBlob).toHaveBeenLastCalledWith(
+      expect.objectContaining({ file_sha: 'blob' })
+    );
+    files[0].previous_filename = 'other.md';
+    await expect(check()).rejects.toThrow('cannot be removed or renamed');
     files.push({ filename: 'apps/demo/main.js' });
     await expect(check()).rejects.toThrow('separately');
+  });
+
+  it('requires independent review for changes to the relocated schema', async () => {
+    const pr = makePR();
+    const github = createGitHub({ pulls: [pr] });
+    await expect(
+      checkPolicyChange({
+        github,
+        context: createContext(),
+        pr,
+        files: [{ filename: 'factory/factory.schema.json' }]
+      })
+    ).rejects.toThrow('independent');
   });
 
   it('enforces custom review and JS limits against the same diff', async () => {

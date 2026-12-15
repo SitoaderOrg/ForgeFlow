@@ -92,7 +92,7 @@ describe('pr-pipeline.yml structure', () => {
     expect(fix.run).toContain('[pr-autofix]');
     expect(fix.run).toContain('npx eslint --fix');
     expect(fix.run).toContain('npx prettier --write');
-    expect(fix.run).toMatch(/grep -vE '\^\(\\\.github\|docs/);
+    expect(fix.run).toMatch(/grep -vE '\^\(\\\.github\|factory\|docs/);
     expect(fix.run).toContain('git switch -c "$FIX_BRANCH"');
     expect(fix.run).toContain(
       'git push --force origin "HEAD:refs/heads/$FIX_BRANCH"'

@@ -65,7 +65,9 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            factory
           persist-credentials: false
       - uses: actions/setup-node@v7.0.0
         with:

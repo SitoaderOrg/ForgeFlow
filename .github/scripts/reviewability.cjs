@@ -21,10 +21,13 @@ async function approved({ github, context, pr }, requiredLine) {
 
 async function checkPolicyChange({ github, context, pr, files }) {
   const paths = files.flatMap(f => [f.filename, f.previous_filename]).filter(Boolean);
-  if (!paths.some(p => /^(FACTORY\.md|\.github\/scripts\/factory\.(cjs|schema\.json))$/.test(p))) return;
+  if (!paths.some(p => /^(FACTORY\.md|factory\/(FACTORY\.md|factory\.schema\.json)|\.github\/scripts\/factory\.(cjs|schema\.json))$/.test(p))) return;
   if (paths.some(p => p.startsWith('apps/'))) throw new Error('Submit factory policy separately from application changes.');
-  if (paths.includes('FACTORY.md')) {
-    const file = files.find(f => f.filename === 'FACTORY.md');
+  if (paths.includes('FACTORY.md') || paths.includes('factory/FACTORY.md')) {
+    // Let the trusted base validate the one-time move, not a second policy or an arbitrary rename.
+    const file = paths.includes('factory/FACTORY.md')
+      ? files.find(f => f.filename === 'factory/FACTORY.md' && f.status === 'renamed' && f.previous_filename === 'FACTORY.md')
+      : files.find(f => f.filename === 'FACTORY.md');
     if (!file || file.status === 'removed') throw new Error('FACTORY.md cannot be removed or renamed.');
     // Fetch the candidate as data; never load its validator, package scripts or dependencies.
     const { data } = await github.rest.git.getBlob({ ...context.repo, file_sha: file.sha });
