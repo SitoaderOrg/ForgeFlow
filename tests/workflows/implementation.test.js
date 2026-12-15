@@ -1428,6 +1428,95 @@ describe('independent acceptance', () => {
     }
   });
 
+  it('keeps one actionable factory review notice through retries, a new head and approval', async () => {
+    const { args, pr, links } = await delivery();
+    const { github, core, context } = args;
+    pr.user = { login: 'author' };
+    links.nodes = [];
+    pr.changed_files = 1;
+    github.rest.pulls.listFiles = async () => ({
+      data: [{ filename: 'factory/factory.schema.json' }]
+    });
+    const check = () => acceptance.framework({ ...args, headSha: pr.head.sha });
+    const blocked = () => expect(check()).rejects.toThrow('independent');
+    const spoof = '<!-- forgeflow:factory-review -->\nReviewed.';
+    github.state.comments.push({
+      issue_number: 42,
+      id: 101,
+      user: pr.user,
+      body: spoof
+    });
+    await blocked();
+    await blocked();
+    const [original, notice] = github.comments(42);
+    expect(original).toBe(spoof);
+    expect(github.comments(42)).toHaveLength(2);
+    expect(github.calls('issues.updateComment')).toHaveLength(0);
+    expect(notice).toContain(pr.head.sha.slice(0, 7));
+    expect(notice).toContain('factory/factory.schema.json');
+    expect(notice).toContain('other than the PR author with write access');
+    expect(notice).toContain('Re-run failed jobs');
+    expect(notice).toContain(`/actions/runs/${context.runId}`);
+    expect(core.summaryText).toContain('Independent review required');
+    expect(github.state.statuses[pr.head.sha][0]).toMatchObject({
+      context: 'gate/acceptance',
+      state: 'error',
+      description: expect.stringContaining('Independent review required')
+    });
+
+    pr.head.sha = 'b'.repeat(40);
+    await blocked();
+    await acceptance.framework(args); // Old run replayed after the push.
+    expect(github.comments(42)).toHaveLength(2);
+    expect(github.comments(42)[1]).toContain('bbbbbbb');
+    expect(github.comments(42)[1]).not.toContain(args.headSha.slice(0, 7));
+
+    github.state.reviews[42] = [
+      {
+        user: { login: 'reviewer', type: 'User' },
+        state: 'APPROVED',
+        commit_id: pr.head.sha
+      }
+    ];
+    github.rest.repos.getCollaboratorPermissionLevel = async () => ({
+      data: { permission: 'write' }
+    });
+    await check();
+    expect(
+      github.state.statuses[pr.head.sha].find(
+        (s) => s.context === 'gate/acceptance'
+      )?.state
+    ).toBe('success');
+    expect(github.comments(42)).toEqual([
+      spoof,
+      expect.stringContaining('no longer blocking')
+    ]);
+  });
+
+  it('does not request approval for invalid scope or leave an old review instruction active', async () => {
+    const { args, pr, state } = await delivery();
+    const files = [
+      { filename: '.github/scripts/factory.cjs' },
+      { filename: 'apps/shop/main.js' }
+    ];
+    args.github.rest.pulls.listFiles = async () => ({ data: files });
+    const check = () => {
+      pr.changed_files = files.length;
+      return acceptance.framework(args);
+    };
+    await expect(check()).rejects.toThrow('separately');
+    expect(state()).toBe('error');
+    expect(args.github.comments(42)).toEqual([]);
+    files.pop();
+    await expect(check()).rejects.toThrow('independent');
+    files.push({ filename: 'apps/shop/main.js' });
+    await expect(check()).rejects.toThrow('separately');
+    expect(args.github.comments(42)).toEqual([
+      expect.stringContaining('could not be verified')
+    ]);
+    expect(args.github.comments(42)[0]).not.toContain('**Approve**');
+  });
+
   it('limits not-applicable statuses to a complete framework-only diff with no contract', async () => {
     const { args, pr, state, links } = await delivery();
     const { github } = args;

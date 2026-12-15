@@ -3,6 +3,13 @@ const { policyPath } = require('./factory.cjs');
 const generated = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|poetry\.lock|composer\.lock|Gemfile\.lock|go\.sum)$|^\.github\/workflows\/[^/]+\.lock\.yml$/;
 const tests = /(^|\/)(tests?|spec|__tests__)(\/|$)|\.(test|spec)\.|_test\.go$|\/test_[^/]+\.py$/i;
 
+class FactoryReviewRequired extends Error {
+  constructor(files) {
+    super('Factory changes need an independent write-level human approval on this SHA. Re-run the scope check after review.');
+    this.files = files;
+  }
+}
+
 async function approved({ github, context, pr }, requiredLine) {
   const reviews = await github.paginate(github.rest.pulls.listReviews, {
     ...context.repo, pull_number: pr.number, per_page: 100
@@ -22,7 +29,8 @@ async function approved({ github, context, pr }, requiredLine) {
 
 async function checkPolicyChange({ github, context, pr, files }) {
   const paths = files.flatMap(f => [f.filename, f.previous_filename]).filter(Boolean);
-  if (!paths.some(p => [policyPath, 'factory/factory.schema.json', '.github/scripts/factory.cjs'].includes(p))) return;
+  const protectedFiles = [policyPath, 'factory/factory.schema.json', '.github/scripts/factory.cjs'].filter(p => paths.includes(p));
+  if (!protectedFiles.length) return;
   if (paths.some(p => p.startsWith('apps/'))) throw new Error('Submit factory policy separately from application changes.');
   if (paths.includes(policyPath)) {
     const file = files.find(f => f.filename === policyPath);
@@ -33,7 +41,7 @@ async function checkPolicyChange({ github, context, pr, files }) {
     require('./factory.cjs').parseFactory(Buffer.from(data.content, 'base64').toString('utf8'));
   }
   if (!await approved({ github, context, pr })) {
-    throw new Error('Factory changes need an independent write-level human approval on this SHA. Re-run the scope check after review.');
+    throw new FactoryReviewRequired(protectedFiles);
   }
 }
 
@@ -82,4 +90,4 @@ async function assess({ github, context, pr, limits = require('./factory.cjs').p
   return { details, missingGuide, description, errors };
 }
 
-module.exports = { assess, checkPolicyChange };
+module.exports = { assess, checkPolicyChange, FactoryReviewRequired };

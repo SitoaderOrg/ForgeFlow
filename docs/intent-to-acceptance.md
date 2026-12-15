@@ -85,8 +85,13 @@ invalid policy stops the workflow; there is no permissive fallback.
 Trusted jobs load default-branch policy, not the version in the proposed app.
 Submit changes to `FACTORY.md`, its reader or schema separately from app work.
 The base-branch scope check reads the candidate definition as data and needs
-an independent human with write access to approve the current head. After
-approval, re-run **Auto Label: Pull requests**. This requires a second writer
+an independent human with write access to approve the current head. If that
+approval is missing, **Independent review required** appears on the acceptance
+status and in the job summary. One ForgeFlow comment on the PR names the
+protected files, commit and reviewer action. After approval, select **Re-run
+failed jobs** on the scope-check run linked in the comment. The next check
+updates the same comment when the head changes or review is no longer blocking;
+the comment itself never counts as approval. This requires a second writer
 for a maintainer's own PR. Protect the definition, workflows and scripts with
 GitHub review rules; the definition cannot configure rulesets, access, secrets,
 events or the compiler. Only changes to agent workflow sources need recompilation.

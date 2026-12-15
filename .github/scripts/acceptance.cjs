@@ -4,6 +4,7 @@ const labels = require('./labels.cjs');
 const review = require('./review.cjs');
 const delivery = require('./delivery.cjs');
 const { policy } = require('./factory.cjs');
+const { checkPolicyChange, FactoryReviewRequired } = require('./reviewability.cjs');
 
 const STATUS = 'gate/acceptance';
 const WORKFLOW = 'gate-acceptance.lock.yml';
@@ -15,6 +16,7 @@ const NO_CONTRACT = 'No ForgeFlow implementation contract linked';
 const HANDOFF = 'Review dispatch failed. Watchdog will retry once.';
 const RESUMING = 'Retrying review handoff';
 const SECURITY_RETRY = 'Security dispatch failed; watchdog will retry once';
+const FACTORY_REVIEW_NOTICE = '<!-- forgeflow:factory-review -->';
 
 // A commit status outlives edits to the issue, its relationships and the PR.
 const binding = ({ issue, hash }) => `[#${issue.number} ${hash.slice(0, 16)}]`;
@@ -112,6 +114,23 @@ async function reconcile({ github, context, core, prNumber, headSha, issue }) {
   }
 }
 
+async function updateFactoryReviewNotice({ github, context, core, pr }, text, create = false) {
+  const params = { ...context.repo, issue_number: pr.number };
+  try {
+    const comments = await github.paginate(github.rest.issues.listComments, { ...params, per_page: 100 });
+    const previous = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(`${FACTORY_REVIEW_NOTICE}\n`));
+    const body = `${FACTORY_REVIEW_NOTICE}\n${text}`;
+    if ((!previous && !create) || previous?.body === body) return;
+    const { data: live } = await github.rest.pulls.get({ ...context.repo, pull_number: pr.number });
+    if (live.state !== 'open' || live.head.sha !== pr.head.sha || live.base.ref !== pr.base.ref) return;
+    if (previous) await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+    else await github.rest.issues.createComment({ ...params, body });
+  } catch (error) {
+    // The commit status is authoritative even when commenting is unavailable.
+    core.warning(`Could not update factory review notice on PR #${pr.number}: ${error.message}`);
+  }
+}
+
 // Called by the existing base-branch labeler. Never check out or run PR code here.
 async function framework({ github, context, core, prNumber, headSha }) {
   const params = { ...context.repo, pull_number: prNumber };
@@ -123,11 +142,25 @@ async function framework({ github, context, core, prNumber, headSha }) {
   const appChanges = files.some(f => [f.filename, f.previous_filename].some(name => name?.startsWith('apps/')));
   if (!appChanges) await quality.clearResults(args);
   try {
-    await require('./reviewability.cjs').checkPolicyChange({ ...args, files });
+    await checkPolicyChange({ ...args, files });
   } catch (error) {
-    await status(args, 'error', 'Check factory/FACTORY.md and obtain independent human review. Re-run the scope check.');
+    const run = `[scope-check run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`;
+    const sha = `\`${headSha.slice(0, 7)}\``;
+    if (error instanceof FactoryReviewRequired) {
+      await status(args, 'error', 'Independent review required. Approve the current commit, then re-run the scope check.');
+      const notice = `**Independent review required** for ${sha}. No acceptance test failed in this scope check.\n\n` +
+        `This PR changes protected factory files: ${error.files.map(p => `\`${p}\``).join(', ')}.\n\n` +
+        `**Reviewer:** Someone other than the PR author with write access or higher must submit an **Approve** review on ${sha}.\n\n` +
+        `**After approval:** Select **Re-run failed jobs** on the ${run}. No code change is needed for this blocker.`;
+      await updateFactoryReviewNotice(args, notice, true);
+      await core.summary.addRaw(notice).write();
+    } else {
+      await status(args, 'error', 'Factory scope check could not validate this change. Inspect the linked run.');
+      await updateFactoryReviewNotice(args, `**Factory scope could not be verified** for ${sha}. See the ${run} for the error.`);
+    }
     throw error;
   }
+  await updateFactoryReviewNotice(args, '**Independent review is no longer blocking this PR.** See the current checks for other requirements.');
   if (appChanges) return;
   const contract = await checkedContract(args);
   if (contract) {
