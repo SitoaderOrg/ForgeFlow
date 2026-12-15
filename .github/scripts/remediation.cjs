@@ -9,7 +9,7 @@ const ACTIVE_STATUSES = new Set(['queued', 'in_progress', 'waiting', 'pending', 
 const MAX_FINDINGS_LENGTH = 6000;
 // Set by the relay on a stacked PR it closed because it conflicted with the parent branch.
 // Its agent run does not count against the retry budget, so the fix is regenerated once.
-const { superseded: SUPERSEDED_LABEL } = require('./labels.cjs');
+const { canonicalRepair, superseded: SUPERSEDED_LABEL } = require('./labels.cjs');
 
 async function getLabels({ github, context, prNumber }) {
   const { owner, repo } = context.repo;
@@ -119,7 +119,7 @@ async function dispatchRemediation({
           base: headRef,
           per_page: 100
         })
-      ).filter((p) => p.labels.some((l) => l.name === stackedLabel));
+      ).filter((p) => p.labels.some((l) => canonicalRepair(l.name) === canonicalRepair(stackedLabel)));
       if (stacked.some((p) => p.state === 'open')) {
         core.info(`A stacked '${stackedLabel}' PR is still pending for '${headRef}'.`);
         return 'pending-stacked-pr';
@@ -178,7 +178,8 @@ async function repairPaths({ github, context }, pr) {
   return files.flatMap(f => f.previous_filename ? [f.previous_filename, f.filename] : [f.filename]);
 }
 
-function withinScope(parentPaths, paths, label) {
+function withinScope(parentPaths, paths, source) {
+  const label = canonicalRepair(source);
   const app = path => /^apps\/[^/]+\//.exec(path)?.[0];
   const docs = path => /\.(md|rst|adoc)$/i.test(path);
   const codeApps = new Set(parentPaths.filter(p => !docs(p)).map(app).filter(Boolean));
@@ -186,8 +187,8 @@ function withinScope(parentPaths, paths, label) {
   return paths.every(path => {
     const prefix = app(path);
     if (!prefix) return false;
-    if (label === 'doc-remediation') return /\.md$/i.test(path) && (changed.has(path) || codeApps.has(prefix));
-    if (label === 'test-remediation') return codeApps.has(prefix) &&
+    if (label === 'docs-remediation') return /\.md$/i.test(path) && (changed.has(path) || codeApps.has(prefix));
+    if (label === 'tests-remediation') return codeApps.has(prefix) &&
       /(^|\/)(tests?|spec|__tests__)\/|\.(test|spec)\.|_test\.go$|(^|\/)test_[^/]+\.py$/i.test(path.slice(prefix.length));
     return changed.has(path);
   });

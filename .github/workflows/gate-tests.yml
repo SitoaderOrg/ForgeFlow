@@ -278,7 +278,7 @@ jobs:
               github, context, core, prNumber,
               headRef: process.env.HEAD_REF,
               workflow: 'fix-tests.lock.yml',
-              stackedLabel: 'test-remediation',
+              stackedLabel: 'tests-remediation',
               findings: `Tests & Coverage gate failed in run ${context.runId}. Required coverage: ${require('./.gate-scripts/.github/scripts/factory.cjs').policy.quality['coverage-threshold']}%.\n${output}`
             });
 

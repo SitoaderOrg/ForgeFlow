@@ -291,7 +291,9 @@ describe('pr-quality.cjs repairedGate', () => {
   it.each([
     ['lint-remediation', 'lint'],
     ['test-remediation', 'tests'],
+    ['tests-remediation', 'tests'],
     ['doc-remediation', 'docs'],
+    ['docs-remediation', 'docs'],
     ['Lint auto-fix (run 7)', 'lint'],
     ['Fix: PR metadata (run 12)', 'metadata'],
     ['Fix: Lint & format (run 3)', 'lint'],

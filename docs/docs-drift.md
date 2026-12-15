@@ -22,7 +22,7 @@ flowchart TD
     SemanticEval -->|Docs Missing for Public API/Schema/Logic| ApplyLabel[Apply 'docs-required' Label]
 
     ApplyLabel --> AuthorDocs[Draft Idiomatic Markdown & API Usage]
-    AuthorDocs --> StackedPR[Open Stacked PR on Feature Branch\nTagged: doc-remediation]
+    AuthorDocs --> StackedPR[Open Stacked PR on Feature Branch\nTagged: docs-remediation]
 
     StackedPR --> AutoMerge[Auto-Merged into Feature Branch\n.github/workflows/relay.yml\nSquashes commit & posts audit link\nGate clears docs-required on recheck]
     AutoMerge --> Recheck([Feature Branch Updated & Docs gate re-checked alone])

@@ -67,7 +67,7 @@ flowchart TD
 ## 1. Relay: merge stacked fixes (`.github/workflows/relay.yml`)
 
 Instead of pinging the developer to manually review and merge 3–4 separate stacked PRs (the relay is dispatched by each agent run's `conclusion` job when it ends, whatever its result, because PRs created with `GITHUB_TOKEN` only raise approval-held `pull_request` runs — see [Remediation Chaining](remediation-chaining.md)):
-- **Automatic Ingestion**: Automatically merges valid remediation PRs with labels (`lint-remediation`, `test-remediation`, `security-remediation`, `doc-remediation`, `review-remediation`) targeting the feature branch.
+- **Automatic Ingestion**: Automatically merges valid remediation PRs with labels (`lint-remediation`, `tests-remediation`, `security-remediation`, `docs-remediation`, `review-remediation`) targeting the feature branch.
 - **Ready & Squash & Delete**: Marks draft stacked PRs ready, squashes the remediation commit into the developer's feature branch and deletes the temporary agent branch.
 - **Conflicts regenerate, not resolve**: A stacked PR that conflicts with the feature branch (an earlier fix changed the same lines) is closed as `remediation-superseded`; its gate is re-checked on the current head and, if still failing, its agent regenerates the fix there — once, without spending the retry budget. See [Merge conflicts](remediation-chaining.md#merge-conflicts).
 - **Recheck**: During parallel engineering repairs, only affected gates rerun. The last repair, a review fix or a security fix triggers the full engineering pipeline. Carried results cannot certify the new commit.

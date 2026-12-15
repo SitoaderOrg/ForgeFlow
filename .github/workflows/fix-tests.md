@@ -1,7 +1,7 @@
 ---
 name: 'Fix: Tests'
 run-name: 'Fix: Tests · PR #${{ inputs.pr_number }}'
-description: Automatically generates missing unit tests or fixes broken test assertions on pull requests flagged with test-required, offering the solution as a stacked PR
+description: Proposes missing tests or fixes broken assertions in a stacked PR after the Tests gate fails
 emoji: "🧪"
 
 on:
@@ -74,7 +74,7 @@ features:
 safe-outputs:
   create-pull-request:
     title-prefix: "test: "
-    labels: ["test-remediation"]
+    labels: ["tests-remediation"]
     allowed-base-branches: ["*"]
     draft: false
     fallback-as-issue: false

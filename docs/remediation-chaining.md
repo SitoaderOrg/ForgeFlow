@@ -118,10 +118,10 @@ of one full pipeline per repair round.
 | :--- | :--- | :--- | :--- |
 | Metadata (`gate/metadata`) | `needs-metadata` | `fix-metadata.lock.yml` | Edits PR title/body |
 | Lint (`gate/lint`) | `lint-failed` | Pipeline autofix (before the gates), then `fix-lint.lock.yml` for what autofix cannot fix | Stacked PR (`lint-remediation`) |
-| Tests & Coverage (`gate/tests`) | `test-required` | `fix-tests.lock.yml` | Stacked PR (`test-remediation`) |
+| Tests & Coverage (`gate/tests`) | `test-required` | `fix-tests.lock.yml` | Stacked PR (`tests-remediation`) |
 | Security — CodeQL (`gate/security`) | `codeql-alert` | `fix-codeql.lock.yml` | Stacked PR (`security-remediation`) |
 | Security — Dependency Review (`gate/security`) | `dependency-alert` | `fix-dependencies.lock.yml` | Stacked PR (`security-remediation`) |
-| Documentation Drift (`gate/docs`) | `docs-required` | `fix-docs.lock.yml` | Stacked PR (`doc-remediation`) or `docs-not-required` decision |
+| Documentation Drift (`gate/docs`) | `docs-required` | `fix-docs.lock.yml` | Stacked PR (`docs-remediation`) or `docs-not-required` decision |
 | — (Copilot code review, after engineering passed) | — | `fix-review-comments.lock.yml` | One stacked PR (`review-remediation`) for all comments; re-checks **every** gate |
 
 The build gate (`gate/build`) has no agent: a broken build sets `build-failed` and fails

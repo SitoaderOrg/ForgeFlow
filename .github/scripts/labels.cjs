@@ -10,6 +10,10 @@ const GATES = [
 ];
 const stages = [...GATES, { id: 'acceptance', name: 'Acceptance' }, { id: 'security', name: 'Security' }];
 const repairs = ['lint', 'tests', 'security', 'docs', 'review'].map(id => `${id}-remediation`);
+// Older branches still dispatch their original compiled fixers.
+const legacyRepairs = new Map([['test-remediation', 'tests-remediation'], ['doc-remediation', 'docs-remediation']]);
+const repairLabels = [...repairs, ...legacyRepairs.keys()];
+const canonicalRepair = name => legacyRepairs.get(name) ?? name;
 const passedLabel = id => `${id}-passed`;
 const failedLabel = id => `${id}-failed`;
 const reviewLabels = ['review-completed', 'review-action-required'];
@@ -82,4 +86,4 @@ if (require.main === module) {
   if (apply && changes(read()).length) throw new Error('Label drift remains. Preview changes again.');
 }
 
-module.exports = { GATES, stages, repairs, passedLabel, failedLabel, reviewLabels, alerts, blocked, superseded, docsExemption, catalog, changes };
+module.exports = { GATES, stages, repairs, repairLabels, canonicalRepair, passedLabel, failedLabel, reviewLabels, alerts, blocked, superseded, docsExemption, catalog, changes };

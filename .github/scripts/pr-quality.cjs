@@ -29,8 +29,8 @@ const REPAIRED_GATE = {
   'review-remediation': ALL_GATES,
   'Fix: Copilot review comments': ALL_GATES,
   'lint-remediation': 'lint',
-  'test-remediation': 'tests',
-  'doc-remediation': 'docs',
+  'tests-remediation': 'tests',
+  'docs-remediation': 'docs',
   'Lint auto-fix': 'lint',
   'Fix: PR metadata': 'metadata',
   'Fix: Lint & format': 'lint',
@@ -38,7 +38,7 @@ const REPAIRED_GATE = {
   'Fix: Docs': 'docs'
 };
 
-const REMEDIATION_LABELS = ['lint-remediation', 'test-remediation', 'security-remediation', 'doc-remediation', 'review-remediation'];
+const REMEDIATION_LABELS = labels.repairLabels;
 // Set by the relay on a stacked PR it could not merge: a human has to resolve it.
 const BLOCKED_LABEL = labels.blocked;
 // Set by the relay on a stacked PR it closed after a merge conflict (defined with the retry budget).
@@ -176,7 +176,7 @@ const isSecurityRepair = source => SECURITY_REPAIRS.includes(repairSource(source
 
 /** Gates repaired by a remediation label or agent source (`<workflow name> (run <id>)`). */
 function repairedGates(source) {
-  const gate = REPAIRED_GATE[repairSource(source)];
+  const gate = REPAIRED_GATE[labels.canonicalRepair(repairSource(source))];
   if (gate === ALL_GATES) return GATES.map((g) => g.id);
   return gate ? [gate] : [];
 }

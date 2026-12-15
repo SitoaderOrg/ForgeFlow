@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
 import {
   createCore,
   createGitHub,
@@ -19,22 +20,9 @@ import {
 const AGENTS = listWorkflowFiles(
   (f) => f.startsWith('fix-') && f.endsWith('.md')
 );
-const GATE_LABELS = [
-  'needs-metadata',
-  'lint-failed',
-  'build-failed',
-  'test-required',
-  'docs-required',
-  'codeql-alert',
-  'dependency-alert'
-];
-const STACKED_LABELS = [
-  'lint-remediation',
-  'test-remediation',
-  'security-remediation',
-  'doc-remediation',
-  'review-remediation'
-];
+const { repairs, docsExemption } = createRequire(import.meta.url)(
+  '../../.github/scripts/labels.cjs'
+);
 
 const lockFile = (md) => md.replace(/\.md$/, '.lock.yml');
 
@@ -93,7 +81,7 @@ describe.each(AGENTS)('%s', (md) => {
   it('cannot clear gate labels (only a passing gate can)', () => {
     expect(safe['remove-labels']).toBeUndefined();
     for (const label of safe['add-labels']?.allowed || []) {
-      expect(GATE_LABELS).not.toContain(label);
+      expect(label).toBe(docsExemption);
     }
   });
 
@@ -104,7 +92,7 @@ describe.each(AGENTS)('%s', (md) => {
       return;
     }
     expect(create.labels).toHaveLength(1);
-    expect(STACKED_LABELS).toContain(create.labels[0]);
+    expect(repairs).toContain(create.labels[0]);
     expect(create['allowed-base-branches']).toEqual(['*']);
     expect(create.draft).toBe(false);
     expect(create['title-prefix']).toMatch(
@@ -258,7 +246,7 @@ describe('agent / gate wiring', () => {
   });
 
   it('relay, pipeline and review request agree on the stacked remediation labels', () => {
-    expect(quality.REMEDIATION_LABELS).toEqual(STACKED_LABELS);
+    expect(quality.REMEDIATION_LABELS).toEqual(expect.arrayContaining(repairs));
     for (const file of ['relay.yml', 'pr-pipeline.yml']) {
       expect(readWorkflow(file)).toContain(
         'quality.REMEDIATION_LABELS.includes'

@@ -51,9 +51,9 @@ function world({
     pr.changed_files = 1;
     pr.files = [
       {
-        filename: pr.labels.some((l) => l.name === 'doc-remediation')
+        filename: pr.labels.some((l) => /^docs?-remediation$/.test(l.name))
           ? 'apps/demo/README.md'
-          : pr.labels.some((l) => l.name === 'test-remediation')
+          : pr.labels.some((l) => /^tests?-remediation$/.test(l.name))
             ? 'apps/demo/tests/game.test.js'
             : 'apps/demo/game.js'
       }
@@ -998,6 +998,17 @@ describe('relay.yml relay: stacked PRs that conflict with the branch', () => {
     expect(github.comments(20)[0]).toContain('already regenerated once');
   });
 
+  it('does not reset the regeneration limit when the repair label changes spelling', async () => {
+    const earlier = stackedPR(30, 'test-remediation', { state: 'closed' });
+    earlier.labels.push({ name: quality.SUPERSEDED_LABEL });
+    const { github } = world({
+      stacked: [earlier, conflicting(31, 'tests-remediation')]
+    });
+    await relay(github);
+    expect(github.labels(31)).toContain(quality.BLOCKED_LABEL);
+    expect(github.comments(20)[0]).toContain('already regenerated once');
+  });
+
   it('only regenerates once per remediation label', async () => {
     const earlier = stackedPR(30, 'test-remediation', { state: 'closed' });
     earlier.labels.push({ name: quality.SUPERSEDED_LABEL });
@@ -1008,7 +1019,7 @@ describe('relay.yml relay: stacked PRs that conflict with the branch', () => {
 
   it('re-checks superseded gates itself even when the App merged other stacked PRs', async () => {
     const { github, parent } = world({
-      stacked: [conflicting(31), stackedPR(32, 'doc-remediation')]
+      stacked: [conflicting(31), stackedPR(32, 'docs-remediation')]
     });
     await seedGates(github, parent.head.sha, {
       ...ALL_PASSED,

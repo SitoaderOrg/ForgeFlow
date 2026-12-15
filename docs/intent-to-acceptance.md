@@ -56,6 +56,13 @@ The [shared catalog](../.github/scripts/labels.cjs) uses blue for classification
 green for positive results, red for failures, orange for attention and purple
 for repairs. Unrelated repository labels are outside its scope.
 
+Provision `docs-remediation` and `tests-remediation` before deploying the new
+fixers. Keep `doc-remediation` and `test-remediation` on existing repairs;
+the relay recognizes either spelling for scope, open work and retry limits.
+Do not apply both spellings to one repair: ambiguous repairs require a human.
+Adding the explicit non-implementation list changes the policy fingerprint;
+recheck existing approvals against the deployed definition.
+
 ## Changing the factory
 
 Only the YAML frontmatter is executable policy. Run `npm run factory:check`

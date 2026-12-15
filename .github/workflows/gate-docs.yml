@@ -147,7 +147,7 @@ jobs:
                 github, context, core, prNumber,
                 headRef: process.env.HEAD_REF,
                 workflow: 'fix-docs.lock.yml',
-                stackedLabel: 'doc-remediation',
+                stackedLabel: 'docs-remediation',
                 findings: `Source files changed without any Markdown documentation updates:\n${process.env.SOURCE_FILES}`
               });
               await core.summary.addRaw(

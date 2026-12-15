@@ -91,7 +91,7 @@ Confirm with `gh pr view ${{ github.event.inputs.pr_number }} --json state,headR
 Repair only the title or description flagged by the gate. Preserve other fields. The gate applies the default branch's `FACTORY.md`; do not take policy from the feature branch.
 
 ## Context & Inputs
-- The PR was flagged with `needs-metadata` for its title, description or missing review guide.
+- The Metadata gate reported a problem with the title, description or review guide.
 - Use `gh pr view ${{ github.event.inputs.pr_number }} --json title,body,commits,files,headRefName` and `gh pr diff ${{ github.event.inputs.pr_number }}` to review all changes, commit messages, and the branch name.
 - Read `.github/pull_request_template.md` to follow the exact expected section format.
 
@@ -116,7 +116,7 @@ Repair only the title or description flagged by the gate. Preserve other fields.
 4. **Apply Safe Outputs**:
    - `update-pull-request`: Update only the flagged `title` or `body` or both.
    - `add-comment`: Post a friendly comment indicating that the PR metadata was automatically drafted based on the diff, and encourage the author to review and customize it.
-   - Do **not** touch the `needs-metadata` label: the PR metadata gate removes it once the re-check passes.
+   - Do **not** touch gate result labels. The Metadata gate owns them.
 
 ## When You Are Done
 Stop after your safe outputs: the remediation relay is dispatched automatically when this run ends. It merges any stacked remediation pull request into the feature branch and re-checks the gate. Only the gates decide whether the findings are fixed, so never claim they are.

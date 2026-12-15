@@ -104,6 +104,7 @@ jobs:
             const quality = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-quality.cjs`);
             const review = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/review.cjs`);
             const { repairPaths, withinScope } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/remediation.cjs`);
+            const { canonicalRepair } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/labels.cjs`);
             const { policy } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/factory.cjs`);
             const ACTIVE = new Set(['queued', 'in_progress', 'waiting', 'pending', 'requested']);
             const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -164,8 +165,8 @@ jobs:
               const closed = await github.paginate(github.rest.pulls.list, {
                 owner, repo, state: 'closed', base: parentBranch, per_page: 100
               });
-              const names = (p) => p.labels.map(l => l.name);
-              if (closed.some(p => names(p).includes(quality.SUPERSEDED_LABEL) && names(p).includes(label))) {
+              const names = (p) => p.labels.map(l => canonicalRepair(l.name));
+              if (closed.some(p => names(p).includes(quality.SUPERSEDED_LABEL) && names(p).includes(canonicalRepair(label)))) {
                 core.warning(`A '${label}' PR was already regenerated on '${parentBranch}'.`);
                 return false;
               }

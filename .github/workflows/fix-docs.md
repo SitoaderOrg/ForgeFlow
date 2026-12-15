@@ -1,7 +1,7 @@
 ---
 name: 'Fix: Docs'
 run-name: 'Fix: Docs · PR #${{ inputs.pr_number }}'
-description: Analyzes PR source changes and generates missing markdown documentation or API guides when flagged with docs-required
+description: Analyzes documentation drift reported by the Docs gate and proposes missing documentation
 emoji: "📚"
 
 on:
@@ -69,7 +69,7 @@ features:
 safe-outputs:
   create-pull-request:
     title-prefix: "docs: "
-    labels: ["doc-remediation"]
+    labels: ["docs-remediation"]
     allowed-base-branches: ["*"]
     draft: false
     fallback-as-issue: false
@@ -100,7 +100,7 @@ Confirm with `gh pr view ${{ github.event.inputs.pr_number }} --json state,headR
 - Only read the source files listed in the gate findings. Finish in fewer than 15 tool calls.
 
 ## Objective
-Semantically evaluate the pull request diff to determine if documentation updates are required. If documentation is needed and missing, autonomously draft accurate, clear documentation in a stacked pull request. If documentation is not required, record that decision with the `docs-not-required` label. The `docs-required` label is owned by the Documentation Drift gate — never add or remove it.
+Semantically evaluate the pull request diff to determine if documentation updates are required. If documentation is needed and missing, autonomously draft accurate, clear documentation in a stacked pull request. If documentation is not required, record that decision with the `docs-not-required` label. Never add or remove gate result labels.
 
 ## 📋 Documentation Decision Criteria
 

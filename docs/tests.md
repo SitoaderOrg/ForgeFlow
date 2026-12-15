@@ -29,7 +29,7 @@ flowchart TD
     AddLabel --> Generator[Autonomous Test Generator\n.github/workflows/fix-tests.md]
     Generator --> Inspect[Inspect PR Diff & Failed Test Logs]
     Generator --> Synthesize[Synthesize Idiomatic Unit Tests\nCover boundary cases & edge scenarios]
-    Generator --> StackedPR[Create Stacked PR targeting feature branch\nTagged: test-remediation]
+    Generator --> StackedPR[Create Stacked PR targeting feature branch\nTagged: tests-remediation]
 
     StackedPR --> AutoMerge[Auto-Merged into Feature Branch\n.github/workflows/relay.yml\nSquashes commit & posts audit link\nGate clears label on recheck]
     AutoMerge --> Recheck([Feature Branch Updated & Tests gate re-checked alone])
