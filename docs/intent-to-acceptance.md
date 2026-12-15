@@ -213,6 +213,14 @@ refine the questions. Put the answers in the **body**: a reply cannot authorize
 implementation. Triage can clear its own clarification or planning label, not a
 human blocker or `needs-approval`.
 
+Read **Why** for the rules that actually stopped assignment and **Next** for
+who needs to act. For example, a complete `bug` can be small and low-risk
+yet still need approval because triage left both bug severity (impact) and
+affected area unknown. That is a maintainer decision, not a missing bug
+label or an instruction to rewrite the issue. If the maintainer accepts the
+scope, keep `bug`, clear the indicated holds and apply the authorization label.
+ForgeFlow checks prerequisites before assigning Copilot.
+
 `assisted` always needs a human. `selective` permits small, low-risk work.
 `autonomous` also permits medium complexity or risk when explicitly listed.
 Only an allowed human author opening or editing a clear, verifiable contract

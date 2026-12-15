@@ -53,7 +53,7 @@ async function route({ github, context, core }) {
       if (!has(current, labels.clarification)) {
         await github.rest.issues.addLabels({ ...context.repo, issue_number: current.number, labels: [labels.clarification] });
       }
-      await write(`**Work type:** \`${type}\`\n\n**Next:** ${error} Edit the issue body to continue.`);
+      await write(`**Waiting for the issue author** · Work type: \`${type}\`\n\n**Why:** ${error}\n\n**Next:** Author: edit the issue body. ForgeFlow will reassess it after the edit.`);
       return [];
     }
   }
@@ -94,29 +94,52 @@ function parseReport(result) {
   return report;
 }
 
+const outcome = (next, ...reasons) => ({ next, reasons: reasons.filter(Boolean) });
+const list = names => names.map(name => `\`${name}\``).join(', ');
+
 function decision(issue, report, config = policy) {
   const { factory, delegation } = config;
-  if (report.duplicate || ['duplicate', 'non-implementation'].includes(report.readiness) ||
-      report.type === 'other' || nonImplementation.includes(report.type) ||
-      stopLabels.some(name => has(issue, name))) return 'stop';
-  if (report.readiness === 'planning' || report.complexity === 'large') return 'planning';
-  if (contract.classification(issue).some(type => type !== report.type)) return 'approval';
-  if (report.readiness === 'clarification' || !report.complete ||
-      contract.implementation(issue, report.type, config.contracts.issues).error) return 'clarification';
-  if (report.readiness !== 'ready' || factory.autonomy === 'assisted' ||
-      (!config.intake['auto-classify'] && !has(issue, report.type)) ||
-      report.confidence !== 'high' || !report.app || !report.areas.length || report.areas.includes('unknown') ||
-      report.priority === 'P1' || ['SEV1', 'SEV2', 'unknown'].includes(report.severity) ||
-      !delegation.types.includes(report.type) || !delegation.risk.includes(report.risk) ||
-      !delegation.complexity.includes(report.complexity) ||
-      (factory.autonomy === 'selective' && (report.complexity !== 'small' || report.risk !== 'low'))) return 'approval';
+  const stopped = stopLabels.filter(name => has(issue, name));
+  if (report.duplicate || report.readiness === 'duplicate') return outcome('stop', 'Triage identified a duplicate.');
+  if (report.readiness === 'non-implementation' || report.type === 'other' || nonImplementation.includes(report.type)) {
+    return outcome('stop', 'Triage did not identify work for an implementation agent.');
+  }
+  if (stopped.length) return outcome('stop', `Issue labels exclude implementation: ${list(stopped)}.`);
+  if (report.readiness === 'planning' || report.complexity === 'large') return outcome('planning',
+    report.readiness === 'planning' && 'Triage identified a planning decision.',
+    report.complexity === 'large' && 'The change is too large for one reviewable PR.');
+  const classified = contract.classification(issue);
+  if (classified.some(type => type !== report.type)) {
+    return outcome('approval', `The existing work type (${list(classified)}) conflicts with triage's assessment (\`${report.type}\`).`);
+  }
+  const { error } = contract.implementation(issue, report.type, config.contracts.issues);
+  if (error || report.readiness === 'clarification' || !report.complete) {
+    return outcome('clarification', error || 'Triage needs more information in the issue body before implementation.');
+  }
   const content = `${issue.title}\n${issue.body}`;
   const apps = new Set(Array.from(content.matchAll(/\bapps\/([\w.-]+)/g), m => m[1].replace(/\.$/, '')));
   const text = content.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  if (delegation['require-human-approval'].some(area => report.areas.includes(area) || has(issue, area) ||
-    `-${text}-`.includes(`-${area}-`)) || apps.size !== 1 || !apps.has(report.app) ||
-    /(^|-)(github-workflows|github-scripts|auth|login|passwords?|sign-in|payment|billing|permissions?|migrations?|secrets?)(-|$)/.test(text)) return 'approval';
-  return 'automatic';
+  const protectedAreas = delegation['require-human-approval'].filter(area => report.areas.includes(area) || has(issue, area) ||
+    `-${text}-`.includes(`-${area}-`));
+  const sensitive = /(^|-)(github-workflows|github-scripts|auth|login|passwords?|sign-in|payment|billing|permissions?|migrations?|secrets?)(-|$)/.exec(text);
+  const approval = outcome('approval',
+    report.readiness !== 'ready' && 'Triage explicitly requested maintainer review.',
+    factory.autonomy === 'assisted' && 'Assisted mode requires maintainer authorization.',
+    !config.intake['auto-classify'] && !has(issue, report.type) && `Automatic classification is off and the \`${report.type}\` label is missing.`,
+    report.confidence !== 'high' && `Triage confidence was ${report.confidence}; automatic authorization requires high confidence.`,
+    !report.app && 'Triage could not identify one target app.',
+    (!report.areas.length || report.areas.includes('unknown')) && 'Affected area is unknown: triage could not classify which part of the app changes.',
+    report.priority === 'P1' && 'Priority is P1; urgent incidents require a maintainer.',
+    report.severity === 'unknown' && 'Bug severity is unknown: triage could not determine the impact on users.',
+    ['SEV1', 'SEV2'].includes(report.severity) && `Bug severity is ${report.severity}, which requires a maintainer.`,
+    !delegation.types.includes(report.type) && `Policy does not delegate the \`${report.type}\` work type.`,
+    !delegation.risk.includes(report.risk) && `Policy does not delegate ${report.risk} risk.`,
+    !delegation.complexity.includes(report.complexity) && `Policy does not delegate ${report.complexity} complexity.`,
+    factory.autonomy === 'selective' && (report.complexity !== 'small' || report.risk !== 'low') && 'Selective mode delegates only small, low-risk work.',
+    protectedAreas.length && `Protected areas require human review: ${list(protectedAreas)}.`,
+    sensitive && `The issue mentions a protected topic: \`${sensitive[2]}\`.`,
+    (apps.size !== 1 || (report.app && !apps.has(report.app))) && 'The issue must name exactly one `apps/<app>` path matching the assessment.');
+  return approval.reasons.length ? approval : outcome('automatic');
 }
 
 async function publish({ github, context, core, result }) {
@@ -137,53 +160,87 @@ async function publish({ github, context, core, result }) {
   const events = graph.timelineItems.nodes;
   const last = name => events.findLast(e => e?.label?.name.toLowerCase() === name);
   const { comments, previous, write } = await triageComment(args);
-  let next = decision(issue, report);
-  if (graph.subIssuesSummary.total || graph.closedByPullRequestsReferences.nodes.length || issue.assignees.length) next = 'stop';
-  if (next === 'automatic' && inputs.author_edit !== 'true' && has(issue, labels.clarification)) next = 'clarification';
-  if (next === 'automatic' && (inputs.author_edit !== 'true' || last(labels.authorized) ||
-      (graph.editor && graph.editor.login !== issue.user.login) ||
-      graph.blockedBy.nodes.length !== graph.issueDependenciesSummary.totalBlockedBy ||
-      graph.blockedBy.nodes.some(d => !d?.id || d.repository.nameWithOwner !== `${context.repo.owner}/${context.repo.repo}`) ||
-      comments.some(c => c.user?.login === 'github-actions[bot]' && c.body.startsWith('<!-- forgeflow:approved:')) ||
-      !await contract.trustedAuthor(args))) next = 'approval';
-  if (next === 'automatic') {
-    const { data: apps } = await github.rest.repos.getContent({
-      ...context.repo, ref: repository.default_branch, path: 'apps'
-    });
-    if (!Array.isArray(apps) || !apps.some(a => a.type === 'dir' && a.name === report.app)) next = 'approval';
+  let resultDecision = decision(issue, report);
+  const existing = outcome('stop',
+    graph.subIssuesSummary.total && 'This issue tracks sub-issues; implementation belongs on the children.',
+    graph.closedByPullRequestsReferences.nodes.length && 'An implementation PR already references this issue.',
+    issue.assignees.length && 'The issue is already assigned.');
+  if (existing.reasons.length) resultDecision = existing;
+  if (resultDecision.next === 'automatic' && inputs.author_edit !== 'true' && has(issue, labels.clarification)) {
+    resultDecision = outcome('clarification', 'A reply does not update the implementation contract. Put the agreed details in the issue body.');
+  }
+  if (resultDecision.next === 'automatic') {
+    const hold = outcome('approval',
+      inputs.author_edit !== 'true' && 'This assessment was not triggered by the author opening or editing the issue.',
+      last(labels.authorized) && 'There is a previous authorization label event; only a maintainer may renew authorization.',
+      graph.editor && graph.editor.login !== issue.user.login && 'Someone other than the issue author edited the contract.',
+      (graph.blockedBy.nodes.length !== graph.issueDependenciesSummary.totalBlockedBy ||
+        graph.blockedBy.nodes.some(d => !d?.id || d.repository.nameWithOwner !== `${context.repo.owner}/${context.repo.repo}`)) &&
+        'Not all blocking dependencies could be verified in this repository. Resolve external or inaccessible prerequisites first.',
+      comments.some(c => c.user?.login === 'github-actions[bot]' && c.body.startsWith('<!-- forgeflow:approved:')) &&
+        'A previous approval exists; a maintainer must authorize the current contract.');
+    if (hold.reasons.length) resultDecision = hold;
+    else if (!await contract.trustedAuthor(args)) resultDecision = outcome('approval', 'The issue author does not qualify for automatic delegation under the trusted-author policy.');
+    else {
+      const { data: apps } = await github.rest.repos.getContent({
+        ...context.repo, ref: repository.default_branch, path: 'apps'
+      });
+      if (!Array.isArray(apps) || !apps.some(a => a.type === 'dir' && a.name === report.app)) {
+        resultDecision = outcome('approval', `Could not verify \`apps/${report.app}\` on the default branch.`);
+      }
+    }
   }
 
   // Clear only a blocker this publisher previously placed, never a maintainer decision.
-  for (const name of contract.blockers(issue)) {
+  const remaining = new Set(contract.blockers(issue));
+  for (const name of remaining) {
     const actor = last(name)?.actor;
-    if (name !== labels[next] && name !== labels.approval && previous &&
+    if (name !== labels[resultDecision.next] && name !== labels.approval && previous &&
         actor?.__typename === 'Bot' && /^github-actions(\[bot\])?$/.test(actor.login)) {
       await github.rest.issues.removeLabel({ ...params, name });
-    } else if (next === 'automatic') next = 'approval';
+      remaining.delete(name);
+    } else if (resultDecision.next === 'automatic') {
+      resultDecision = outcome('approval', `The existing \`${name}\` hold cannot be cleared automatically.`);
+    }
   }
+  const { next, reasons } = resultDecision;
   const add = [];
-  if (intake['auto-classify'] && report.confidence === 'high' && types.includes(report.type) &&
-      !contract.classification(issue).length) add.push(report.type);
+  const classified = contract.classification(issue);
+  if (intake['auto-classify'] && report.confidence === 'high' && types.includes(report.type) && !classified.length) {
+    add.push(report.type);
+    classified.push(report.type);
+  }
   if (labels[next] && !has(issue, labels[next])) add.push(labels[next]);
   if (add.length) await github.rest.issues.addLabels({ ...params, labels: add });
-  const guidance = {
-    stop: 'No new implementation. Review the existing work or disposition.',
-    clarification: 'Update the issue body with the agreed answers and numbered criteria.',
-    planning: 'Resolve the design or split into independent issues.',
-    approval: `Maintainer: confirm one implementation label, resolve blockers, remove them and apply \`${labels.authorized}\` to authorize.`,
-    automatic: 'Eligible for policy authorization. See delivery progress below.'
-  };
-  if (next === 'clarification') {
-    guidance.clarification = contract.implementation(issue, report.type).error || guidance.clarification;
-  }
   const summary = report.summary.replace(/[\r\n<>@`]/g, ' ').replace(/([[\]()!*_\\])/g, '\\$1');
-  await write(`**Assessed work type:** \`${report.type}\`\n\n**Next:** ${guidance[next]}\n\n${summary}\n\n${report.priority} · ${report.severity} · ${report.complexity} · ${report.risk} risk`);
+  const heading = { stop: 'No new implementation', planning: 'Planning needed', clarification: 'Waiting for the issue author',
+    approval: 'Waiting for a maintainer — Copilot has not been assigned', automatic: 'Eligible for automatic authorization' }[next];
+  const guidance = {
+    stop: 'Follow the existing work or disposition; ForgeFlow will not start a new assignment.',
+    clarification: 'Author: edit the issue body with the missing details. ForgeFlow will reassess the edit.',
+    planning: 'Author and maintainer: resolve the design or split the work, then update the issue for reassessment.',
+    automatic: 'No action needed now. ForgeFlow will check prerequisites before assignment.'
+  };
+  let author = '';
+  if (next === 'approval') {
+    remaining.add(labels.approval);
+    const correctType = classified.length === 1 && classified[0] === report.type;
+    if (correctType && report.complete && report.readiness === 'ready' && remaining.size === 1) {
+      author = '\n\n**Issue author:** No edit is needed solely to grant approval.';
+    }
+    const typeAction = correctType ? `keep \`${report.type}\`` : 'choose exactly one implementation label that matches the work';
+    guidance.approval = `Maintainer: review the reasons above. If the concerns are resolved and you approve this work, ${typeAction}, remove ${list([...remaining])}, ` +
+      `then apply \`${labels.authorized}\`. ForgeFlow will check prerequisites before assigning Copilot.`;
+  }
+  const why = reasons.length ? `\n\n**Why:**\n${reasons.map(r => `- ${r}`).join('\n')}` : '';
+  await write(`**${heading}**\n\n**Assessed work type:** \`${report.type}\`${why}${author}\n\n**Next:** ${guidance[next]}\n\n` +
+    `**Assessment:** ${summary}\n\nPriority: ${report.priority} · Severity: ${report.severity} · Complexity: ${report.complexity} · Risk: ${report.risk}`);
   if (next !== 'automatic') return;
 
   const { data: current } = await github.rest.issues.get(params);
   if (current.state !== 'open' || contract.digest(current) !== contract.digest(issue) || current.assignees.length ||
       contract.blockers(current).length || contract.isReady(current) || !has(current, report.type) ||
-      decision(current, report) !== 'automatic') {
+      decision(current, report).next !== 'automatic') {
     throw new Error('Issue changed before authorization. Review manually.');
   }
   await github.rest.issues.addLabels({ ...params, labels: [labels.authorized] });

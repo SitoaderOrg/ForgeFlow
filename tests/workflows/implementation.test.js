@@ -215,6 +215,44 @@ ${body}`;
     }
   );
 
+  it('explains both unknowns on a complete bug without asking the author to fix its label', async () => {
+    const env = request();
+    env.issue.labels.push({ name: 'bug' });
+    env.issue.body +=
+      '\n## Steps to reproduce\nStart a game.\n## Actual behavior\nLoot is hard to see.';
+    const report = {
+      type: 'bug',
+      severity: 'unknown',
+      areas: ['unknown'],
+      complexity: 'small',
+      risk: 'low'
+    };
+    await triage.route(env);
+    await env.publish(report);
+    const [notice] = env.github.comments(12);
+    expect(notice).toContain('Waiting for a maintainer');
+    expect(notice).toContain('Bug severity is unknown');
+    expect(notice).toContain('Affected area is unknown');
+    expect(notice).toContain('**Issue author:** No edit');
+    expect(notice).toContain(
+      'keep `bug`, remove `needs-approval`, then apply `ready-for-agent`'
+    );
+    expect(contract.isReady(env.issue)).toBe(false);
+    expect(env.github.state.dispatches).toHaveLength(1);
+
+    env.context.payload.action = 'edited';
+    env.context.payload.changes = { body: { from: env.issue.body } };
+    env.issue.body += '\nOnly the rendering of loot is affected.';
+    env.issue.updated_at = '2026-01-02T01:00:00Z';
+    await triage.route(env);
+    await env.publish({ ...report, areas: ['rendering'] });
+    expect(env.github.comments(12)).toHaveLength(1);
+    expect(env.github.comments(12)[0]).toContain('Bug severity is unknown');
+    expect(env.github.comments(12)[0]).not.toContain(
+      'Affected area is unknown'
+    );
+  });
+
   it.each([
     { type: 'question' },
     { type: 'investigation' },
@@ -258,11 +296,11 @@ ${body}`;
     const { issue } = request();
     const config = structuredClone(policy);
     config.intake['auto-classify'] = false;
-    expect(triage.decision(issue, assessment, config)).toBe('approval');
+    expect(triage.decision(issue, assessment, config).next).toBe('approval');
     issue.labels.push({ name: 'enhancement' });
-    expect(triage.decision(issue, assessment, config)).toBe('automatic');
+    expect(triage.decision(issue, assessment, config).next).toBe('automatic');
     issue.labels.push({ name: 'investigation' });
-    expect(triage.decision(issue, assessment, config)).toBe('stop');
+    expect(triage.decision(issue, assessment, config).next).toBe('stop');
   });
 
   it('escalates a conflicting human classification instead of authorizing a different type', async () => {
@@ -280,6 +318,12 @@ ${body}`;
       '**Assessed work type:** `documentation`'
     );
     expect(env.github.comments(12)[0]).toContain('**Next:** Maintainer:');
+    expect(env.github.comments(12)[0]).toContain(
+      'existing work type (`bug`) conflicts'
+    );
+    expect(env.github.comments(12)[0]).toContain(
+      'choose exactly one implementation label'
+    );
     expect(env.github.state.dispatches).toHaveLength(1);
   });
 
@@ -419,28 +463,31 @@ ${body}`;
     expect(github.comments(12)).toHaveLength(2);
   });
 
-  it.each(['outsider', 'maintainer blocker', 'revoked', 'other editor'])(
-    'preserves a human decision for %s',
-    async (reason) => {
-      const env = request();
-      if (reason === 'outsider')
-        env.github.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({
-          data: { permission: 'read' }
-        });
-      if (reason === 'maintainer blocker')
-        env.issue.labels.push({ name: 'needs-planning' });
-      if (reason === 'revoked')
-        env.graph.timelineItems.nodes.push({ id: 'removed', label });
-      if (reason === 'other editor') env.graph.editor = { login: 'other' };
-      await triage.route(env);
-      await env.publish();
-      expect(contract.isReady(env.issue)).toBe(false);
-      expect(contract.blockers(env.issue)).toContain('needs-approval');
-      if (reason === 'maintainer blocker')
-        expect(contract.blockers(env.issue)).toContain('needs-planning');
-      expect(env.github.state.dispatches).toHaveLength(1);
-    }
-  );
+  it.each([
+    ['outsider', 'trusted-author policy'],
+    ['maintainer blocker', 'existing `needs-planning` hold'],
+    ['revoked', 'previous authorization label event'],
+    ['other editor', 'Someone other than the issue author edited']
+  ])('preserves a human decision for %s', async (reason, explanation) => {
+    const env = request();
+    if (reason === 'outsider')
+      env.github.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({
+        data: { permission: 'read' }
+      });
+    if (reason === 'maintainer blocker')
+      env.issue.labels.push({ name: 'needs-planning' });
+    if (reason === 'revoked')
+      env.graph.timelineItems.nodes.push({ id: 'removed', label });
+    if (reason === 'other editor') env.graph.editor = { login: 'other' };
+    await triage.route(env);
+    await env.publish();
+    expect(contract.isReady(env.issue)).toBe(false);
+    expect(contract.blockers(env.issue)).toContain('needs-approval');
+    expect(env.github.comments(12)[0]).toContain(explanation);
+    if (reason === 'maintainer blocker')
+      expect(contract.blockers(env.issue)).toContain('needs-planning');
+    expect(env.github.state.dispatches).toHaveLength(1);
+  });
 
   it('does not start triage for assigned work, tracking parents or an open implementation', async () => {
     const env = request();
@@ -459,7 +506,7 @@ ${body}`;
     const { issue } = request();
     const config = structuredClone(policy);
     const decide = (overrides) =>
-      triage.decision(issue, { ...assessment, ...overrides }, config);
+      triage.decision(issue, { ...assessment, ...overrides }, config).next;
     const small = { risk: 'low', complexity: 'small' };
     config.factory.autonomy = 'assisted';
     expect(decide(small)).toBe('approval');
