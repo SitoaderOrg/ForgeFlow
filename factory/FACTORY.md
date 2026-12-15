@@ -40,8 +40,7 @@ contracts:
     required: [Summary, Verification]
 conventions:
   branches:
-    allowed-prefixes: [feat, fix, docs, test, refactor, chore, ci, sample]
-    agent-prefixes: [copilot]
+    allowed-prefixes: [feat, fix, docs, test, refactor, chore, ci, sample, copilot]
   commits:
     conventional: true
   pull-requests:
@@ -144,8 +143,7 @@ These settings give the coding agent instructions and tell the [PR metadata chec
 
 | Field | Allowed values | What it controls |
 | --- | --- | --- |
-| `conventions.branches.allowed-prefixes` | Nonempty list of branch prefixes | Prefixes for ordinary branches, e.g. `fix` permits `fix/sort-order`. Use the prefix without `/` in the YAML. |
-| `conventions.branches.agent-prefixes` | Nonempty list of branch prefixes, separate from ordinary prefixes | Reserved for verified agent branches, e.g. `copilot`. Naming a manual branch `copilot/...` does not give it agent identity. Both lists use 1-32 characters per prefix: start with a lowercase letter, then lowercase letters, digits or `-`. |
+| `conventions.branches.allowed-prefixes` | Nonempty list of distinct prefixes (1-32 characters; start with a lowercase letter, then lowercase letters, digits or `-`) | Branch names for **all** PR authors. Use `fix` or `copilot` without `/` in YAML to allow `fix/sort-order` or `copilot/document-controls`. A branch name never grants agent identity or authorizes work. |
 | `conventions.commits.conventional` | `true` / `false` | Require implementation commit messages such as `fix: preserve sort order` when on. |
 | `conventions.pull-requests.conventional-title` | `true` / `false` | Apply that naming convention to the PR **title**, independently of commit messages. |
 | `conventions.pull-requests.require-linked-issue` | `true` / `false` | Check the implementation PR's closing link to its approved issue, e.g. `Closes #42`. The acceptance-evidence check also needs the issue to know its criteria. |
