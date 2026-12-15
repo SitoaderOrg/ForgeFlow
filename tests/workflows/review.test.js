@@ -57,8 +57,56 @@ const fixerDispatches = (github) =>
   github.state.dispatches.filter((d) => d.workflow_id === review.REVIEW_FIXER);
 
 describe('review.cjs addressCopilotReview', () => {
+  it('shows remaining feedback after the repair round and refreshes resolved threads without another dispatch', async () => {
+    const { github, pr } = await world({
+      threads: [thread('T1', 9001), thread('T2', 9002, { isOutdated: true })],
+      runs: [makeRun({ id: 1, workflow: review.REVIEW_FIXER, branch: BRANCH })]
+    });
+    github.state.reviews = {
+      20: [
+        { user: { login: COPILOT }, commit_id: pr.head.sha, state: 'COMMENTED' }
+      ]
+    };
+    await address(github);
+    expect(github.labels(20)).toEqual(['review-action-required']);
+    github.state.reviewThreads[20][0].isResolved = true;
+    await address(github);
+    expect(github.labels(20)).toEqual(['review-completed']);
+    expect(fixerDispatches(github)).toHaveLength(0);
+  });
+
+  it.each(['pending', 'dismissed', 'previous', 'missing'])(
+    'never presents a %s review as completed',
+    async (state) => {
+      const { github, pr } = await world({ threads: [] });
+      pr.labels = [
+        'review-completed',
+        'acceptance-passed',
+        'security-passed',
+        'other'
+      ].map((name) => ({ name }));
+      if (state === 'pending')
+        github.state.requestedReviewers = { 20: [COPILOT] };
+      if (state !== 'missing')
+        github.state.reviews = {
+          20: [
+            {
+              user: { login: COPILOT },
+              commit_id: state === 'previous' ? 'old' : pr.head.sha,
+              state: state === 'dismissed' ? 'DISMISSED' : 'COMMENTED'
+            }
+          ]
+        };
+      await address(github);
+      expect(github.labels(20)).toEqual(['other']);
+    }
+  );
+
   it('hands every open Copilot comment to the review-comments fixer in one dispatch', async () => {
     const { github, pr } = await world();
+    github.state.reviews = {
+      20: [{ user: { login: COPILOT }, commit_id: pr.head.sha }]
+    };
     expect(await address(github)).toEqual({
       result: 'dispatched',
       comments: 2
@@ -74,6 +122,7 @@ describe('review.cjs addressCopilotReview', () => {
     // Held out of human review until the fixes landed and the gates re-checked them.
     const [status] = github.qualityStatuses(pr.head.sha);
     expect(status.state).toBe('pending');
+    expect(github.labels(20)).toEqual([]);
     expect(status.description).toContain(
       'Addressing 2 Copilot review comment(s)'
     );

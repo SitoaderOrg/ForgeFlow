@@ -15,6 +15,7 @@ import {
 const require = createRequire(import.meta.url);
 const contract = require('../../.github/scripts/contract.cjs');
 const acceptance = require('../../.github/scripts/acceptance.cjs');
+const review = require('../../.github/scripts/review.cjs');
 const readiness = require('../../.github/scripts/readiness.cjs');
 const triage = require('../../.github/scripts/triage.cjs');
 const { policy } = require('../../.github/scripts/factory.cjs');
@@ -153,7 +154,10 @@ function request() {
   github.rest.repos.getContent = async () => ({
     data: [{ type: 'dir', name: 'demo' }]
   });
-  github.rest.issues.addLabels = async ({ labels }) => {
+  const { addLabels, removeLabel } = github.rest.issues;
+  github.rest.issues.addLabels = async (params) => {
+    if (params.issue_number !== issue.number) return addLabels(params);
+    const { labels } = params;
     for (const name of labels) {
       issue.labels.push({ name });
       graph.timelineItems.nodes.push({
@@ -163,7 +167,9 @@ function request() {
       });
     }
   };
-  github.rest.issues.removeLabel = async ({ name }) => {
+  github.rest.issues.removeLabel = async (params) => {
+    if (params.issue_number !== issue.number) return removeLabel(params);
+    const { name } = params;
     issue.labels = issue.labels.filter((l) => l.name !== name);
   };
   const publish = async (changes = {}, actor = 'github-actions[bot]') => {
@@ -870,6 +876,7 @@ describe('independent acceptance', () => {
       repository: {
         issue: graph,
         pullRequest: {
+          reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } },
           closingIssuesReferences: {
             nodes: [{ number: issue.number, repository }],
             pageInfo: { hasNextPage: false }
@@ -923,6 +930,8 @@ describe('independent acceptance', () => {
         }
       ]
     };
+    await review.addressCopilotReview(target);
+    expect(github.labels(42)).toContain('review-completed');
     await acceptance.schedule(target);
     const handoff = github.state.dispatches.at(-1);
     expect(handoff.workflow_id).toBe(gate);
@@ -981,6 +990,16 @@ describe('independent acceptance', () => {
     expect(evaluation.core.failed).toEqual([]);
     expect(evaluation.core.outputs.passed).toBe('true');
     await runScript(finish, { github, context, env: finalEnv });
+    expect(github.labels(42).sort()).toEqual([
+      'acceptance-passed',
+      'build-passed',
+      'docs-passed',
+      'lint-passed',
+      'metadata-passed',
+      'review-completed',
+      'security-passed',
+      'tests-passed'
+    ]);
     expect(github.state.statuses[pr.head.sha][0]).toMatchObject({
       context: 'gate/security',
       state: 'success'
@@ -1126,6 +1145,8 @@ describe('independent acceptance', () => {
       await acceptance.publish({ ...args, result: report() });
       await acceptance.reconcile(args);
       expect(state()).toBe('success');
+      expect(github.labels(42)).toContain('acceptance-passed');
+      github.pr(42).labels.push({ name: 'security-passed' });
       expect(github.comments(12)).toHaveLength(2);
       expect(github.comments(12)[0]).toContain('gate/security');
       expect(spoof.body).not.toContain('ForgeFlow delivery');
@@ -1142,6 +1163,7 @@ describe('independent acceptance', () => {
       context.payload = { ...context.payload, issue, action, label: changed };
       await triage.route(args);
       expect(state()).toBe('error');
+      expect(github.labels(42)).toEqual([]);
       expect(github.comments(12)[0]).toContain('Approval expired');
       expect(github.state.dispatches.map((d) => d.workflow_id)).toEqual([
         gate,
@@ -1188,6 +1210,30 @@ describe('independent acceptance', () => {
         .state
     ).not.toBe('success');
     expect(github.comments(12)[0]).not.toContain('approve and merge');
+  });
+
+  it('restores matching results after a same-revision rerun without restarting verification', async () => {
+    const { args, start, pr } = await delivery();
+    const { github, context } = args;
+    pr.base.sha = 'a'.repeat(40);
+    await start();
+    await acceptance.publish({ ...args, result: report() });
+    context.payload.inputs = github.state.dispatches.at(-1).inputs;
+    const { core } = await runScript(begin, { github, context });
+    await runScript(finish, {
+      github,
+      context,
+      env: securityEnv(core.outputs)
+    });
+    expect(github.labels(42)).toEqual(['acceptance-passed', 'security-passed']);
+    pr.labels = [];
+    await acceptance.schedule(args);
+    expect(github.labels(42)).toEqual(['acceptance-passed', 'security-passed']);
+    expect(github.state.dispatches).toHaveLength(2);
+    pr.labels = [];
+    github.state.reviews = {};
+    await acceptance.schedule(args);
+    expect(github.labels(42)).toEqual([]);
   });
 
   it('does not start final checks by manual dispatch before acceptance or during a repair', async () => {
@@ -1240,6 +1286,11 @@ describe('independent acceptance', () => {
         context: 'gate/security',
         state: result === 'failure' ? 'failure' : 'error'
       });
+      expect(github.labels(42)).toEqual(
+        result === 'failure'
+          ? ['acceptance-passed', 'security-failed']
+          : ['acceptance-passed']
+      );
       expect(state()).toBe('success');
       expect(github.comments(12)[0]).toContain(
         'gh workflow run gate-security.yml'
@@ -1392,10 +1443,19 @@ describe('independent acceptance', () => {
     expect(state()).toBe('error');
     pr.user = { login: 'dev' };
     links.nodes = [];
+    pr.labels = [
+      'metadata-passed',
+      'review-completed',
+      'acceptance-passed',
+      'security-failed',
+      'custom'
+    ].map((name) => ({ name }));
     await acceptance.framework({ ...args, headSha: 'previous' });
     expect(state()).toBe('error');
+    expect(github.labels(42)).toContain('security-failed');
     await acceptance.framework(args);
     expect(state()).toBe('success');
+    expect(github.labels(42)).toEqual(['custom']);
     expect(github.state.statuses[pr.head.sha][0]).toMatchObject({
       context: 'gate/security',
       state: 'success',
@@ -1412,6 +1472,7 @@ describe('independent acceptance', () => {
     await start();
     await acceptance.publish({ ...args, result: report('passed', 'failed') });
     expect(state()).toBe('failure');
+    expect(args.github.labels(42)).toEqual(['acceptance-failed']);
     expect(args.github.comments(42)[0]).toContain('| Scope | failed');
     expect(args.core.outputs.correct).toBe('true');
   });
@@ -1486,6 +1547,7 @@ describe('independent acceptance', () => {
     pr.user = { login: 'dev' };
     await acceptance.schedule({ ...args, retry: true });
     expect(state()).toBe('success');
+    expect(args.github.labels(42)).not.toContain('acceptance-passed');
     expect(args.github.state.dispatches.map((d) => d.workflow_id)).toEqual([
       'gate-security.yml'
     ]);
@@ -1529,6 +1591,7 @@ describe('independent acceptance', () => {
       await start();
       await acceptance.publish({ ...args, result });
       expect(state()).toBe('error');
+      expect(args.github.labels(42)).toEqual([]);
       expect(args.core.outputs.correct).toBeUndefined();
     }
   );

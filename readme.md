@@ -8,7 +8,7 @@ ForgeFlow turns product intent into a GitHub issue, hands approved work to the n
 
 [FACTORY.md](FACTORY.md) defines the operating mode, issue and PR contracts, delegation, lifecycle labels, quality limits and repair budget. Validate it with `npm ci` and `npm run factory:check`. The checked-in mode is **autonomous**: publishing or editing an eligible issue can start a Copilot coding session. Human merge remains separate.
 
-Start with `/forge-onboard` to check repository readiness without changing settings. For a new application, use `/forge-onboard apps/<app>` to [prepare its documentation and check factory compatibility](apps/README.md#onboard-an-existing-app).
+Start with `/forge-onboard` to check repository readiness without changing settings. It previews [managed label changes](docs/intent-to-acceptance.md#repository-labels) for separate approval. For a new application, use `/forge-onboard apps/<app>` to [prepare its documentation and check factory compatibility](apps/README.md#onboard-an-existing-app).
 
 1. **Describe the outcome.** Use `/forge` or a [GitHub form](.github/ISSUE_TEMPLATE) for a feature, bug, documentation change, engineering task or investigation. The skill gathers context, challenges ambiguity and drafts issues for approval. Investigations request findings, not code.
 2. **Review the contract.** Missing fields on typed drafts can be flagged without AI. One triage assessment handles meaning, duplicates, impact, complexity and risk. Policy can authorize trusted, well-scoped work for one `apps/<app>` path, including explicitly allowed medium risk or size. Otherwise resolve questions, plan smaller slices or ask a maintainer to clear blockers and apply the authorization label.
@@ -31,6 +31,23 @@ See [setup, issue format, evidence and recovery](docs/intent-to-acceptance.md). 
 10. **Human approval**: A maintainer reviews the evidence and merges the parent PR.
 
 ### What to review
+
+Read the active PR labels without opening a workflow run:
+
+| Stage | Completed | Failure or action |
+| --- | --- | --- |
+| Metadata | `metadata-passed` | `metadata-failed` |
+| Lint | `lint-passed` | `lint-failed` |
+| Build | `build-passed` | `build-failed` |
+| Tests | `tests-passed` | `tests-failed` |
+| Documentation | `docs-passed` | `docs-failed` |
+| Copilot review | `review-completed` | `review-action-required` |
+| Acceptance | `acceptance-passed` | `acceptance-failed` |
+| Security | `security-passed` | `security-failed` |
+
+`review-completed` means Copilot reviewed this commit, not that a human approved it.
+No result label means no current verdict is displayed, including when a check
+was skipped or a repair is in progress. Trust the commit checks for merge decisions.
 
 Follow the **ForgeFlow delivery** comment on the issue for the current stage and next action. Review the parent PR, including the links to automated repairs and the evidence for each acceptance criterion. A green build alone does not mean the requested outcome was delivered.
 

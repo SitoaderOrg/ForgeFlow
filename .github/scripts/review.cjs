@@ -9,6 +9,7 @@
 // approve the final commit); its comments, like those of any later review, are left to the author.
 
 const path = require('path');
+const { reviewLabels, lateResults } = require('./labels.cjs');
 
 const quality = () => require(path.join(__dirname, 'pr-quality.cjs'));
 const remediation = () => require(path.join(__dirname, 'remediation.cjs'));
@@ -91,13 +92,40 @@ async function addressCopilotReview({ github, context, core, prNumber }) {
 
   const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
   if (pr.state !== 'open') return skip('not-open');
-  if (pr.draft) return skip('draft');
   if (pr.head.repo && pr.head.repo.full_name !== `${owner}/${repo}`) return skip('fork');
   if (pr.labels.some((l) => q.REMEDIATION_LABELS.includes(l.name))) return skip('stacked-pr');
+  const args = { github, context, core, pr };
+  if (pr.draft) {
+    await q.clearResults(args, lateResults);
+    return skip('draft');
+  }
 
   const status = await q.getQualityStatus({ github, context, sha: pr.head.sha });
-  if (!status || status.state !== 'success' || status.revision !== q.revision(pr)) return skip('gates-not-green');
+  if (!status || status.state !== 'success' || status.revision !== q.revision(pr)) {
+    if (!status || status.revision !== q.revision(pr)) await q.clearResults(args);
+    else await q.clearResults(args, lateResults);
+    return skip('gates-not-green');
+  }
   if (status.description?.startsWith('Application gates not applicable:')) return skip('framework-only');
+
+  const openThreads = async () => (await copilotThreads({ github, context, prNumber })).filter(t => !t.resolved && !t.outdated);
+  // A review is not an approval. Only surface action when the automated round
+  // cannot handle the remaining threads; do not spend a second repair attempt.
+  async function showReview(threads, repairing = false) {
+    if (repairing) return q.clearResults(args, lateResults);
+    try {
+      const state = await reviewState(args);
+      const current = state === 'reviewed';
+      const open = (current || state === 'updated') && (threads ?? await openThreads()).length;
+      const desired = open ? reviewLabels[1] : current ? reviewLabels[0] : undefined;
+      const managed = current ? reviewLabels : lateResults;
+      if (!desired && !pr.labels.some(l => managed.includes(l.name))) return;
+      await q.syncLabels({ github, context, core, prNumber, sha: pr.head.sha, rev: status.revision }, managed, desired);
+    } catch (error) {
+      core.warning(`Could not refresh Copilot review labels: ${error.message}`);
+      await q.clearResults(args, reviewLabels);
+    }
+  }
 
   let runs = [];
   try {
@@ -120,11 +148,17 @@ async function addressCopilotReview({ github, context, core, prNumber }) {
     const superseded = (
       await github.paginate(github.rest.pulls.list, { owner, repo, state: 'closed', base: pr.head.ref, per_page: 100 })
     ).filter((p) => [REVIEW_LABEL, remediation().SUPERSEDED_LABEL].every((name) => p.labels.some((l) => l.name === name)));
-    if (attempts - superseded.length >= 1) return skip('already-addressed');
+    if (attempts - superseded.length >= 1) {
+      await showReview(undefined, runs.some(r => !r.conclusion));
+      return skip('already-addressed');
+    }
   }
 
-  const threads = (await copilotThreads({ github, context, prNumber })).filter((t) => !t.resolved && !t.outdated);
-  if (!threads.length) return skip('no-comments');
+  const threads = await openThreads();
+  if (!threads.length) {
+    await showReview(threads);
+    return skip('no-comments');
+  }
 
   const result = await remediation().dispatchRemediation({
     github,
@@ -149,6 +183,7 @@ async function addressCopilotReview({ github, context, core, prNumber }) {
       targetUrl: `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`
     });
   }
+  await showReview(threads, ['dispatched', 'in-progress', 'pending-stacked-pr'].includes(result));
   return { result, comments: threads.length };
 }
 

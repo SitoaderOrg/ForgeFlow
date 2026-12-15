@@ -45,7 +45,7 @@ Navigate to **Settings → Advanced Security** (formerly **Code security and ana
 
 ## 3. GitHub Copilot & AI Access
 
-For issue intake and delivery, follow [ForgeFlow setup](docs/intent-to-acceptance.md#setup) to create the four lifecycle labels, enable Copilot coding agent and code review, and configure the assignment token. These are separate from the inference permissions below.
+For issue intake and delivery, follow [ForgeFlow setup](docs/intent-to-acceptance.md#setup) to provision [managed labels](docs/intent-to-acceptance.md#repository-labels), enable Copilot coding agent and code review, and configure the assignment token. These are separate from the inference permissions below.
 
 All `gh-aw` workflows use GitHub Copilot as their default reasoning engine via GitHub Actions permissions:
 - Ensure the repository belongs to an organization or account with an active **GitHub Copilot** subscription (Copilot Business, Enterprise, or Pro).

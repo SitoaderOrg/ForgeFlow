@@ -1,5 +1,6 @@
 const { approvalFor, blockers, implementation, eligibility, isAgentPR, isReady } = require('./contract.cjs');
 const quality = require('./pr-quality.cjs');
+const labels = require('./labels.cjs');
 const review = require('./review.cjs');
 const delivery = require('./delivery.cjs');
 const { policy } = require('./factory.cjs');
@@ -23,6 +24,9 @@ async function status({ github, context, pr, issue, hash, core }, state, descrip
     ...context.repo, sha: pr.head.sha, context: STATUS, state, description,
     target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
   });
+  await quality.mirrorGate({
+    github, context, core, prNumber: pr.number, sha: pr.head.sha, rev: quality.revision(pr), status: data
+  }, 'acceptance', state, Boolean(issue && hash));
   if (issue) {
     const next = state === 'success' ? 'Wait for the final gate/security check before approval.' :
       state === 'failure' ? 'Inspect the failed rows on the PR. Correct only those failures; no scope expansion.' :
@@ -89,8 +93,17 @@ function matchesAcceptance({ pr, current }, contract) {
 
 async function reconcile({ github, context, core, prNumber, headSha, issue }) {
   const live = await loadPR({ github, context, prNumber, headSha, inspect: true });
-  if (!live || live.current?.state !== 'success') return;
+  if (!live) return;
   const args = { github, context, core, pr: live.pr };
+  if (live.revisionChanged) await quality.clearResults(args);
+  if (!['success', 'failure'].includes(live.current?.state)) return;
+  if (live.current.state === 'failure') {
+    const contract = await contractFor(args);
+    if (!contract?.hash || !live.current.description.endsWith(binding(contract))) {
+      await quality.clearResults(args, [...labels.outcomes('acceptance'), ...labels.securityResults]);
+    }
+    return;
+  }
   const contract = await checkedContract(args);
   const matches = live.frameworkOnly ? !contract && live.current.description === NO_CONTRACT : matchesAcceptance(live, contract);
   if (!matches || live.revisionChanged) {
@@ -107,13 +120,15 @@ async function framework({ github, context, core, prNumber, headSha }) {
   if (pr.state !== 'open' || pr.head.sha !== headSha || pr.base.ref !== context.payload.repository.default_branch) return;
   if (!files.length || pr.changed_files !== files.length) throw new Error('Cannot confirm framework-only diff.');
   const args = { github, context, core, pr };
+  const appChanges = files.some(f => [f.filename, f.previous_filename].some(name => name?.startsWith('apps/')));
+  if (!appChanges) await quality.clearResults(args);
   try {
     await require('./reviewability.cjs').checkPolicyChange({ ...args, files });
   } catch (error) {
     await status(args, 'error', 'Check FACTORY.md and obtain independent human review. Re-run the scope check.');
     throw error;
   }
-  if (files.some(f => [f.filename, f.previous_filename].some(name => name?.startsWith('apps/')))) return;
+  if (appChanges) return;
   const contract = await checkedContract(args);
   if (contract) {
     return status(args, 'error',
@@ -183,12 +198,36 @@ async function accepted(args, description) {
   await dispatchSecurity({ ...args, acceptanceId: String(id) });
 }
 
+// A forced engineering rerun can clear the display without changing the SHA.
+// Restore only evidence still bound to this approval and security handoff.
+async function restoreResults(args, { current, security }) {
+  const { github, context, core, pr } = args;
+  const rev = quality.revision(pr);
+  const results = [];
+  if (!current.description.startsWith(NO_CONTRACT)) results.push(['acceptance', current, labels.passedLabel('acceptance')]);
+  if (security?.description?.includes(`[acceptance ${current.id}]`) && quality.parseRevision(security.description) === rev &&
+      ['success', 'failure'].includes(security.state)) {
+    results.push(['security', security, security.state === 'success' ? labels.passedLabel('security') : labels.failedLabel('security')]);
+  }
+  const missing = results.filter(([, , name]) => !pr.labels.some(l => l.name === name));
+  if (!missing.length || pr.mergeable === false || await review.reviewState(args) !== 'reviewed') return;
+  if (!matchesAcceptance({ pr, current }, await contractFor(args))) return;
+  for (const [gate, status, name] of missing) {
+    await quality.syncLabels({ github, context, core, prNumber: pr.number, sha: pr.head.sha, rev, status }, labels.outcomes(gate), name);
+  }
+}
+
 async function schedule({ github, context, core, prNumber, headSha, retry = false, waitingOnly = false, reviewFailed = false }) {
   const live = await loadPR({ github, context, prNumber, headSha });
   if (!live) return;
   const { pr, current } = live;
   const args = { github, context, core, pr };
   if (current?.state === 'success' && quality.parseRevision(current.description) === quality.revision(pr) && !retry) {
+    try {
+      await restoreResults(args, live);
+    } catch (error) {
+      core.warning(`Could not restore verification labels: ${error.message}`);
+    }
     if (!waitingOnly) return;
     const { security } = live;
     const same = security?.description?.includes(`[acceptance ${current.id}]`);

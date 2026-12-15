@@ -93,6 +93,7 @@ evidence **unverified**, not passed.
 | V09 | Retry before review or acceptance, then repeat delivery of a successful handoff | No early scan. One final run per accepted candidate. The watchdog retries failed dispatch once. | `implementation` |
 | V10 | Change the head, base, review, contract, PR metadata or acceptance during security | Never publish stale success. An interrupted result requires inspection; a manual retry revalidates the candidate. | `implementation` |
 | V11 | Merge a security fix with and without an App token; repeat with no fix | A new commit restarts engineering, review, acceptance and security. A no-op does not restart the cycle. | `relay`, `review`, `pr-pipeline` |
+| V12 | Inspect active PR labels after a skip, repair, dismissed review or revoked approval | Only applicable current results appear. Labels cannot override checks. A resolved thread updates review visibility without another repair. | `gates`, `review`, `implementation`, `pr-quality` |
 
 For hosted rollout, follow the [pilot checklist](intent-to-acceptance.md#first-live-pilot).
 An active workflow registration does not prove the event was allowed to start.
