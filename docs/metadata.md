@@ -40,6 +40,7 @@ new revision. Re-run the gate on the current PR.
   - **PR Description**: The shipped policy requires one `## Summary` with at least 20 characters explaining what changed and why, and one `## Verification` with commands or manual checks and their results. If a check was not run, state what remains unverified and why. Comments, fenced examples, blank sections and placeholders do not count. The gate checks structure, not the truth of the results.
 - **Fail-Fast & Triggering Remediation**:
   - Any failed Metadata gate shows `metadata-failed`. Only repairable title or description issues without budget errors are sent to the fixer.
+  - On a recognized Copilot implementation draft, the gate reports failures but does not dispatch a second writer. Marking the PR ready for review triggers a fresh pipeline check even on the same commit; if findings remain, the normal fixer can run. Human-authored drafts without a Copilot work event keep their usual behavior.
   - Generates an actionable markdown summary table in the Actions Job Summary with instructions for the author.
   - Fails the job and records `gate/metadata: failure`; the other gates still run in parallel, so their findings are reported in the same run.
 

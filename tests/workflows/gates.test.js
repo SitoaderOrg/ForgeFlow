@@ -286,6 +286,27 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     expect(core.failed[0]).toContain('Link the approved issue');
   });
 
+  it('reports unfinished metadata on a native agent draft without starting a second writer until handoff', async () => {
+    const { github, pr } = metadata({ title: '[WIP] Add basket', draft: true });
+    const { owner, repo } = gateContext().repo;
+    pr.head.repo = { full_name: `${owner}/${repo}` };
+    github.rest.issues.listEventsForTimeline = async () => ({
+      data: [
+        {
+          event: 'copilot_work_started',
+          performed_via_github_app: { slug: 'copilot-swe-agent' }
+        }
+      ]
+    });
+    const { core } = await run(github);
+    expect(core.failed[0]).toContain('PR title');
+    expect(dispatched(github, 'fix-metadata.lock.yml')).toHaveLength(0);
+    expect(core.summaryText).toContain('ready for review');
+    pr.draft = false;
+    expect((await run(github)).core.failed[0]).toContain('PR title');
+    expect(dispatched(github, 'fix-metadata.lock.yml')).toHaveLength(1);
+  });
+
   it('checks the full commit list and never asks a metadata fixer to rewrite history', async () => {
     const { github, pr } = metadata();
     pr.commits = 2;
