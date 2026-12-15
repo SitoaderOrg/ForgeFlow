@@ -11,22 +11,21 @@ Rather than relying on brittle line counts or regex filename heuristics, this st
 ```mermaid
 flowchart TD
     PR[PR Created / Synchronized] --> Gate{Source without Markdown in the same app?}
-    Gate -->|No| DoneNoAction
-    Gate -->|Yes, no current exemption| DocAgent[Autonomous Doc Evaluator & Updater\n.github/workflows/fix-docs.md]
-    Gate -->|Current exemption| DoneNoAction
+    Gate -->|No source change or current exemption| DoneNoAction[Not applicable: no result label]
+    Gate -->|Source and docs updated| Passed[docs-passed]
+    Gate -->|Yes, no current exemption| Failed[docs-failed]
+    Failed --> DocAgent[Autonomous Doc Evaluator & Updater\n.github/workflows/fix-docs.md]
     
     DocAgent --> SemanticEval{Semantically Evaluate Diff\nagainst Documentation Criteria}
 
-    SemanticEval -->|Skip: Refactor / Typos / Internal| DoneNoAction[No Docs Needed / Clear 'docs-failed']
-    SemanticEval -->|Docs Already Present| ClearLabel[Clear 'docs-failed' / Exit Cleanly]
-    SemanticEval -->|Docs Missing for Public API/Schema/Logic| ApplyLabel[Apply 'docs-failed' Label]
-
-    ApplyLabel --> AuthorDocs[Draft Idiomatic Markdown & API Usage]
+    SemanticEval -->|Exempt| Exemption[docs-not-required and exact-commit explanation]
+    Exemption --> Gate
+    SemanticEval -->|Docs missing| AuthorDocs[Draft Idiomatic Markdown & API Usage]
     AuthorDocs --> StackedPR[Open Stacked PR on Feature Branch\nTagged: docs-remediation]
 
     StackedPR --> AutoMerge[Auto-Merged into Feature Branch\n.github/workflows/relay.yml\nSquashes commit & posts audit link\nGate clears docs-failed on recheck]
     AutoMerge --> Recheck([Feature Branch Updated & Docs gate re-checked alone])
-    Recheck --> DoneNoAction
+    Recheck --> Gate
 ```
 
 ---

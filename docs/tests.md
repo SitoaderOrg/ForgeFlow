@@ -16,7 +16,8 @@ flowchart TD
     PolyglotDetect -->|Python| RunPytest[pytest / unittest]
     PolyglotDetect -->|Go| RunGo[go test -v -cover]
     PolyglotDetect -->|Rust| RunCargo[cargo test]
-    PolyglotDetect -->|No tests configured| PassClean[Pass Cleanly / Skip]
+    PolyglotDetect -->|No runner for changed code| Unsupported[tests-failed: manual intervention]
+    TestGate -->|Documentation only| Skip[Not applicable: no result label]
 
     RunNpm --> StatusCheck{Tests and coverage meet policy?}
     RunPytest --> StatusCheck

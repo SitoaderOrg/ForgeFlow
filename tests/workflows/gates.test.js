@@ -839,7 +839,9 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
     });
     const { core } = await run(github, { RESULT: 'docs-missing' });
     expect(core.failed[0]).toContain('Documentation drift');
-    await record(github, 'docs', 'failure');
+    await record(github, 'docs', 'failure', {
+      CHECKED_REVISION: core.outputs.revision
+    });
     expect(github.labels(20)).toEqual(['docs-failed']);
     expect(dispatched(github, 'fix-docs.lock.yml')).toHaveLength(1);
   });

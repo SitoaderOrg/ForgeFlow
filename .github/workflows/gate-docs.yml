@@ -133,14 +133,17 @@ jobs:
             const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });
             if (pr.head.sha !== process.env.HEAD_SHA) return core.setFailed('PR changed during drift detection.');
             const { revision } = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/pr-quality.cjs`);
-            core.setOutput('revision', revision(pr));
             let exempt = false;
             if (result === 'docs-missing' && pr.labels.some(l => l.name === 'docs-not-required')) {
               const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: prNumber, per_page: 100 });
               exempt = comments.some(c => c.user?.login === 'github-actions[bot]' &&
                 c.body?.includes(`Docs not required for ${process.env.HEAD_SHA}:`));
-              if (!exempt) await helpers.removeLabel({ github, context, core, prNumber, label: 'docs-not-required' });
+              if (!exempt) {
+                await helpers.removeLabel({ github, context, core, prNumber, label: 'docs-not-required' });
+                pr.labels = pr.labels.filter(l => l.name !== 'docs-not-required');
+              }
             }
+            core.setOutput('revision', revision(pr));
             if (result === 'docs-missing' && !exempt) {
               const status = await helpers.dispatchRemediation({
                 github, context, core, prNumber,
