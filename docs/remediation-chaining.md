@@ -120,7 +120,7 @@ of one full pipeline per repair round.
 | Tests & Coverage (`gate/tests`) | `tests-failed` | `fix-tests.lock.yml` | Stacked PR (`tests-remediation`) |
 | Security — CodeQL (`gate/security`) | `codeql-alert` | `fix-codeql.lock.yml` | Stacked PR (`security-remediation`) |
 | Security — Dependency Review (`gate/security`) | `dependency-alert` | `fix-dependencies.lock.yml` | Stacked PR (`security-remediation`) |
-| Documentation Drift (`gate/docs`) | `docs-failed` | `fix-docs.lock.yml` | Stacked PR (`docs-remediation`) or `docs-not-required` decision |
+| Documentation Drift (`gate/docs`) | `docs-failed` | `fix-docs.lock.yml` | Stacked Markdown-only PR (`docs-remediation`) for a mismatch found by the read-only [Docs assessment](docs-drift.md) |
 | — (Copilot code review, after engineering passed) | — | `fix-review-comments.lock.yml` | One stacked PR (`review-remediation`) for all comments; re-checks **every** gate |
 
 The build gate (`gate/build`) has no agent: a broken build sets `build-failed` and fails
@@ -187,7 +187,7 @@ from the findings, never by adding a result label.
   it skips, and a dispatched run re-dispatches itself on the new head.
 - **Metadata repairs**: a verdict cannot reuse green Metadata and Docs results for
   a different branch, title, body or decision label. They are re-checked by the next relay
-  or watchdog, so a PR metadata or `docs-not-required` repair is not lost when its relay run is
+  or watchdog, so a PR metadata repair is not lost when its relay run is
   replaced in the relay's concurrency queue.
 - **Repair scope**: before marking a draft ready, the relay checks the live contract
   when applicable, the complete parent and repair file lists (both sides of renames),

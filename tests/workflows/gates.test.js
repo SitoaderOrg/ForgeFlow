@@ -709,38 +709,42 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
   const detect = getScript(
     'gate-docs.yml',
     'docs-drift',
-    'Detect Documentation Drift'
+    'Identify affected apps'
   );
   const a = 'apps/a/src/game.js';
   const b = 'apps/b/src/clock.py';
   const guide = 'apps/a/docs/product.md';
   const readme = 'apps/b/README.md';
   it.each([
-    [[guide], 'no-source-changes', ''],
+    [[guide], ['a']],
     [
       ['apps/a/game.test.js', 'apps/a/test_clock.py', 'apps/a/vite.config.ts'],
-      'no-source-changes',
-      ''
+      ['a']
     ],
-    [[a, guide], 'docs-present', ''],
-    [[a, readme, 'docs/framework.md'], 'docs-missing', a],
-    [[a, b, guide], 'docs-missing', b],
-    [[a, b, guide, readme], 'docs-present', ''],
+    [[a, guide], ['a']],
+    [
+      [a, readme, 'docs/framework.md'],
+      ['a', 'b']
+    ],
+    [
+      ['apps/a/package.json', 'apps/b/options.yml'],
+      ['a', 'b']
+    ],
+    [['docs/framework.md'], []],
     [
       [{ filename: b, previous_filename: a, status: 'renamed' }, readme],
-      'docs-missing',
-      a
+      ['a', 'b']
     ],
     [
       [
         { filename: a, status: 'removed' },
         { filename: guide, status: 'removed' }
       ],
-      'docs-missing',
-      a
+      ['a']
     ]
-  ])('checks each affected app for %j', async (paths, result, source) => {
+  ])('requires evidence for every affected app for %j', async (paths, apps) => {
     const { github, pr } = world();
+    pr.base.sha = 'b'.repeat(40);
     pr.changed_files = paths.length;
     github.rest.pulls.listFiles = async () => ({
       data: paths.map((p) => (typeof p === 'string' ? { filename: p } : p))
@@ -749,19 +753,20 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
       github,
       env: { PR_NUMBER: '20', HEAD_SHA: pr.head.sha }
     });
-    expect(core.outputs).toMatchObject({ result, source });
+    expect(JSON.parse(core.outputs.apps)).toEqual(apps);
   });
 
   it('rejects truncated file lists', async () => {
     const { github, pr } = world();
     pr.changed_files = 2;
+    pr.base.sha = 'b'.repeat(40);
     github.rest.pulls.listFiles = async () => ({ data: [{ filename: guide }] });
     const { core } = await runScript(detect, {
       github,
       env: { PR_NUMBER: '20', HEAD_SHA: pr.head.sha }
     });
     expect(core.failed[0]).toContain('diff');
-    expect(core.outputs.result).toBeUndefined();
+    expect(core.outputs.apps).toBeUndefined();
   });
 
   const script = getScript(
@@ -769,104 +774,163 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
     'docs-drift',
     'Evaluate Gate & Trigger Documentation Agent'
   );
-  const run = (github, env) =>
-    runScript(script, {
-      github,
-      context: gateContext(),
-      env: {
-        PR_NUMBER: '20',
-        HEAD_REF: BRANCH,
-        HEAD_SHA: github.pr(20).head.sha,
-        SOURCE_FILES: 'src/app.js\nsrc/util.js',
-        DOC_FILES: '',
-        ...env
-      }
-    });
+  const base = 'a'.repeat(40);
+  const accurate = {
+    app: 'a',
+    outcome: 'accurate',
+    guide,
+    evidence: 'Setup shows the renamed option.'
+  };
+  const gap = {
+    app: 'b',
+    outcome: 'drift',
+    evidence: 'The install guide still tells users to pass --old.'
+  };
+  function scenario() {
+    const { github, pr } = world({ labels: ['docs-not-required'] });
+    pr.head.repo = { full_name: 'octo/demo' };
+    pr.base.sha = base;
+    github.rest.repos.getContent = vi
+      .fn()
+      .mockResolvedValue({ data: { type: 'file' } });
+    const dir = tmp();
+    fs.mkdirSync(path.join(dir, 'docs-assessment'));
+    const env = {
+      PR_NUMBER: '20',
+      HEAD_REF: BRANCH,
+      HEAD_SHA: pr.head.sha,
+      BASE_SHA: base,
+      RUNNER_TEMP: dir,
+      APPS: '["a","b"]'
+    };
+    const assess = (apps, extra = {}) => {
+      const message = JSON.stringify({
+        apps,
+        head: env.HEAD_SHA,
+        base,
+        ...extra
+      });
+      fs.writeFileSync(
+        path.join(dir, 'docs-assessment', 'docs-evidence.json'),
+        JSON.stringify({ items: [{ type: 'noop', message }] })
+      );
+      return runScript(script, { github, env });
+    };
+    return { github, pr, env, assess };
+  }
 
-  it('never clears drift when detection returned no decision', async () => {
-    const { github } = world({ labels: ['docs-required'] });
-    const { core } = await run(github, { RESULT: '' });
-    expect(core.failed[0]).toContain('decision');
-    expect(github.labels(20)).toEqual(['docs-required']);
+  it('correlates evidence to the exact trusted dispatch, never the latest run', async () => {
+    const { github, env } = scenario();
+    const launch = () =>
+      runScript(
+        getScript(
+          'gate-docs.yml',
+          'docs-drift',
+          'Request read-only documentation assessment'
+        ),
+        { github, env }
+      );
+    github.rest.actions.createWorkflowDispatch = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { workflow_run_id: 123 } })
+      .mockResolvedValueOnce({ data: null });
+    expect((await launch()).core.outputs.run_id).toBe('123');
+    expect(github.rest.actions.createWorkflowDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workflow_id: 'gate-docs-assessment.lock.yml',
+        ref: 'main',
+        return_run_details: true,
+        inputs: { pr_number: '20', head_sha: env.HEAD_SHA, base_sha: base }
+      })
+    );
+    expect((await launch()).core.failed[0]).toContain('unavailable');
   });
 
-  it('fails and dispatches the docs fixer when docs are missing', async () => {
-    const { github } = world();
-    const { core } = await run(github, { RESULT: 'docs-missing' });
+  it('dispatches only the cited mismatch even with a legacy exemption', async () => {
+    const { github, env, assess } = scenario();
+    const { core } = await assess([accurate, gap]);
     expect(core.failed[0]).toContain('Documentation drift');
     await record(github, 'docs', 'failure', { NOT_APPLICABLE: 'true' });
-    expect(github.labels(20)).toEqual(['docs-failed']);
+    expect(github.labels(20)).toContain('docs-failed');
     const [d] = dispatched(github, 'fix-docs.lock.yml');
-    expect(d.inputs.findings).toContain('src/app.js');
-    expect(core.summaryText).toContain('docs-not-required');
+    expect(d.inputs.findings).toBe(
+      `Assessed head: ${env.HEAD_SHA}\nb (drift): ${gap.evidence}`
+    );
   });
 
-  it('accepts the agent decision docs-not-required and clears docs-required', async () => {
-    const { github } = world({
-      labels: ['docs-required', 'docs-not-required']
-    });
-    github.rest.issues.listComments = async () => ({
-      data: [
-        {
-          user: { login: 'github-actions[bot]' },
-          body: `Docs not required for ${github.pr(20).head.sha}: internal only`
-        }
-      ]
-    });
-    const { core } = await run(github, { RESULT: 'docs-missing' });
+  it('passes a private refactor and an already accurate guide without dispatching', async () => {
+    const { github, env, assess } = scenario();
+    const { core } = await assess([
+      accurate,
+      {
+        app: 'b',
+        outcome: 'not-needed',
+        evidence: 'Private helper rename; public usage and setup unchanged.'
+      }
+    ]);
     expect(core.failed).toEqual([]);
-    await record(github, 'docs', 'success', { NOT_APPLICABLE: 'true' });
-    expect(github.labels(20)).toEqual(['docs-not-required']);
+    expect(github.rest.repos.getContent).toHaveBeenCalledWith(
+      expect.objectContaining({ ref: env.HEAD_SHA, path: guide })
+    );
     expect(github.state.dispatches).toEqual([]);
-    expect(core.summaryText).toContain(
-      'determined no documentation is required'
-    );
+    expect(core.summaryText).toContain(guide);
+    expect(core.summaryText).toContain('Private helper');
   });
 
-  it('does not reuse an exemption on a new head or trust a copied comment', async () => {
-    const { github, pr } = world({ labels: ['docs-not-required'] });
-    github.rest.issues.listComments = async () => ({
-      data: [
-        {
-          user: { login: 'github-actions[bot]' },
-          body: 'Docs not required for old: internal only'
-        },
-        {
-          user: { login: 'contributor' },
-          body: `Docs not required for ${pr.head.sha}: copied`
-        }
-      ]
-    });
-    const { core } = await run(github, { RESULT: 'docs-missing' });
-    expect(core.failed[0]).toContain('Documentation drift');
-    await record(github, 'docs', 'failure', {
-      CHECKED_REVISION: core.outputs.revision
-    });
-    expect(github.labels(20)).toEqual(['docs-failed']);
-    expect(dispatched(github, 'fix-docs.lock.yml')).toHaveLength(1);
+  it('blocks unavailable evidence instead of passing or fixing a partial report', async () => {
+    const { github, assess } = scenario();
+    const { core } = await assess([
+      {
+        app: 'a',
+        outcome: 'unverified',
+        evidence: 'Could not read the app guide.'
+      },
+      gap
+    ]);
+    expect(core.failed[0]).toContain('unverified');
+    for (const rows of [
+      [gap],
+      [gap, gap],
+      [accurate, { ...gap, outcome: 'pass' }],
+      [{ ...accurate, guide: readme }, gap]
+    ]) {
+      await expect(assess(rows)).rejects.toThrow();
+    }
+    await expect(assess([accurate, gap], { head: 'old' })).rejects.toThrow(
+      'revision'
+    );
+    await expect(assess([accurate, gap], { base: 'old' })).rejects.toThrow(
+      'revision'
+    );
+    expect(github.state.dispatches).toEqual([]);
   });
 
-  it.each([
-    ['docs-present', 'Documentation updated alongside code'],
-    ['no-source-changes', 'No application source changes']
-  ])('passes when the result is %s', async (result, text) => {
-    const { github } = world({ labels: ['docs-required'] });
-    const { core } = await run(github, {
-      RESULT: result,
-      DOC_FILES: 'README.md'
-    });
-    expect(core.failed).toEqual([]);
-    await record(github, 'docs', 'success', {
-      NOT_APPLICABLE: String(result !== 'docs-present')
-    });
-    expect(github.labels(20)).toEqual(
-      result === 'docs-present' ? ['docs-passed'] : []
+  it('does not trust an accurate verdict pointing to a directory or an unreadable guide', async () => {
+    const { github, assess } = scenario();
+    github.rest.repos.getContent
+      .mockResolvedValueOnce({ data: [] })
+      .mockRejectedValueOnce(new Error('Guide not found'));
+    expect((await assess([accurate, gap])).core.failed[0]).toContain(
+      'cited guide is not a file'
     );
-    expect(core.summaryText).toContain(text);
+    await expect(assess([accurate, gap])).rejects.toThrow('Guide not found');
+    expect(github.state.dispatches).toEqual([]);
+  });
+
+  it('does not act on a superseded head or repair a same-named branch in the wrong repo', async () => {
+    const { github, pr, env, assess } = scenario();
+    pr.head.sha = 'new';
+    expect((await assess([accurate, gap])).core.failed[0]).toContain(
+      'PR changed'
+    );
+    pr.head.sha = env.HEAD_SHA;
+    pr.head.repo.full_name = 'fork/demo';
+    expect((await assess([accurate, gap])).core.failed[0]).toContain('fork');
+    expect(github.state.dispatches).toEqual([]);
   });
 
   it('waits for an open stacked docs PR', async () => {
-    const { github } = world();
+    const { github, assess } = scenario();
     github.state.pulls.push(
       makePR({
         number: 22,
@@ -875,9 +939,9 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
         labels: ['doc-remediation']
       })
     );
-    const { core } = await run(github, { RESULT: 'docs-missing' });
+    const { core } = await assess([accurate, gap]);
     expect(github.state.dispatches).toEqual([]);
-    expect(core.summaryText).toContain('**pending-stacked-pr**');
+    expect(core.failed[0]).toContain('pending-stacked-pr');
     expect(core.failed).toHaveLength(1);
   });
 });
@@ -1343,7 +1407,10 @@ describe('gate workflows: per-gate status and verdict', () => {
       expect(record.env).toEqual(
         expect.objectContaining({
           HEAD_SHA: '${{ inputs.head_sha || github.sha }}',
-          GATE_RESULT: '${{ job.status }}'
+          GATE_RESULT:
+            gate === 'docs'
+              ? "${{ job.status == 'failure' && steps.decision.outputs.drift != 'true' && 'unverified' || job.status }}"
+              : '${{ job.status }}'
         })
       );
       expect(record.with.script).toContain(`gate: '${gate}'`);

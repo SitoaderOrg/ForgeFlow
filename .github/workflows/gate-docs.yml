@@ -66,41 +66,7 @@ jobs:
             core.setOutput('head_sha', process.env.HEAD_SHA || pr.head.sha);
             core.setOutput('base_ref', process.env.BASE_REF || pr.base.ref);
 
-      - name: Detect Documentation Drift
-        id: drift
-        uses: actions/github-script@v7
-        env:
-          PR_NUMBER: ${{ inputs.pr_number }}
-          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-        with:
-          script: |
-            const params = { ...context.repo, pull_number: Number(process.env.PR_NUMBER) };
-            const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 });
-            const { data: pr } = await github.rest.pulls.get(params);
-            if (!files.length || files.length !== pr.changed_files || pr.head.sha !== process.env.HEAD_SHA) {
-              return core.setFailed('Cannot confirm the current documentation diff.');
-            }
-            const docs = [];
-            const source = [];
-            for (const { filename, previous_filename, status } of files) {
-              if (status !== 'removed' && /^apps\/[^/]+\/.+\.md$/i.test(filename)) docs.push(filename);
-              // A move or removal can also change the source app's public interface.
-              for (const path of [filename, previous_filename]) {
-                const relative = /^apps\/[^/]+\/(.+)$/.exec(path)?.[1];
-                if (!relative || !/\.(js|jsx|ts|tsx|mjs|cjs|py|go|java|kt|cs|rb|rs|php|swift|c|cpp|h|hpp)$/.test(relative)) continue;
-                if (/(^|\/)(tests?|spec|__tests__)\/|\.(test|spec|config)\.[a-z]+$|_test\.go$|(^|\/)test_[^/]+\.py$/.test(relative)) continue;
-                source.push(path);
-              }
-            }
-            const app = path => path.split('/')[1];
-            const documented = new Set(docs.map(app));
-            const missing = source.filter(path => !documented.has(app(path)));
-            core.setOutput('source', missing.join('\n'));
-            core.setOutput('docs', docs.join('\n'));
-            core.setOutput('result', !source.length ? 'no-source-changes' : missing.length ? 'docs-missing' : 'docs-present');
-
       - name: Checkout shared scripts
-        if: always()
         uses: actions/checkout@v4
         with:
           sparse-checkout: |
@@ -109,9 +75,75 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
           path: .gate-scripts
-      - if: always()
-        working-directory: .gate-scripts
+      - working-directory: .gate-scripts
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Identify affected apps
+        id: scope
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha || github.sha }}
+        with:
+          script: |
+            const params = { ...context.repo, pull_number: Number(process.env.PR_NUMBER) };
+            const { data: before } = await github.rest.pulls.get(params);
+            const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 });
+            const { data: pr } = await github.rest.pulls.get(params);
+            if (pr.state !== 'open' || !files.length || files.length !== pr.changed_files || !pr.base.sha ||
+                pr.base.sha !== before.base.sha || before.head.sha !== pr.head.sha || pr.head.sha !== process.env.HEAD_SHA) {
+              return core.setFailed('Cannot confirm the current documentation diff.');
+            }
+            const { affectedApps } = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/docs-assessment.cjs`);
+            core.setOutput('apps', JSON.stringify(affectedApps(files)));
+            core.setOutput('base_sha', pr.base.sha);
+
+      - name: Request read-only documentation assessment
+        id: assessment
+        if: steps.scope.outputs.apps != '[]'
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+          BASE_SHA: ${{ steps.scope.outputs.base_sha }}
+        with:
+          script: |
+            const { data } = await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'gate-docs-assessment.lock.yml', ref: context.payload.repository.default_branch,
+              return_run_details: true, inputs: {
+                pr_number: process.env.PR_NUMBER, head_sha: process.env.HEAD_SHA, base_sha: process.env.BASE_SHA
+              }
+            });
+            if (!Number.isSafeInteger(data?.workflow_run_id) || data.workflow_run_id <= 0) {
+              return core.setFailed('Documentation unverified: assessment run ID unavailable.');
+            }
+            core.info(`Documentation assessment: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${data.workflow_run_id}`);
+            core.setOutput('run_id', data.workflow_run_id);
+
+      - name: Wait for the requested assessment
+        if: steps.assessment.outputs.run_id
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.assessment.outputs.run_id }}
+        run: |
+          while true; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq 'if .status == "completed" then .conclusion else "pending" end')
+            case "$state" in
+              success) break ;;
+              pending) sleep 20 ;;
+              *) echo "::error::Documentation unverified: assessment run $RUN_ID ended with $state."; exit 1 ;;
+            esac
+          done
+
+      - name: Download evidence from that run only
+        if: steps.assessment.outputs.run_id
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          run-id: ${{ steps.assessment.outputs.run_id }}
+          github-token: ${{ github.token }}
+          name: docs-evidence
+          path: ${{ runner.temp }}/docs-assessment
 
       - name: Evaluate Gate & Trigger Documentation Agent
         id: decision
@@ -120,57 +152,48 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_REF: ${{ steps.pr.outputs.head_ref }}
           HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-          RESULT: ${{ steps.drift.outputs.result }}
-          SOURCE_FILES: ${{ steps.drift.outputs.source }}
-          DOC_FILES: ${{ steps.drift.outputs.docs }}
+          BASE_SHA: ${{ steps.scope.outputs.base_sha }}
+          APPS: ${{ steps.scope.outputs.apps }}
         with:
           script: |
             const helpers = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/remediation.cjs`);
             const prNumber = Number(process.env.PR_NUMBER);
-            const result = process.env.RESULT;
-            if (!['no-source-changes', 'docs-present', 'docs-missing'].includes(result)) {
-              return core.setFailed('Missing or invalid documentation decision.');
+            const apps = JSON.parse(process.env.APPS);
+            const { parseEvidence } = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/docs-assessment.cjs`);
+            const rows = apps.length ? parseEvidence(
+              require('fs').readFileSync(`${process.env.RUNNER_TEMP}/docs-assessment/docs-evidence.json`, 'utf8'),
+              { apps, head: process.env.HEAD_SHA, base: process.env.BASE_SHA }
+            ) : [];
+            for (const row of rows.filter(r => r.outcome === 'accurate')) {
+              const { data } = await github.rest.repos.getContent({
+                ...context.repo, path: row.guide, ref: process.env.HEAD_SHA
+              });
+              if (data.type !== 'file') return core.setFailed('Documentation unverified: cited guide is not a file.');
             }
-
             const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });
-            if (pr.head.sha !== process.env.HEAD_SHA) return core.setFailed('PR changed during drift detection.');
+            if (pr.state !== 'open' || pr.head.sha !== process.env.HEAD_SHA || pr.base.sha !== process.env.BASE_SHA ||
+                pr.head.ref !== process.env.HEAD_REF) return core.setFailed('PR changed during documentation assessment. Re-run the gate.');
             const { revision } = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/pr-quality.cjs`);
-            let exempt = false;
-            if (result === 'docs-missing' && pr.labels.some(l => l.name === 'docs-not-required')) {
-              const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: prNumber, per_page: 100 });
-              exempt = comments.some(c => c.user?.login === 'github-actions[bot]' &&
-                c.body?.includes(`Docs not required for ${process.env.HEAD_SHA}:`));
-              if (!exempt) {
-                await helpers.removeLabel({ github, context, core, prNumber, label: 'docs-not-required' });
-                pr.labels = pr.labels.filter(l => l.name !== 'docs-not-required');
-              }
-            }
             core.setOutput('revision', revision(pr));
-            if (result === 'docs-missing' && !exempt) {
+            const describe = row => `${row.app} (${row.outcome}): ${row.outcome === 'accurate' ? row.guide + ': ' : ''}${row.evidence}`;
+            const escape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            await core.summary.addRaw(`### Docs assessment for ${pr.head.sha}\n\n<pre>${escape(rows.map(describe).join('\n') || 'No affected apps.')}</pre>\n`).write();
+            if (rows.some(r => r.outcome === 'unverified')) return core.setFailed('Documentation unverified; inspect the evidence and re-run. No repair dispatched.');
+            const gaps = rows.filter(r => r.outcome === 'drift');
+            if (gaps.length) {
+              core.setOutput('drift', 'true');
+              if (pr.head.repo?.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
+                return core.setFailed('Documentation drift: fix the fork manually.');
+              }
               const status = await helpers.dispatchRemediation({
                 github, context, core, prNumber,
                 headRef: process.env.HEAD_REF,
                 workflow: 'fix-docs.lock.yml',
                 stackedLabel: 'docs-remediation',
-                findings: `Source files changed without any Markdown documentation updates:\n${process.env.SOURCE_FILES}`
+                findings: `Assessed head: ${pr.head.sha}\n${gaps.map(describe).join('\n')}`
               });
-              await core.summary.addRaw(
-                '### ❌ Documentation Drift Detected\n\n' +
-                'Application code changed without documentation:\n\n```\n' + process.env.SOURCE_FILES + '\n```\n\n' +
-                `> 📚 **Autonomous Remediation**: Docs fixer dispatch status: **${status}**. ` +
-                (status === 'disabled' ? 'Update the documentation manually.\n' :
-                  'The agent semantically evaluates the diff and either opens a stacked docs PR or marks the PR `docs-not-required`.\n')
-              ).write();
-              core.setFailed('Documentation drift: source code changed without documentation updates.');
-              return;
+              return core.setFailed(`Documentation drift: see the cited gaps. Docs fixer: ${status}.`);
             }
-
-            const reason = {
-              'no-source-changes': 'No application source changes detected.',
-              'docs-present': `Documentation updated alongside code:\n\n\`\`\`\n${process.env.DOC_FILES}\n\`\`\``,
-              'docs-missing': 'The docs fixer determined no documentation is required (`docs-not-required`).'
-            }[result];
-            await core.summary.addRaw(`### ✅ Gate: Docs drift passed\n\n${reason}\n`).write();
 
       - name: Record gate result
         if: always() && steps.pr.outcome == 'success'
@@ -178,9 +201,9 @@ jobs:
         env:
           PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_SHA: ${{ inputs.head_sha || github.sha }}
-          GATE_RESULT: ${{ job.status }}
+          GATE_RESULT: ${{ job.status == 'failure' && steps.decision.outputs.drift != 'true' && 'unverified' || job.status }}
           CHECKED_REVISION: ${{ steps.decision.outputs.revision }}
-          NOT_APPLICABLE: ${{ steps.drift.outputs.result != 'docs-present' }}
+          NOT_APPLICABLE: ${{ steps.scope.outputs.apps == '[]' }}
         with:
           script: |
             const quality = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/pr-quality.cjs`);

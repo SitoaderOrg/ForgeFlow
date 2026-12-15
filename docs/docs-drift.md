@@ -1,83 +1,25 @@
-# Step 6: Semantic Documentation Evaluator & Autonomous Updater
+# What the Docs gate checks
 
-Documentation drift is fundamentally semantic: a shell script cannot discern whether newly introduced code represents public interface changes, complex business logic, or trivial private refactoring. 
+The Docs gate asks whether the affected apps' guides still describe the behavior
+of this PR. Editing an unrelated README is not proof; a correct guide need not
+be edited just to make the gate pass.
 
-Rather than relying on brittle line counts or regex filename heuristics, this step delegates documentation evaluation to a specialized **GitHub Agentic Workflow (`.github/workflows/fix-docs.md`)** that semantically comprehends code changes and authors missing documentation in a stacked pull request.
+[`gate-docs.yml`](../.github/workflows/gate-docs.yml) checks the complete PR
+file list, including both sides of moves. For any app change (including config,
+dependencies or docs alone), it requests a read-only
+[assessment](../.github/workflows/gate-docs-assessment.md) on the trusted default branch.
+The assessor reads the diff and relevant guides at the requested revision. The
+gate waits for that specific run and checks its evidence against the current
+base, head and affected apps. Its Actions summary shows the reason for each app.
 
----
+| What the assessor finds | What happens |
+| --- | --- |
+| No documentation needed: a private helper changed, but usage and setup did not. | Pass with the reason. No fixer runs. |
+| Documentation is accurate: the relevant guide already describes the API correctly. | Pass with the path and section or example, even when the guide itself did not change. |
+| Documentation is stale or missing: a renamed option is still shown under its old name. | Fail with the mismatch. If repairs are enabled and budget remains, the [docs fixer](../.github/workflows/fix-docs.md) proposes an in-scope Markdown-only repair. Reassess the updated PR after the repair lands. |
+| Unverified: the report is missing, a guide cannot be read, or the PR changed during assessment. | Do not pass or dispatch a speculative repair. Inspect the failed step, resolve missing evidence and rerun the gate on the current head. |
 
-## Architecture Overview
-
-```mermaid
-flowchart TD
-    PR[PR Created / Synchronized] --> Gate{Source without Markdown in the same app?}
-    Gate -->|No source change or current exemption| DoneNoAction[Not applicable: no result label]
-    Gate -->|Source and docs updated| Passed[docs-passed]
-    Gate -->|Yes, no current exemption| Failed[docs-failed]
-    Failed --> DocAgent[Autonomous Doc Evaluator & Updater\n.github/workflows/fix-docs.md]
-    
-    DocAgent --> SemanticEval{Semantically Evaluate Diff\nagainst Documentation Criteria}
-
-    SemanticEval -->|Exempt| Exemption[docs-not-required and exact-commit explanation]
-    Exemption --> Gate
-    SemanticEval -->|Docs missing| AuthorDocs[Draft Idiomatic Markdown & API Usage]
-    AuthorDocs --> StackedPR[Open Stacked PR on Feature Branch\nTagged: docs-remediation]
-
-    StackedPR --> AutoMerge[Auto-Merged into Feature Branch\n.github/workflows/relay.yml\nSquashes commit & posts audit link\nGate clears docs-failed on recheck]
-    AutoMerge --> Recheck([Feature Branch Updated & Docs gate re-checked alone])
-    Recheck --> Gate
-```
-
----
-
-## 1. Documentation Decision Criteria
-
-The agent evaluates changes flagged by the per-app pre-check:
-
-### ✅ Document These:
-- **Public APIs & Interfaces**: Exported functions, classes, interfaces, or HTTP/REST endpoints.
-- **Complex Logic & Calculations**: Complex algorithms, non-obvious business rules, or mathematical formulas.
-- **Architectural & Workflow Changes**: New CI/CD steps, state machines, or orchestrations.
-- **Breaking Changes**: Changed function signatures, renamed parameters, or modified contracts.
-- **New Dependencies & Integrations**: Added third-party packages, SDKs, or cloud services.
-- **Security & Auth Models**: Permission changes, cryptographic rules, or authentication changes.
-- **Database Schemas & Data Models**: Database migrations, entity models, or schema updates.
-
-### ❌ Skip These (No Documentation Required):
-- Minor refactorings, style updates, or lint fixes.
-- Private internal helpers with straightforward implementation.
-- Trivial typo fixes, comments, or variable renaming.
-- Pure code moves or imports reorganization without behavior changes.
-- Patch-level dependency bumps.
-
----
-
-## 2. Autonomous Documentation Updater (`.github/workflows/fix-docs.md`)
-
-- **Documentation Drift Gate (`.github/workflows/gate-docs.yml`)**:
-  - Checks the complete PR file list per app. Source removals and both sides of moves count. Only non-deleted Markdown in the same app counts as a documentation update. Changing app B's README cannot satisfy app A. This checks presence, not relevance.
-  - Otherwise fails with `docs-failed` and dispatches the documentation agent with the list of undocumented source files.
-  - An exemption needs `docs-not-required` and an Actions bot comment starting with `Docs not required for <full head SHA>:`. A new push needs a fresh decision. An incomplete file list or missing decision output fails the gate.
-- **Autonomous Execution**:
-  - Dispatched by the drift gate (`workflow_dispatch` with `pr_number`/`findings`).
-  - Comprehends whether docs are required; if not, applies `docs-not-required` so the gate passes on the next run.
-  - If required, writes documentation matching project conventions (`README.md`, `docs/`) and proposes changes in a stacked PR.
-  - For an exemption, records `docs-not-required` with an exact-commit explanation. The gate owns result labels. An exemption or no source changes shows neither `docs-passed` nor `docs-failed`.
-- **🔒 Strict Guardrail: Documentation Files Only**:
-  - The agent is **strictly prohibited from touching application code, business logic, tests, or build configuration**.
-  - It only authors or modifies Markdown documentation files.
-- **Stacked Pull Request**:
-  - Generates all documentation changes in a single stacked pull request targeting the author's feature branch.
-  - Leaves a parent PR comment directing the author to review and merge the doc updates.
-1. **Analyze Diff & Public APIs**: Identifies newly added functions, exported types, configuration options, or CLI flags.
-2. **Discover Existing Structure**: Discovers project documentation style in `README.md` or `docs/`.
-3. **Draft Idiomatic Markdown**:
-   - Usage examples and runnable snippets.
-   - Parameter tables and return type contracts.
-   - Behavior and architecture descriptions.
-4. **🔒 Strict Guardrail: Documentation Files Only**:
-   - The agent is **strictly prohibited from touching application code, business logic, tests, or build configuration**.
-   - It only authors or modifies Markdown documentation files.
-5. **Stacked Pull Request**:
-   - Generates all documentation changes in a single stacked pull request targeting the author's feature branch.
-   - Leaves a comment on the parent PR directing the author to review and merge the doc updates.
+Every affected app must be accounted for. If any app is unverified, the gate
+does not dispatch repairs for a partial report. Framework-only changes are not
+app assessments. Legacy `docs-not-required` labels and comments do not bypass
+verification. See [repair budgets and rechecks](remediation-chaining.md).

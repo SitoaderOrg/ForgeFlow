@@ -56,7 +56,7 @@ function catalog() {
     [reviewLabels[1], orange, 'Copilot review needs attention or has unresolved feedback'],
     [alerts[0], red, 'CodeQL reported findings on this PR'],
     [alerts[1], red, 'Dependency Review reported findings on this PR'],
-    [docsExemption, blue, 'Documentation exemption; requires evidence on this commit'],
+    [docsExemption, blue, 'Legacy documentation decision; does not bypass the Docs gate'],
     ...repairs.map(name => [name, purple, `Stacked ${name.split('-')[0]} repair handled by the ForgeFlow relay`]),
     [blocked, orange, 'A stacked repair needs human intervention'],
     [superseded, purple, 'The relay closed this stale repair and requested a recheck']

@@ -29,7 +29,7 @@ After assignment, Copilot opens a pull request. Engineering checks, code review,
 2. **Linters & Static Formatters**: Prettier, ESLint, Stylelint, `gofmt` (runs standard linters).
 3. **Build Verification**: Runs recognized build or compilation commands in changed apps. Confirm the actual commands during onboarding.
 4. **Automated Testing & Coverage**: Runs supported app test suites. Test selection and coverage enforcement depend on the runner; the configured coverage target defaults to 80%.
-5. **Documentation drift**: Detects application changes without corresponding documentation.
+5. **Documentation drift**: Checks whether each affected app's guides still describe its actual behavior.
 6. **Repair and recheck**: The [relay](docs/remediation-chaining.md) merges only eligible, in-scope repairs into the feature branch. Targeted checks save time during repairs, but `pr-quality` requires all five checks on the same commit.
 7. **Copilot review**: Review the current head. One automatic repair round per PR addresses comments in a single stacked PR.
 8. **Acceptance**: `gate/acceptance` verifies approved criteria, scope, maintainability and the review guide. A demonstrated mismatch can trigger one correction request on a Copilot PR.
@@ -106,7 +106,7 @@ Workflow files and names share a role prefix, so the Actions sidebar groups them
 - **Gate: Tests & coverage (`gate-tests.yml`)**: Polyglot test runner with policy-defined coverage where supported, run inside each changed app in `apps/<app>/` (reusable; also `workflow_dispatch`).
 - **Gate: Security (`gate-security.yml`)**: Dispatched on the default branch for the reviewed and accepted head. [Configure the native check threshold and required statuses](prereqs.md) before rollout.
 - **Scan: CodeQL (`scan-codeql.yml`)**: The repository's only CodeQL configuration (GitHub's default setup stays disabled). Analyzes the PR head for the security gate and uploads the results to the PR; also scans `main` on push and weekly.
-- **Gate: Docs drift (`gate-docs.yml`)**: Fails when application code under `apps/` changes without Markdown documentation in that app, unless the doc agent recorded `docs-not-required` (reusable; also `workflow_dispatch`).
+- **Gate: Docs drift (`gate-docs.yml`)**: Checks the PR diff against each affected app's guides. Only a specific documentation mismatch triggers a docs repair; unavailable evidence blocks the gate without a repair. See [Docs gate outcomes](docs/docs-drift.md).
 - **PR scope / Auto Label**: `pr-scope.yml` signals updates targeting `main` without a checkout or token permissions. `auto-label.yml` runs on the default branch, verifies the current PR, adds path labels without removing manual labels, and reports application checks as not applicable only for verified framework-only work without an implementation contract.
 - **Review: request (`review-request.yml`)**: Requests review when engineering passes on a new head, hands the first review's comments to the fixer and posts a consolidated summary.
 - **Review: Copilot intake (`review-intake.yml`)**: When Copilot submits a review, hands all of its open comments to the review-comments fixer in one batch (see [Copilot review comments](docs/remediation-chaining.md#copilot-review-comments)).
@@ -128,7 +128,7 @@ validation. Stacked-fix conflict recovery remains automatic and bounded
 - **Fix: Lint & format (`fix-lint.md`)**: Dispatched by the lint gate (`lint-failed`) with the per-linter Super-Linter output. Automatically formats and resolves linter errors and opens a stacked PR (`lint-remediation`) that is auto-merged into the PR branch.
 - **Fix: Tests (`fix-tests.md`)**: Dispatched by the test gate (`tests-failed`) with failing tests and coverage. Drafts missing unit tests and boundary cases in a stacked PR.
 - [Fix: CodeQL alerts, Fix: Dependencies, Fix: Secrets (`fix-codeql.md`, `fix-dependencies.md`, `fix-secrets.md`)](.github/workflows/fix-codeql.md): Remediates vulnerabilities and alerts via stacked PRs.
-- [Fix: Docs (`fix-docs.md`)](.github/workflows/fix-docs.md): Semantically evaluates PR diffs against documentation criteria (public APIs, schemas, architecture) and authors missing guides via stacked PRs.
+- [Fix: Docs (`fix-docs.md`)](.github/workflows/fix-docs.md): Proposes a Markdown-only repair for gaps identified by the independent [Docs assessor](.github/workflows/gate-docs-assessment.md). It cannot exempt its own work.
 - [Fix: Copilot review comments (`fix-review-comments.md`)](.github/workflows/fix-review-comments.md): Dispatched with every open Copilot review comment once the gates pass. Applies or skips each one (with a reason) in a single stacked PR (`review-remediation`); the relay re-checks every gate and answers each Copilot thread.
 
 ### 3. Applications (`apps/`)
