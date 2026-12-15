@@ -3,8 +3,21 @@ const contract = require('./contract.cjs');
 const delivery = require('./delivery.cjs');
 const { labels, intake } = policy;
 const marker = '<!-- forgeflow:triage -->';
+const stopLabels = ['duplicate', 'invalid', 'wontfix', 'question', 'investigation'];
 const fingerprint = (issue, ids) => contract.digest(issue, issue.updated_at, ids, policy.hash);
 const has = (issue, label) => issue.labels.some(l => l.name.toLowerCase() === label);
+
+async function triageComment({ github, context, issue }) {
+  const params = { ...context.repo, issue_number: issue.number };
+  const comments = await github.paginate(github.rest.issues.listComments, { ...params, per_page: 100 });
+  const previous = comments.findLast(c => c.user?.login === 'github-actions[bot]' && c.body.startsWith(marker));
+  async function write(message) {
+    const body = `${marker}\n### Issue triage\n\n${message}\n\nPolicy: ${policy.factory.autonomy} \`${policy.hash.slice(0, 12)}\`.`;
+    if (!previous) await github.rest.issues.createComment({ ...params, body });
+    else if (previous.body !== body) await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+  }
+  return { comments, previous, write };
+}
 
 // Only the event router can request triage. Neither replies nor dispatch inputs
 // can substitute for an author's actual issue body.
@@ -29,6 +42,21 @@ async function route({ github, context, core }) {
   if (current.state !== 'open' || contract.isReady(current) || contract.digest(current) !== contract.digest(issue)) return [];
   const graph = await contract.relationships({ github, context, issue: current });
   if (graph.subIssuesSummary.total || graph.closedByPullRequestsReferences.nodes.length || current.assignees.length) return [];
+  // Unknown types need classification; replies can ask for help with incomplete drafts.
+  const [type, conflict] = contract.classification(current);
+  if (!reply && !conflict && Object.hasOwn(policy.contracts.issues.types, type) &&
+      !stopLabels.some(name => has(current, name)) &&
+      !contract.blockers(current).some(name => name !== labels.clarification)) {
+    const { error } = contract.implementation(current);
+    if (error) {
+      const { write } = await triageComment({ github, context, issue: current });
+      if (!has(current, labels.clarification)) {
+        await github.rest.issues.addLabels({ ...context.repo, issue_number: current.number, labels: [labels.clarification] });
+      }
+      await write(`**Next:** ${error} Edit the issue body to continue.`);
+      return [];
+    }
+  }
   await github.rest.actions.createWorkflowDispatch({
     ...context.repo, workflow_id: 'issue-triage.lock.yml', ref: context.payload.repository.default_branch,
     inputs: {
@@ -70,7 +98,7 @@ function decision(issue, report, config = policy) {
   const { factory, delegation } = config;
   if (report.duplicate || ['duplicate', 'non-implementation'].includes(report.readiness) ||
       ['question', 'investigation', 'other'].includes(report.type) ||
-      ['duplicate', 'invalid', 'wontfix', 'question', 'investigation'].some(name => has(issue, name))) return 'stop';
+      stopLabels.some(name => has(issue, name))) return 'stop';
   if (report.readiness === 'planning' || report.complexity === 'large') return 'planning';
   if (contract.classification(issue).some(type => type !== report.type)) return 'approval';
   if (report.readiness === 'clarification' || !report.complete ||
@@ -108,8 +136,7 @@ async function publish({ github, context, core, result }) {
   }
   const events = graph.timelineItems.nodes;
   const last = name => events.findLast(e => e?.label?.name.toLowerCase() === name);
-  const comments = await github.paginate(github.rest.issues.listComments, { ...params, per_page: 100 });
-  const previous = comments.findLast(c => c.user?.login === 'github-actions[bot]' && c.body.startsWith(marker));
+  const { comments, previous, write } = await triageComment(args);
   let next = decision(issue, report);
   if (graph.subIssuesSummary.total || graph.closedByPullRequestsReferences.nodes.length || issue.assignees.length) next = 'stop';
   if (next === 'automatic' && inputs.author_edit !== 'true' && has(issue, labels.clarification)) next = 'clarification';
@@ -150,9 +177,7 @@ async function publish({ github, context, core, result }) {
     guidance.clarification = contract.implementation(issue, report.type).error || guidance.clarification;
   }
   const summary = report.summary.replace(/[\r\n<>@`]/g, ' ').replace(/([[\]()!*_\\])/g, '\\$1');
-  const body = `${marker}\n### Issue triage\n\n${report.type} · ${report.priority} · ${report.severity} · ${report.complexity} · ${report.risk} risk\n\n${summary}\n\n**Next:** ${guidance[next]}\n\nPolicy: ${policy.factory.autonomy} \`${policy.hash.slice(0, 12)}\`.`;
-  if (!previous) await github.rest.issues.createComment({ ...params, body });
-  else if (previous.body !== body) await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+  await write(`${report.type} · ${report.priority} · ${report.severity} · ${report.complexity} · ${report.risk} risk\n\n${summary}\n\n**Next:** ${guidance[next]}`);
   if (next !== 'automatic') return;
 
   const { data: current } = await github.rest.issues.get(params);

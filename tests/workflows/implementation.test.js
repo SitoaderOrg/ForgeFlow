@@ -262,6 +262,8 @@ ${body}`;
   it('escalates a conflicting human classification instead of authorizing a different type', async () => {
     const env = request();
     env.issue.labels.push({ name: 'bug' });
+    env.issue.body +=
+      '\n## Steps to reproduce\nPause during play.\n## Actual behavior\nThe clock continues.';
     await triage.route(env);
     await env.publish({ type: 'documentation' });
     expect(env.issue.labels.map((l) => l.name)).toEqual([
@@ -269,6 +271,29 @@ ${body}`;
       'needs-approval'
     ]);
     expect(env.github.state.dispatches).toHaveLength(1);
+  });
+
+  it('clarifies an incomplete typed form without AI and reuses its comment after an edit', async () => {
+    const env = request();
+    const { issue, github, context } = env;
+    issue.labels.push({ name: 'engineering' });
+    await triage.route(env);
+    await triage.route(env);
+    expect(github.state.dispatches).toEqual([]);
+    expect(github.comments(12)).toHaveLength(1);
+    expect(github.comments(12)[0]).toContain('Behavior to preserve');
+    expect(contract.blockers(issue)).toEqual(['needs-info']);
+    Object.assign(context.payload, {
+      action: 'edited',
+      changes: { body: { from: issue.body } }
+    });
+    issue.body += '\n## Behavior to preserve\nKeep scoring unchanged.';
+    await triage.route(env);
+    await env.publish({ type: 'engineering' });
+    expect(github.comments(12)).toHaveLength(2);
+    expect(github.comments(12)[0]).not.toContain('Complete these sections');
+    expect(contract.blockers(issue)).toEqual([]);
+    expect(contract.isReady(issue)).toBe(true);
   });
 
   it('does not grant automatic approval from quoted criteria in a code example', async () => {

@@ -173,8 +173,10 @@ notes under another heading. One check is enough for a trivial task. For bugs,
 include observed behavior, steps and expected result. For large changes use a
 tracking parent and independently approved child issues.
 
-With `intake.auto-triage`, a human opening or editing the title/body of
-unassigned work triggers one read-only assessment. A trusted publisher checks
+With `intake.auto-triage`, a human opening or editing unassigned work with
+one implementation label and missing fields normally gets a `needs-info`
+comment without an AI run. Complete drafts, unclassified requests and
+eligible clarification replies go to one read-only assessment. A trusted publisher checks
 the staged result and the current issue, updates one triage comment and routes
 work using the configured labels. `auto-classify` adds a confident type only
 when no type is present. It does not replace a form or maintainer label.
