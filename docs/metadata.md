@@ -33,7 +33,7 @@ new revision. Re-run the gate on the current PR.
 
 - **Scope**: The automatic PR pipeline runs for changes touching `apps/`, including mixed PRs. The metadata check itself uses no AI.
 - **Pre-Flight Validations**:
-  - **Branch**: Use `allowed-prefixes` and a slug, optionally with a worktree owner prefix. `agent-prefixes` are reserved for the coding bot or same-repository PRs with a GitHub `copilot_work_started` event from the Copilot app. A name or assignee alone is not proof.
+  - **Branch**: Use `allowed-prefixes` and a slug, optionally with a worktree owner prefix. The same list applies to everyone: `copilot/document-controls` passes the naming check for a human or Copilot. Where agent identity matters, ForgeFlow checks the bot author or a same-repository `copilot_work_started` event from the Copilot app, not the branch name.
   - **Commits and title**: `commits.conventional` checks every implementation subject; `conventional-title` independently checks the title (e.g. `docs(app): explain controls`). Incomplete commit lists fail. Only GitHub-verified setup and relay commits are exempt: the first `Initial plan` on an agent PR must have its parent's tree; a stacked merge must match a bot-merged Actions PR into this branch by SHA.
   - **Implementation contract**: `require-linked-issue` checks GitHub closing links and current approval for agent and approved work. Ordinary human PRs without a contract remain supported. `require-acceptance-evidence` checks visible entries such as `AC1: verified movement` for each approved criterion. Independent acceptance evaluates the evidence itself.
   - **Guide**: `require-review-guide` applies the reviewability rules below. Disabling preflight checks does not waive final acceptance.
@@ -44,6 +44,8 @@ new revision. Re-run the gate on the current PR.
   - Fails the job and records `gate/metadata: failure`; the other gates still run in parallel, so their findings are reported in the same run.
 
 ---
+
+**Upgrading an existing v1 policy:** Deploy the updated validator and Metadata code to the default branch first. They read legacy `agent-prefixes` as additional allowed names. Then move those entries into `allowed-prefixes` and remove `agent-prefixes` in a separately reviewed policy change. The old validator requires both fields and cannot approve the single-list policy.
 
 ### Reviewability
 

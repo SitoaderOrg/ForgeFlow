@@ -277,9 +277,9 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     }
   );
 
-  it('does not trust a reserved branch or an unlinked agent implementation', async () => {
+  it('accepts a copilot branch for any author but still requires an approved issue for an agent', async () => {
     const { github, pr } = metadata({ branch: 'copilot/add-controls' });
-    expect((await run(github)).core.failed[0]).toContain('Branch name');
+    expect((await run(github)).core.failed).toEqual([]);
     pr.user = { login: 'copilot-swe-agent[bot]' };
     const { core } = await run(github);
     expect(core.failed[0]).not.toContain('Branch name');

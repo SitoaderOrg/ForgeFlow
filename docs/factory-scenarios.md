@@ -64,7 +64,7 @@ evidence **unverified**, not passed.
 | --- | --- | --- | --- |
 | P01 | Resolve a same-repo or fork event, then replay after a push or with ambiguous identity | Only the matching live PR qualifies. The writer never runs candidate code or reads PR artifacts. | `triage-labeling`, `naming` |
 | P02 | Compare unlinked framework work with mixed work, an app file renamed out, truncated files or a linked implementation | Only complete ordinary framework-only work can receive all three not-applicable statuses. | `implementation`, `pr-pipeline` |
-| P03 | Credit a Copilot PR to a human, then remove GitHub's agent event | Genuine agent work can keep its native branch. A branch name alone is not proof. Check normal commits and verified generated exceptions separately. | `implementation`, `gates` |
+| P03 | Credit a Copilot PR to a human, then remove GitHub's agent event | The `copilot/` branch passes the naming check both times. Without the genuine event, the human-credited PR cannot claim the agent's `Initial plan` commit exception. | `implementation`, `gates` |
 | P04 | Submit the untouched PR template or omit a required section, closing link, evidence, review path or size exception | Block; the fixer can draft a summary or flag unverified checks, not invent evidence or approval. | `gates`, `implementation`, `factory` |
 | P05 | Edit a title during preflight or after all gates pass on the same SHA | The old result cannot certify the edit. Recheck metadata-dependent gates before review. | `gates`, `pr-quality` |
 | P06 | Move an old complexity violation, then introduce a new one | Only the regression counts. Build failure needs human action, not an unrelated agent. | `gates` |

@@ -1069,7 +1069,7 @@ describe('independent acceptance', () => {
         .failed;
     expect(await check()).toEqual([]);
     event.performed_via_github_app.slug = 'another-app';
-    expect((await check())[0]).toContain('Branch name');
+    expect((await check())[0]).toContain('plan123');
     event.performed_via_github_app.slug = 'copilot-swe-agent';
     commits[0].commit.tree.sha = 'changed';
     github.pr(43).merge_commit_sha = 'different';

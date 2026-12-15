@@ -163,10 +163,13 @@
         "branches": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["allowed-prefixes", "agent-prefixes"],
+          "required": ["allowed-prefixes"],
           "properties": {
             "allowed-prefixes": { "$ref": "#/definitions/prefixes" },
-            "agent-prefixes": { "$ref": "#/definitions/prefixes" }
+            "agent-prefixes": {
+              "description": "Legacy v1 input only. Move these entries into allowed-prefixes and remove this field.",
+              "allOf": [{ "$ref": "#/definitions/prefixes" }]
+            }
           }
         },
         "commits": {
