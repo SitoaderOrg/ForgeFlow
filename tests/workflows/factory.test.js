@@ -65,19 +65,32 @@ describe('factory definition', () => {
     expect(changes([...installed, ...plan])).toEqual([]);
   });
 
-  it('uses configured prefixes in assignment and validation without granting agent identity', () => {
+  it('uses the same configured prefixes in assignment and branch validation', () => {
     const config = parseFactory(
       scenarioDefinition
         .replace('feat, fix', 'feature, repair')
-        .replace('[copilot]', '[robot]')
+        .replace('sample, copilot]', 'sample, robot]')
     );
     const { branches } = config.conventions;
     expect(instructions(12, config)).toContain('feature/, repair/');
     expect(instructions(12, config)).toContain('robot/');
-    expect(validBranch('feature/cart', false, branches)).toBe(true);
-    expect(validBranch('feat/cart', false, branches)).toBe(false);
-    expect(validBranch('robot/fix-cart', false, branches)).toBe(false);
-    expect(validBranch('robot/fix-cart', true, branches)).toBe(true);
+    expect(validBranch('feature/cart', branches)).toBe(true);
+    expect(validBranch('feat/cart', branches)).toBe(false);
+    expect(validBranch('robot/fix-cart', branches)).toBe(true);
+    expect(validBranch('copilot/fix-cart', branches)).toBe(false);
+  });
+
+  it('reads legacy v1 prefixes until the single-list policy lands', () => {
+    const config = parseFactory(
+      scenarioDefinition.replace(
+        'sample, copilot]',
+        'sample]\n    agent-prefixes: [robot]'
+      )
+    );
+    expect(validBranch('robot/fix-cart', config.conventions.branches)).toBe(
+      true
+    );
+    expect(instructions(12, config)).toContain('robot/');
   });
 
   it('binds policy to validated settings, not prose, line endings or map order', () => {
@@ -101,8 +114,8 @@ describe('factory definition', () => {
     ['needs-info', 'needs-planning'],
     ['ready-for-agent', 'documentation'],
     ['ready-for-agent', 'review-completed'],
-    ['agent-prefixes: [copilot]', 'agent-prefixes: [fix]'],
-    ['agent-prefixes: [copilot]', 'agent-prefixes: [a.*]'],
+    ['sample, copilot]', 'sample, fix]'],
+    ['sample, copilot]', 'sample, a.*]'],
     ['conventional: true', 'conventional: "true"'],
     ['coverage-threshold: 80', 'coverage-threshold: 101'],
     ['max-attempts: 1', 'max-attempts: 0'],

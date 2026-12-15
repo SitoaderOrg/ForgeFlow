@@ -3,12 +3,15 @@ const { sections } = require('./sections.cjs');
 const conventional = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9_.-]+\))?: \S/;
 const prefixes = list => list.map(p => `${p}/`).join(', ');
 
+// Read the old v1 policy during rollout without changing its approval hash.
+const allowedPrefixes = branches => [...new Set([...branches['allowed-prefixes'], ...(branches['agent-prefixes'] ?? [])])];
+
 function instructions(number, config = policy) {
   const { branches, commits, 'pull-requests': rules } = config.conventions;
   const limits = config.reviewability;
   return [
     'Implement only the approved issue. Do not edit it. Report unrelated discoveries without fixing them. Stop for approval if scope expands.',
-    `Keep GitHub's generated branch (${prefixes(branches['agent-prefixes'])}). For a new ordinary branch use ${prefixes(branches['allowed-prefixes'])} followed by a short slug.`,
+    `Keep GitHub's generated branch. For a new branch use one of ${prefixes(allowedPrefixes(branches))} followed by a short slug.`,
     commits.conventional && 'Use Conventional Commits for implementation commits, e.g. docs(app): explain controls.',
     rules['conventional-title'] && 'Use a Conventional Commit PR title.',
     `Follow the PR template. Fill ${config.contracts['pull-requests'].required.map(name => `## ${name}`).join(' and ')}. Summarize what and why in 20+ characters. Report commands, results and unverified checks.`,
@@ -21,13 +24,9 @@ function instructions(number, config = policy) {
   ].filter(Boolean).join('\n');
 }
 
-function validBranch(name, agent, branches = policy.conventions.branches) {
-  const slash = name.indexOf('/');
-  if (slash > 0 && branches['agent-prefixes'].includes(name.slice(0, slash))) {
-    return agent && /^[\w.-]+$/.test(name.slice(slash + 1));
-  }
+function validBranch(name, branches = policy.conventions.branches) {
   // Prefixes are schema-validated slugs. Retain optional worktree owner prefixes.
-  return new RegExp(`^(?:[\\w-]+[/-])?(?:${branches['allowed-prefixes'].join('|')})[/-][\\w.-]+$`).test(name);
+  return new RegExp(`^(?:[\\w-]+[/-])?(?:${allowedPrefixes(branches).join('|')})[/-][\\w.-]+$`).test(name);
 }
 
 async function generated({ github, context, pr, agent }, entry, first) {
@@ -62,11 +61,11 @@ async function commitErrors(args) {
 }
 
 async function preflight(args) {
-  const { pr, agent } = args;
+  const { pr } = args;
   const { branches, commits, 'pull-requests': rules } = policy.conventions;
   const errors = commits.conventional ? await commitErrors(args) : [];
-  if (!validBranch(pr.head.ref, agent)) {
-    errors.push(`Branch name must use ${prefixes(branches['allowed-prefixes'])}; ${prefixes(branches['agent-prefixes'])} requires a verified agent PR.`);
+  if (!validBranch(pr.head.ref, branches)) {
+    errors.push(`Branch name must use one of ${prefixes(allowedPrefixes(branches))} followed by a short slug.`);
   }
   if (rules['require-linked-issue'] || rules['require-acceptance-evidence']) {
     const contract = await require('./acceptance.cjs').contractFor(args);

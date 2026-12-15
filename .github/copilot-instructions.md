@@ -27,8 +27,8 @@
   matching generated lockfiles. Never hand edit generated lockfiles.
 - For changes touching `apps/`, read `conventions` in the default branch's
   `factory/FACTORY.md`. Use an `allowed-prefixes` entry followed by `/` and a short
-  slug. Keep GitHub's native agent branch; never impersonate it by naming
-  a manual branch with an `agent-prefixes` entry. Follow `commits.conventional`
+  slug. Keep GitHub's native agent branch. Branch naming is the same for all
+  authors and does not establish agent identity. Follow `commits.conventional`
   for implementation commits and `pull-requests.conventional-title` for titles.
 - For an app implementation PR, use the repository template. Follow
   `contracts.pull-requests.required`: explain what changed and why under

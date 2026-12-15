@@ -55,8 +55,7 @@ contracts:
     required: [Summary, Verification]
 conventions:
   branches:
-    allowed-prefixes: [feat, fix, docs, test, refactor, chore, ci, sample]
-    agent-prefixes: [copilot]
+    allowed-prefixes: [feat, fix, docs, test, refactor, chore, ci, sample, copilot]
   commits: { conventional: true }
   pull-requests:
     conventional-title: true
