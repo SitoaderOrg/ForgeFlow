@@ -17,19 +17,7 @@ An active workflow name does not prove the latest local edits are deployed.
 1. Install the repository changes on the default branch, including generated
    workflow lockfiles. Follow [prerequisites](../prereqs.md) for Actions and
    `gh-aw`. Enable Copilot coding agent and Copilot code review.
-2. Create the four lifecycle labels mapped in [FACTORY.md](../FACTORY.md).
-   Also provide the classification labels `bug`, `enhancement`, `documentation`,
-   `engineering`, `investigation` and `question`. Create missing labels before
-   enabling the forms and workflows. Examples:
-
-   ```sh
-   gh label create needs-info --color D4C5F9 --description "Missing outcome, reproduction steps or criteria"
-   gh label create needs-planning --color FBCA04 --description "Split work or resolve a design decision"
-   gh label create needs-approval --color D93F0B --description "Waiting for a maintainer decision or dependency"
-   gh label create ready-for-agent --color 0E8A16 --description "Authorizes Copilot implementation of this issue"
-   gh label create engineering --color 1D76DB --description "Maintenance, refactoring, performance or tests"
-   gh label create investigation --color BFDADC --description "Research or a decision, not implementation"
-   ```
+2. Preview and provision the [repository labels](#repository-labels) before enabling intake.
 
 3. Set the Actions secret `COPILOT_ASSIGNMENT_TOKEN` in repository settings.
    GitHub's [assignment API](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api)
@@ -52,6 +40,21 @@ An active workflow name does not prove the latest local edits are deployed.
    read-only fork tokens cannot publish the application statuses.
    Copilot PRs can require a maintainer to approve Actions and mark the draft
    ready for review.
+
+## Repository labels
+
+`/forge-onboard` checks for missing labels and differences in colors and
+descriptions. From a trusted checkout run `node .github/scripts/labels.cjs`
+to preview the exact target and changes using your signed-in GitHub CLI.
+Only after reviewing them, run `node .github/scripts/labels.cjs --apply`.
+It creates missing labels, updates managed colors and descriptions and reads
+them back. It never renames or deletes labels or assigns them to work.
+If an operation fails, preview again before applying the remaining changes.
+
+`FACTORY.md` defines issue classifications and configurable lifecycle names.
+The [shared catalog](../.github/scripts/labels.cjs) uses blue for classification,
+green for positive results, red for failures, orange for attention and purple
+for repairs. Unrelated repository labels are outside its scope.
 
 ## Changing the factory
 

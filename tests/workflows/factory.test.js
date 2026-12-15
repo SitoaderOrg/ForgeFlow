@@ -13,6 +13,8 @@ import {
 
 const require = createRequire(import.meta.url);
 const { parseFactory, policy } = require('../../.github/scripts/factory.cjs');
+const { catalog, changes } = require('../../.github/scripts/labels.cjs');
+const readiness = require('../../.github/scripts/readiness.cjs');
 const {
   instructions,
   validBranch
@@ -26,6 +28,43 @@ const { parseReport } = require('../../.github/scripts/triage.cjs');
 const source = readFileSync(join(ROOT, 'FACTORY.md'), 'utf8');
 
 describe('factory definition', () => {
+  it('does not treat an unavailable label inventory as an empty repository', () => {
+    const rows = readiness.assess({ workflows: [] });
+    expect(rows.find((r) => r.name === 'Managed labels').state).toBe('Unknown');
+    expect(
+      rows.find((r) => r.name === 'Label colors and descriptions').state
+    ).toBe('Unknown');
+  });
+
+  it('plans only missing or drifted managed labels and converges after provisioning', () => {
+    const installed = catalog().filter((l) => l.name !== 'remediation-blocked');
+    installed.push({
+      name: 'team-owned',
+      description: 'Custom',
+      color: 'aaaaaa'
+    });
+    installed.find((l) => l.name === 'lint-remediation').description =
+      'Old relay';
+    installed.find((l) => l.name === 'bug').color = 'ffffff';
+    const plan = changes(installed);
+    expect(plan.map(({ action, name }) => `${action} ${name}`).sort()).toEqual([
+      'create remediation-blocked',
+      'edit bug',
+      'edit lint-remediation'
+    ]);
+    const rows = readiness.assess({
+      workflows: [],
+      installedLabels: installed
+    });
+    expect(rows.find((r) => r.name === 'Managed labels').next).toContain(
+      'remediation-blocked'
+    );
+    expect(
+      rows.find((r) => r.name === 'Label colors and descriptions').next
+    ).toContain('lint-remediation');
+    expect(changes([...installed, ...plan])).toEqual([]);
+  });
+
   it('uses configured prefixes in assignment and validation without granting agent identity', () => {
     const config = parseFactory(
       scenarioDefinition
@@ -61,6 +100,7 @@ describe('factory definition', () => {
     ['auto-classify: true', 'auto-classify: "false"'],
     ['needs-info', 'needs-planning'],
     ['ready-for-agent', 'documentation'],
+    ['ready-for-agent', 'review-completed'],
     ['agent-prefixes: [copilot]', 'agent-prefixes: [fix]'],
     ['agent-prefixes: [copilot]', 'agent-prefixes: [a.*]'],
     ['conventional: true', 'conventional: "true"'],

@@ -17,14 +17,8 @@ const policyRevision = require('./factory.cjs').policy.hash.slice(0, 12);
 
 const STATUS_CONTEXT = 'pr-quality';
 
-/** Quality gates in pipeline order. `workflow` re-runs one gate alone on the PR branch. */
-const GATES = [
-  { id: 'metadata', name: 'Metadata', workflow: 'gate-metadata.yml' },
-  { id: 'lint', name: 'Lint', workflow: 'gate-lint.yml' },
-  { id: 'build', name: 'Build', workflow: 'gate-build.yml' },
-  { id: 'tests', name: 'Tests', workflow: 'gate-tests.yml' },
-  { id: 'docs', name: 'Docs', workflow: 'gate-docs.yml' }
-];
+const labels = require('./labels.cjs');
+const { GATES, passedLabel } = labels;
 
 // Gate repaired by a stacked remediation PR (label) or by its source (agent workflow name or the
 // pipeline's lint auto-fix). Late repairs always restart engineering.
@@ -46,7 +40,7 @@ const REPAIRED_GATE = {
 
 const REMEDIATION_LABELS = ['lint-remediation', 'test-remediation', 'security-remediation', 'doc-remediation', 'review-remediation'];
 // Set by the relay on a stacked PR it could not merge: a human has to resolve it.
-const BLOCKED_LABEL = 'remediation-blocked';
+const BLOCKED_LABEL = labels.blocked;
 // Set by the relay on a stacked PR it closed after a merge conflict (defined with the retry budget).
 const { SUPERSEDED_LABEL } = require(path.join(__dirname, 'remediation.cjs'));
 // Gates whose result depends on PR metadata / decision labels, not only on the commit.
@@ -62,7 +56,7 @@ const REVIEW_WORKFLOW = 'review-request.yml';
 const CARRIED = /^carried from ([0-9a-f]{7}): /;
 
 // Labels written by agents that record a gate decision (and therefore change the outcome).
-const DECISION_LABELS = ['docs-not-required'];
+const DECISION_LABELS = [labels.docsExemption];
 
 const REMEDIATION_WORKFLOWS = [
   'fix-metadata.lock.yml',
@@ -173,7 +167,6 @@ async function pendingRemediationRuns({ github, context, branch, excludeRunId })
 const helpers = () => require(path.join(__dirname, 'remediation.cjs'));
 const gateById = (id) => GATES.find((g) => g.id === id);
 const gateContext = (id) => `gate/${id}`;
-const passedLabel = (id) => `${id}-passed`;
 const truncate = (text, max = 140) => (text.length > max ? `${text.slice(0, max - 3)}...` : text);
 const runUrl = (context) =>
   `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;

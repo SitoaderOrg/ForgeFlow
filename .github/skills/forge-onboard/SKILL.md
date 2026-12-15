@@ -7,7 +7,8 @@ description: Check repository readiness with /forge-onboard, or onboard an exist
 
 Prepare context for `/forge` and Copilot, not an implementation issue. Work
 locally. Do not register the app, change workflows, install dependencies,
-publish issues, assign work or change repository settings.
+publish issues, assign work or change repository settings other than explicitly
+approved label synchronization.
 
 ## No app specified: check the repository
 
@@ -27,6 +28,11 @@ Never request or display credentials. Confirm the matching generated lockfile
 exists for each agent workflow source and flag local-only changes. List apps
 and apply the compatibility checks below to their local manifests and test
 entry points. Distinguish optional connector access from delivery blockers.
+For missing labels or differences in colors or descriptions, preview with
+`node .github/scripts/labels.cjs`. Show the target repository and changes.
+Offer to synchronize just these labels as a separate, explicitly approved
+action (`node .github/scripts/labels.cjs --apply`), never as part of this
+read-only check. Do not delete or rename labels or change issue assignments.
 Stop after reporting; do not silently onboard the only app.
 
 ## Explicit app: identify the project

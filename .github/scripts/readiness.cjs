@@ -2,8 +2,8 @@ const { execFileSync } = require('node:child_process');
 const { readdirSync } = require('node:fs');
 const path = require('node:path');
 
-const { policy, types, parseFactory } = require('./factory.cjs');
-const labels = Object.values(policy.labels);
+const { policy, parseFactory } = require('./factory.cjs');
+const { changes } = require('./labels.cjs');
 const required = ['pr-quality', 'gate/acceptance', 'gate/security'];
 
 function assess({ workflows, deployed, actions, installedLabels, token, agent, rules, classic, deployedPolicy }) {
@@ -17,10 +17,12 @@ function assess({ workflows, deployed, actions, installedLabels, token, agent, r
   check('Active workflows', deployed && !missing.length, `Publish or enable: ${missing.join(', ')}`);
   check('Matching default-branch policy', deployedPolicy && deployedPolicy.hash === policy.hash,
     'Review differences between local and default-branch FACTORY.md before activation.');
-  const absent = labels.filter(name => !installedLabels?.includes(name));
-  check('Lifecycle labels', installedLabels && !absent.length, `Create: ${absent.join(', ')}`);
-  const missingTypes = types.filter(name => !installedLabels?.includes(name));
-  check('Classification labels', installedLabels && !missingTypes.length, `Create: ${missingTypes.join(', ')}`);
+  const plan = installedLabels && changes(installedLabels);
+  for (const action of ['create', 'edit']) {
+    const names = plan?.filter(item => item.action === action).map(item => item.name);
+    check(action === 'create' ? 'Managed labels' : 'Label colors and descriptions',
+      names && !names.length, `${action}: ${names?.join(', ')}. Preview with node .github/scripts/labels.cjs`);
+  }
   check('Assignment secret name', token, 'Configure COPILOT_ASSIGNMENT_TOKEN; never paste its value into chat.');
   check('Copilot assignable for current user', agent, 'Enable Copilot cloud agent and check access.');
   for (const name of required) {
@@ -66,7 +68,7 @@ if (require.main === module) {
     workflows: readdirSync(path.join(__dirname, '..', 'workflows')).filter(f => f.endsWith('.yml')),
     actions: api('actions/permissions'),
     deployed: api('actions/workflows?per_page=100', '--paginate', '--slurp')?.flatMap(p => p.workflows),
-    installedLabels: api('labels?per_page=100', '--paginate', '--slurp')?.flat().map(l => l.name),
+    installedLabels: api('labels?per_page=100', '--paginate', '--slurp')?.flat(),
     token: api('actions/secrets?per_page=100', '--paginate', '--slurp')?.some(p =>
       p.secrets.some(s => s.name === 'COPILOT_ASSIGNMENT_TOKEN')),
     agent,

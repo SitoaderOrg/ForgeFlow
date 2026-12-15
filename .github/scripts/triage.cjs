@@ -1,9 +1,9 @@
-const { policy, types } = require('./factory.cjs');
+const { policy, types, nonImplementation } = require('./factory.cjs');
 const contract = require('./contract.cjs');
 const delivery = require('./delivery.cjs');
 const { labels, intake } = policy;
 const marker = '<!-- forgeflow:triage -->';
-const stopLabels = ['duplicate', 'invalid', 'wontfix', 'question', 'investigation'];
+const stopLabels = ['duplicate', 'invalid', 'wontfix', ...nonImplementation];
 const fingerprint = (issue, ids) => contract.digest(issue, issue.updated_at, ids, policy.hash);
 const has = (issue, label) => issue.labels.some(l => l.name.toLowerCase() === label);
 
@@ -97,7 +97,7 @@ function parseReport(result) {
 function decision(issue, report, config = policy) {
   const { factory, delegation } = config;
   if (report.duplicate || ['duplicate', 'non-implementation'].includes(report.readiness) ||
-      ['question', 'investigation', 'other'].includes(report.type) ||
+      report.type === 'other' || nonImplementation.includes(report.type) ||
       stopLabels.some(name => has(issue, name))) return 'stop';
   if (report.readiness === 'planning' || report.complexity === 'large') return 'planning';
   if (contract.classification(issue).some(type => type !== report.type)) return 'approval';

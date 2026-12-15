@@ -9,7 +9,7 @@ const ACTIVE_STATUSES = new Set(['queued', 'in_progress', 'waiting', 'pending', 
 const MAX_FINDINGS_LENGTH = 6000;
 // Set by the relay on a stacked PR it closed because it conflicted with the parent branch.
 // Its agent run does not count against the retry budget, so the fix is regenerated once.
-const SUPERSEDED_LABEL = 'remediation-superseded';
+const { superseded: SUPERSEDED_LABEL } = require('./labels.cjs');
 
 async function getLabels({ github, context, prNumber }) {
   const { owner, repo } = context.repo;

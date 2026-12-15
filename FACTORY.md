@@ -28,6 +28,7 @@ labels:
   authorized: ready-for-agent
 contracts:
   issues:
+    non-implementation: [investigation, question]
     required: [Expected outcome, Scope, Acceptance criteria]
     types:
       bug: [Steps to reproduce, Actual behavior]
@@ -97,7 +98,8 @@ Anyone can submit incomplete work. Before automatic or manual authorization,
 use exactly one implementation label from `contracts.issues.types`. Supply
 the shared headings and that type's additional headings. Scope names the
 affected area and exclusions. Use numbered checkboxes under Acceptance criteria.
-Investigations and questions are not implementation assignments.
+`non-implementation` classifications never authorize work. Only the
+`delegation.types` subset of implementation types can start automatically.
 
 ## Where policy is enforced
 
@@ -119,6 +121,9 @@ reapprove active contracts and recheck PRs after deployment.
 PR switches control metadata preflight, not the independent acceptance gate.
 An approved implementation still needs a valid contract and verified outcomes.
 GitHub branch protection and required statuses are separate repository settings.
+PR result labels are a visual summary, not authorization or merge checks.
+Preview the [managed labels](docs/intent-to-acceptance.md#repository-labels)
+before synchronizing a repository.
 
 ## Definition of done
 

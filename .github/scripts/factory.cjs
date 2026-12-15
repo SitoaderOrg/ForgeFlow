@@ -6,7 +6,9 @@ const { parseDocument } = require('yaml');
 
 const ajv = new Ajv({ allErrors: true, ownProperties: true });
 const validate = ajv.compile(require('./factory.schema.json'));
-const classifications = policy => [...Object.keys(policy.contracts.issues.types), 'investigation', 'question'];
+// Older v1 policies predate the explicit list. Keep their original approval hash.
+const nonImplementationTypes = policy => policy.contracts.issues['non-implementation'] ?? ['investigation', 'question'];
+const classifications = policy => [...Object.keys(policy.contracts.issues.types), ...nonImplementationTypes(policy)];
 const protectedAreas = ['authentication', 'authorization', 'payments', 'infrastructure',
   'database-migrations', 'customer-data', 'security', 'factory'];
 
@@ -21,7 +23,7 @@ function parseFactory(text) {
   const labels = Object.values(policy.labels);
   const reserved = [...classifications(policy), 'duplicate', 'invalid', 'wontfix', 'help wanted', 'good first issue',
     'agentic-workflows', 'dependencies', 'javascript', 'accessibility', 'human-review-needed',
-    'remediation-blocked', 'remediation-superseded', ...policy.delegation['require-human-approval']];
+    'remediation-blocked', 'remediation-superseded', 'review-completed', ...policy.delegation['require-human-approval']];
   if (new Set(labels).size !== labels.length || labels.some(l => reserved.includes(l) ||
     /-(passed|failed|remediation|alert|required)$/.test(l) || l === 'needs-metadata')) {
     throw new Error('FACTORY.md lifecycle labels must be distinct from each other and classification or gate labels.');
@@ -50,4 +52,4 @@ if (require.main === module) {
   console.log(`${policy.factory.name}: ${policy.factory.autonomy} (policy v${policy.version}, ${policy.hash.slice(0, 12)})`);
 }
 
-module.exports = { policy, parseFactory, types: classifications(policy) };
+module.exports = { policy, parseFactory, types: classifications(policy), nonImplementation: nonImplementationTypes(policy) };
