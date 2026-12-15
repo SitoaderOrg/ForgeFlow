@@ -4,7 +4,7 @@ import { listWorkflowFiles, loadWorkflow } from './helpers/harness.js';
 // Role prefix of the file name -> prefix of the display name (see readme "Naming convention").
 const ROLES = [
   [/^gate-[a-z-]+(?:\.lock)?\.yml$/, 'Gate: '],
-  [/^issue-assign-copilot\.yml$/, 'Issue: '],
+  [/^issue-intake\.yml$/, 'Issue intake'],
   [/^scan-[a-z-]+\.yml$/, 'Scan: '],
   [/^auto-label\.yml$/, 'Auto Label:'],
   [/^pr-scope\.yml$/, 'PR scope:'],

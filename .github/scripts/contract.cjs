@@ -244,7 +244,7 @@ async function resumeWaiting({ github, context, core }) {
         await delivery.update(args, 'Approval expired', `Review the changed issue, policy and dependencies, then reapply ${READY}.`);
       } else if (!waiting.length) {
         await github.rest.actions.createWorkflowDispatch({
-          ...context.repo, workflow_id: 'issue-assign-copilot.yml', ref: context.payload.repository.default_branch,
+          ...context.repo, workflow_id: 'issue-intake.yml', ref: context.payload.repository.default_branch,
           inputs: { issue_number: String(issue.number) }
         });
       }

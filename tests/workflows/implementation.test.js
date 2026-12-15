@@ -21,7 +21,7 @@ const triage = require('../../.github/scripts/triage.cjs');
 const { policy } = require('../../.github/scripts/factory.cjs');
 const bot = { login: 'copilot-swe-agent[bot]' };
 const label = { name: 'ready-for-agent' };
-const assignment = 'issue-assign-copilot.yml';
+const assignment = 'issue-intake.yml';
 const gate = 'gate-acceptance.lock.yml';
 const repository = { nameWithOwner: 'octo/demo' };
 const merged = { repository, merged: true, baseRefName: 'main' };
@@ -276,6 +276,10 @@ ${body}`;
       'bug',
       'needs-approval'
     ]);
+    expect(env.github.comments(12)[0]).toContain(
+      '**Assessed work type:** `documentation`'
+    );
+    expect(env.github.comments(12)[0]).toContain('**Next:** Maintainer:');
     expect(env.github.state.dispatches).toHaveLength(1);
   });
 
@@ -596,7 +600,7 @@ describe('ready-for-agent handoff', () => {
         { ...candidate, number: 16, repository_url: 'other' }
       ]);
     const { result } = await runScript(
-      getScript(assignment, 'targets', 'Find approved dependents'),
+      getScript(assignment, 'targets', 'Route the issue or recheck approval'),
       { github, context }
     );
     expect(result).toEqual([12]);

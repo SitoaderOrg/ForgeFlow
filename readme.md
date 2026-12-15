@@ -4,18 +4,24 @@
 
 ForgeFlow turns product intent into a GitHub issue, hands approved work to the native Copilot coding agent, and checks the delivered behavior against that issue before human merge.
 
-### From intent to acceptance
+### Open an issue. What happens next?
 
-[FACTORY.md](FACTORY.md) defines the operating mode, issue and PR contracts, delegation, lifecycle labels, quality limits and repair budget. Validate it with `npm ci` and `npm run factory:check`. The checked-in mode is **autonomous**: publishing or editing an eligible issue can start a Copilot coding session. Human merge remains separate.
+Use `/forge` to turn a request into an issue, or open one with a [GitHub issue form](.github/ISSUE_TEMPLATE). Describe the outcome, scope and how to tell it worked. ForgeFlow triages eligible issues automatically. Read **Next** in the issue comment to see whose turn it is.
 
-Start with `/forge-onboard` to check repository readiness without changing settings. It previews [managed label changes](docs/intent-to-acceptance.md#repository-labels) for separate approval. For a new application, use `/forge-onboard apps/<app>` to [prepare its documentation and check factory compatibility](apps/README.md#onboard-an-existing-app).
+**Work type** describes the request. For example, `bug` means something is broken; it does **not** assign Copilot. The **next-step label** tells you what to do:
 
-1. **Describe the outcome.** Use `/forge` or a [GitHub form](.github/ISSUE_TEMPLATE) for a feature, bug, documentation change, engineering task or investigation. The skill gathers context, challenges ambiguity and drafts issues for approval. Investigations request findings, not code.
-2. **Review the contract.** Missing fields on typed drafts can be flagged without AI. One triage assessment handles meaning, duplicates, impact, complexity and risk. Policy can authorize trusted, well-scoped work for one `apps/<app>` path, including explicitly allowed medium risk or size. Otherwise resolve questions, plan smaller slices or ask a maintainer to clear blockers and apply the authorization label.
-3. **Delegate.** A deterministic Action records approval, waits for [native prerequisites](docs/intent-to-acceptance.md#dependencies-and-assignment) to merge and adds Copilot without replacing other assignees. Copilot implements the change and links the issue with `Closes #N`.
-4. **Verify.** Engineering checks include a [reviewability budget](docs/metadata.md#reviewability). Copilot reviews the commit, an independent agent verifies approved outcomes, then Security checks the same commit. Require `pr-quality`, `gate/acceptance` and `gate/security` before human approval.
+| Label | Next step |
+| --- | --- |
+| `needs-info` | Author: update the issue body with the missing details. |
+| `needs-planning` | Author and maintainers: resolve the design or split the work. |
+| `needs-approval` | Maintainer: review the issue, clear blockers and authorize it if appropriate. |
+| `ready-for-agent` | ForgeFlow verifies approval and waits for prerequisites, then assigns Copilot. No manual assignment is needed. |
 
-See [setup, issue format, evidence and recovery](docs/intent-to-acceptance.md). Use `/forge-insights` for an on-demand review of delivery times, recurring mismatches and missing evidence. No separate cloud automation or mandatory spec document is needed.
+The current [factory policy](FACTORY.md) allows eligible work to start without manual approval. Questions and investigations don't start coding. See [supported work types and how to extend them](docs/intent-to-acceptance.md#issue-work-types).
+
+After assignment, Copilot opens a pull request. Engineering checks, code review, independent acceptance and final security checks run before a human decides whether to merge.
+
+**Setting up the factory?** Start with `/forge-onboard` to check readiness without changing settings, or `/forge-onboard apps/<app>` to [onboard an application](apps/README.md#onboard-an-existing-app). See [setup, issue format and recovery](docs/intent-to-acceptance.md) for details.
 
 ### End-to-End PR Quality Flow
 
@@ -83,8 +89,8 @@ Workflow files and names share a role prefix, so the Actions sidebar groups them
 | **Gate:** | Checks one aspect and records `gate/<id>`; never changes code | `gate-*.yml` |
 | **Scan:** | Code scanning shared by a gate and `main` (push and schedule) | `scan-*.yml` |
 | **PR scope:** / **Auto Label:** | Signals a PR update and applies path labels from the default branch | `pr-scope.yml`, `auto-label.yml` |
-| **Issue Triage** | Assesses one revision; a separate publisher applies the factory policy | `issue-triage.md` |
-| **Issue:** | Routes intake and hands authorized issues to Copilot | `issue-assign-copilot.yml` |
+| **Issue intake** | Receives issue events; starts triage for eligible work and assigns Copilot only after authorization | `issue-intake.yml` |
+| **Issue Triage** | Assesses the issue; a trusted publisher applies labels and sends authorized work back to intake for assignment | `issue-triage.md` |
 | **Gate: Acceptance criteria** | Verifies the approved issue after engineering review | `gate-acceptance.md` |
 | **Fix:** | gh-aw agent that repairs one failing gate through a stacked PR | `fix-*.md` |
 | **Relay:** | Merges stacked fixes into the feature branch and re-checks the repaired gates | `relay.yml` |

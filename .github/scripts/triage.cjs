@@ -53,7 +53,7 @@ async function route({ github, context, core }) {
       if (!has(current, labels.clarification)) {
         await github.rest.issues.addLabels({ ...context.repo, issue_number: current.number, labels: [labels.clarification] });
       }
-      await write(`**Next:** ${error} Edit the issue body to continue.`);
+      await write(`**Work type:** \`${type}\`\n\n**Next:** ${error} Edit the issue body to continue.`);
       return [];
     }
   }
@@ -177,7 +177,7 @@ async function publish({ github, context, core, result }) {
     guidance.clarification = contract.implementation(issue, report.type).error || guidance.clarification;
   }
   const summary = report.summary.replace(/[\r\n<>@`]/g, ' ').replace(/([[\]()!*_\\])/g, '\\$1');
-  await write(`${report.type} · ${report.priority} · ${report.severity} · ${report.complexity} · ${report.risk} risk\n\n${summary}\n\n**Next:** ${guidance[next]}`);
+  await write(`**Assessed work type:** \`${report.type}\`\n\n**Next:** ${guidance[next]}\n\n${summary}\n\n${report.priority} · ${report.severity} · ${report.complexity} · ${report.risk} risk`);
   if (next !== 'automatic') return;
 
   const { data: current } = await github.rest.issues.get(params);
@@ -194,7 +194,7 @@ async function publish({ github, context, core, result }) {
   const header = `<!-- forgeflow:approved:${live.hash} -->\n**Authorized by policy** v${policy.version} \`${policy.hash}\` (${policy.factory.autonomy}, ${report.type}, ${report.complexity}, ${report.risk} risk).`;
   await github.rest.issues.createComment({ ...params, body: delivery.render(header, 'Authorized', 'Checking prerequisites before assignment.') });
   await github.rest.actions.createWorkflowDispatch({
-    ...context.repo, workflow_id: 'issue-assign-copilot.yml', ref: repository.default_branch,
+    ...context.repo, workflow_id: 'issue-intake.yml', ref: repository.default_branch,
     inputs: { issue_number: String(number) }
   });
 }

@@ -63,6 +63,18 @@ Do not apply both spellings to one repair: ambiguous repairs require a human.
 Adding the explicit non-implementation list changes the policy fingerprint;
 recheck existing approvals against the deployed definition.
 
+### Issue work types
+
+[FACTORY.md](../FACTORY.md) separates three decisions:
+
+| Policy key | What it controls |
+| --- | --- |
+| `contracts.issues.types` | The four implementation types (`bug`, `enhancement`, `documentation`, `engineering`) and the extra issue fields each requires. |
+| `contracts.issues.non-implementation` | `investigation` and `question`: request findings or an answer, not a coding assignment. |
+| `delegation.types` | Which implementation types can start automatically when all other checks pass. Remove a type here to require a maintainer's decision without losing its classification. |
+
+For an extra tag such as `performance`, use an ordinary GitHub label alongside the work type. That does not change routing. For a **new work type** with different required fields or routing, the [v1 schema](../.github/scripts/factory.schema.json) must support it first. Deploy compatible schema support before using the name in policy. Update the [triage instructions](../.github/workflows/issue-triage.md), the [label description](../.github/scripts/labels.cjs), authoring guidance and workflow tests together. Add an [issue form](../.github/ISSUE_TEMPLATE) if people should be able to select it in GitHub. Include the type in `delegation.types` only if automatic implementation is intended.
+
 ## Changing the factory
 
 Only the YAML frontmatter is executable policy. Run `npm run factory:check`
@@ -253,7 +265,7 @@ After editing the contract, changing its classification or changing dependency l
 remove/reapply the label. Reapproval does not launch another session if Copilot
 is already assigned. A label applied by `GITHUB_TOKEN` does not trigger another
 workflow. For assignment failures check `/forge-onboard` and the current
-assignees. Retry unchanged approval with `gh workflow run issue-assign-copilot.yml -f issue_number=30`.
+assignees. Retry unchanged approval with `gh workflow run issue-intake.yml -f issue_number=30`.
 
 Each approval has a **ForgeFlow delivery** comment. The bot updates it in
 place with the current activity, PR and next action. A new approval leaves

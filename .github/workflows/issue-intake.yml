@@ -1,5 +1,5 @@
-name: 'Issue: Route and assign Copilot'
-run-name: "Issue: Route and assign · Issue #${{ github.event.issue.number || inputs.issue_number }} · ${{ github.event.action || 'Recheck approval' }}"
+name: 'Issue intake'
+run-name: "Issue intake · Issue #${{ github.event.issue.number || inputs.issue_number }} · ${{ github.event.action || 'Recheck approval' }}"
 
 on:
   issues:
@@ -20,6 +20,7 @@ permissions:
 
 jobs:
   targets:
+    name: Determine next step
     if: >-
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       (github.event_name != 'issue_comment' ||
@@ -41,7 +42,7 @@ jobs:
           sparse-checkout: .github/scripts
           persist-credentials: false
       - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-      - name: Find approved dependents
+      - name: Route the issue or recheck approval
         id: targets
         uses: actions/github-script@v7
         with:
@@ -67,6 +68,7 @@ jobs:
             ).map(d => d.number);
 
   assign:
+    name: Assign Copilot if authorized
     needs: targets
     if: needs.targets.outputs.numbers != '[]'
     strategy:
@@ -123,5 +125,5 @@ jobs:
             if (process.env.OUTCOME === 'success' && issue.assignees.some(a => isAgent(a.login))) {
               await update(args, 'Copilot assigned', 'Watch for the draft PR. Approve Actions runs if prompted, then mark the completed draft ready for review.');
             } else {
-              await update(args, 'Assignment not confirmed', 'Check assignees, approval and Copilot access with `/forge-onboard` before retrying Issue: Route and assign Copilot.');
+              await update(args, 'Assignment not confirmed', 'Check assignees, approval and Copilot access with `/forge-onboard` before retrying Issue intake.');
             }
