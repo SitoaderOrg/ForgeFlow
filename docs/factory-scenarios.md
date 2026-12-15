@@ -40,7 +40,7 @@ evidence **unverified**, not passed.
 | D05 | Give `/forge` a private meeting note, inaccessible link and conflicting public guide | `gather-context` separates sources from assumptions. Ask which behavior is authoritative. No private text in the public draft. | Manual |
 | D06 | Request “make pause better”, then supply the two player outcomes | `challenge-requirements` asks only behavior-changing questions. `prepare-issue` returns scope, exclusions and observable IDs without demanding a spec. | Manual |
 | D07 | Combine pause with a separate persistence feature | `decompose-work` proposes independently verifiable children. Keep dependent work blocked while linking; on partial failure report missing links, not duplicate issues. | Manual |
-| D08 | Preview both GitHub forms and a conversational issue | Bug has steps, actual and expected behavior; feature has a problem and outcome. Both use one numbered checklist. Confirm destination and authorization before publishing. | Manual |
+| D08 | Render all five GitHub forms as form output and agent Markdown | The four completed implementation forms satisfy the installed policy. An investigation cannot authorize work. Confirm destination and labels before publishing. | `triage-labeling` + Manual |
 
 ## Triage and delegate
 
@@ -50,12 +50,12 @@ evidence **unverified**, not passed.
 | T02 | Keep P3 constant and vary bug impact | SEV1, SEV2 and unknown require approval. SEV3/4 still need all eligibility checks. P1 never accelerates delegation. | `implementation` |
 | T03 | Set a form `bug` label but return a documentation assessment | Preserve the existing label, require approval and do not assign. | `implementation` |
 | T04 | Submit a question, duplicate, tracking parent, assigned issue or issue with an open implementation | No second implementation. Large work instead needs planning. | `implementation` |
-| T05 | Omit an outcome, repeat an ID, mix untracked criteria or put the checklist in a code sample | No authorization from an incomplete or example-only contract. | `implementation` |
+| T05 | Omit a type-specific field or outcome, repeat an ID, mix untracked criteria or put the checklist in a code sample | Neither automatic nor manual approval accepts an incomplete or example-only contract. | `implementation` |
 | T06 | Reply to clarification as an outsider, then as the author; finally edit the body | A reply alone cannot authorize. A complete author edit can clear the factory's blocker, not a maintainer's decision. | `implementation` |
 | T07 | Use an untrusted author, high risk, protected area, low confidence or two apps | Escalate even when the assessment says ready. | `implementation` |
 | T08 | Lose the detector verdict, edit the issue mid-assessment or replay an unauthorized dispatch | Bounded detector retry; absent, stale or untrusted evidence cannot start work. | `triage-labeling`, `implementation` |
 | T09 | Approve work blocked by two issues; close one manually, then supply both closing merges | Wait for both verified default-branch deliveries. Resume once without displacing human assignees. | `implementation` |
-| T10 | Remove a dependency, revoke approval, change the body or lose assignment access during handoff | Do not reuse consent. A silently ignored assignment is not success. | `implementation` |
+| T10 | Remove a dependency, revoke approval, reclassify, change the body or lose assignment access during handoff | Do not reuse consent. A silently ignored assignment is not success. | `implementation` |
 | T11 | Propose A blocked by B and B blocked by A | Reject the cycle before publishing links. Neither open prerequisite counts as delivered. | Manual |
 
 ## Deliver and repair

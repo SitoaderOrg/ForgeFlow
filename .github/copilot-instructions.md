@@ -1,5 +1,8 @@
 # ForgeFlow
 
+- When drafting issues, use the matching `.github/ISSUE_TEMPLATE/` form label
+  and field headings. Check `contracts.issues` in the default branch's
+  `FACTORY.md` before proposing implementation. Keep investigations separate.
 - Treat the approved issue as the implementation contract. For each affected
   app, read its `AGENTS.md`, README, `docs/product.md` and `docs/architecture.md`
   when present. Preserve scope, dependencies and original

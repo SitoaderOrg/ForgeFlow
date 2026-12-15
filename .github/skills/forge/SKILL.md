@@ -13,19 +13,23 @@ the authorization label. Tell the requester if publishing can start Copilot.
    area, intended user, current behavior, desired change and related work.
    If app guidance is missing, suggest `/forge-onboard apps/<app>` without
    requiring onboarding or writing app documentation during intake.
-2. Draft with `prepare-issue`. Estimate review effort from likely files and
+2. Draft with `prepare-issue` using the matching issue form and `contracts` in
+   `FACTORY.md`. For investigations, clarify the question and expected evidence
+   instead of planning code changes. For implementation, estimate review effort from likely files and
    responsibilities. Use `decompose-work` for multiple outcomes or work likely
    to exceed `reviewability.justification-above`. Keep a small fix to one short issue.
 3. Run `challenge-requirements` on each draft. Ask the requester only for
    unresolved product decisions that change behavior or scope. If blocked,
    present the draft with open questions; never convert guesses to requirements.
-4. Show the exact titles, bodies, destination repository, sub-issues and
+4. Show the exact titles, bodies, classification labels, destination repository, sub-issues and
    blocking relationships. Include the mapped approval blocker at creation
    for parents and dependent issues so delegation cannot outrun linking.
    If this is not possible, return drafts instead. Keep optional suggestions separate.
    Obtain explicit approval before publishing or editing. For an existing issue
    preserve the author's context and re-read it before writing; stop on new edits.
-5. Use native GitHub issue tools to create or update approved issues. Link child
+5. Use native GitHub issue tools to create or update approved issues. Include
+   the agreed form label at creation. Never replace a conflicting label without
+   a decision or publish an investigation as implementation. Link child
    issues to their parent using GitHub sub-issues. Create approved native
    "blocked by" relationships after resolving issue numbers (for example,
    `gh issue edit <dependent> --add-blocked-by <prerequisite>`). Verify the

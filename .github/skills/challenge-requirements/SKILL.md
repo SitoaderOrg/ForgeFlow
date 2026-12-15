@@ -3,7 +3,10 @@ name: challenge-requirements
 description: Check a draft issue for blocking ambiguity, missing evidence and conflicting or untestable product requirements.
 ---
 
-Review as someone who cannot access the original conversation. For each AC ID,
+Review as someone who cannot access the original conversation. For investigations
+check the questions, constraints and expected findings, not implementation readiness.
+For implementation, check the shared and type-specific sections in
+`FACTORY.md` against the draft. For each AC ID,
 name a concrete observation that would prove it and a counterexample that would
 fail it. Check that the set covers the requested outcome, important edge cases,
 regressions, constraints and explicit exclusions without adding new scope.

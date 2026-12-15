@@ -6,11 +6,11 @@ ForgeFlow turns product intent into a GitHub issue, hands approved work to the n
 
 ### From intent to acceptance
 
-[FACTORY.md](FACTORY.md) defines the operating mode, intake, delegation, lifecycle labels, quality limits and repair budget. Validate it with `npm ci` and `npm run factory:check`. The checked-in mode is **autonomous**: publishing or editing an eligible issue can start a Copilot coding session. Human merge remains separate.
+[FACTORY.md](FACTORY.md) defines the operating mode, issue and PR contracts, delegation, lifecycle labels, quality limits and repair budget. Validate it with `npm ci` and `npm run factory:check`. The checked-in mode is **autonomous**: publishing or editing an eligible issue can start a Copilot coding session. Human merge remains separate.
 
 Start with `/forge-onboard` to check repository readiness without changing settings. For a new application, use `/forge-onboard apps/<app>` to [prepare its documentation and check factory compatibility](apps/README.md#onboard-an-existing-app).
 
-1. **Describe the outcome.** Use `/forge` in a skill-enabled Copilot client, or open a feature or bug issue directly. The skill gathers relevant app context and available product decisions, challenges ambiguity and drafts one or more issues for approval.
+1. **Describe the outcome.** Use `/forge` or a [GitHub form](.github/ISSUE_TEMPLATE) for a feature, bug, documentation change, engineering task or investigation. The skill gathers context, challenges ambiguity and drafts issues for approval. Investigations request findings, not code.
 2. **Review the contract.** One triage assessment checks completeness, duplicates, impact, complexity and risk. Policy can authorize trusted, well-scoped work for one `apps/<app>` path, including explicitly allowed medium risk or size. Otherwise resolve questions, plan smaller slices or ask a maintainer to clear blockers and apply the authorization label.
 3. **Delegate.** A deterministic Action records approval, waits for [native prerequisites](docs/intent-to-acceptance.md#dependencies-and-assignment) to merge and adds Copilot without replacing other assignees. Copilot implements the change and links the issue with `Closes #N`.
 4. **Verify.** Engineering checks include a [reviewability budget](docs/metadata.md#reviewability). Copilot reviews the commit, an independent agent verifies approved outcomes, then Security checks the same commit. Require `pr-quality`, `gate/acceptance` and `gate/security` before human approval.

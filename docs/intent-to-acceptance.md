@@ -18,14 +18,17 @@ An active workflow name does not prove the latest local edits are deployed.
    workflow lockfiles. Follow [prerequisites](../prereqs.md) for Actions and
    `gh-aw`. Enable Copilot coding agent and Copilot code review.
 2. Create the four lifecycle labels mapped in [FACTORY.md](../FACTORY.md).
-   With automatic classification, also provide `bug`, `enhancement`,
-   `documentation` and `question`. Example lifecycle defaults:
+   Also provide the classification labels `bug`, `enhancement`, `documentation`,
+   `engineering`, `investigation` and `question`. Create missing labels before
+   enabling the forms and workflows. Examples:
 
    ```sh
    gh label create needs-info --color D4C5F9 --description "Missing outcome, reproduction steps or criteria"
    gh label create needs-planning --color FBCA04 --description "Split work or resolve a design decision"
    gh label create needs-approval --color D93F0B --description "Waiting for a maintainer decision or dependency"
    gh label create ready-for-agent --color 0E8A16 --description "Authorizes Copilot implementation of this issue"
+   gh label create engineering --color 1D76DB --description "Maintenance, refactoring, performance or tests"
+   gh label create investigation --color BFDADC --description "Research or a decision, not implementation"
    ```
 
 3. Set the Actions secret `COPILOT_ASSIGNMENT_TOKEN` in repository settings.
@@ -71,6 +74,9 @@ invalidates old approvals and gate revisions, including approvals from before
 policy support. Reapprove active work and recheck PRs. Prose-only edits do not
 change the digest. Before renaming labels, create replacements and reconcile
 open issues; no workflow renames or migrates repository labels for you.
+When upgrading from a version without `contracts`, deploy the compatible
+schema first so the trusted base branch can validate the new policy. Update
+open issues to match the fields below before seeking fresh approval.
 
 ## Application onboarding
 
@@ -110,8 +116,31 @@ In a client with repository skills, try `/forge In apps/ferret-heist let players
 without losing their score` or `/forge Refine issue #12`. The skill reads app
 context, gathers approved external sources via available MCP tools if needed,
 proposes observable outcomes and asks before publishing. Keep private meeting
-notes out of public issues. GitHub's feature and bug forms work without a client
-or external connector.
+notes out of public issues. The [issue forms](../.github/ISSUE_TEMPLATE)
+also work without a client or external connector.
+
+Forms guide submission. They do not constrain API clients. `/forge` uses the
+same field headings and label. Incomplete requests are welcome; the publisher
+checks the **resulting body** before automatic authorization, and manual
+approval checks it too. The shipped `contracts.issues` requires **Expected
+outcome**, **Scope** (affected area, boundaries and exclusions), **Acceptance
+criteria** and these additional fields:
+
+| Form | Classification label | Additional fields |
+| --- | --- | --- |
+| Feature | `enhancement` | Problem |
+| Bug | `bug` | Steps to reproduce, Actual behavior |
+| Documentation | `documentation` | Problem, Audience |
+| Engineering task | `engineering` | Problem, Behavior to preserve |
+| Investigation | `investigation` | Questions, Constraints and Expected findings **instead of** an implementation contract |
+
+Use a separate implementation issue for any resulting change. Investigations
+and questions cannot be assigned through ForgeFlow. A classification label
+selects the contract, not permission to start. Before approval, ensure exactly
+one implementation label is present, including when automatic classification
+is off. The AI assesses meaning; the scripts check headings and checklist
+syntax. Use a single `##` or `###` heading per field with visible text.
+Comments, fenced examples and GitHub's `_No response_` do not fill a field.
 
 `/forge` distinguishes blocking questions from recommended improvements and
 future opportunities. Only explicitly accepted suggestions enter the draft.
@@ -133,8 +162,8 @@ Pause and resume from the keyboard during a run.
 - [ ] AC2: A second Escape resumes with the same score and carried item.
 - [ ] AC3: Escape on the menu does not start a game.
 
-## Out of scope
-Persisting a run across browser reloads.
+## Scope
+Keyboard pause and resume in `apps/ferret-heist` only. No persistence across reloads.
 ```
 
 Use one `## Acceptance criteria` (or GitHub form `### Acceptance criteria`)
@@ -208,7 +237,7 @@ waits. It cannot approve new work and does not reassign a removed agent.
 Only this assignment path enforces the wait;
 do not assign Copilot directly to bypass it.
 
-After editing the contract or changing dependency links, review and
+After editing the contract, changing its classification or changing dependency links, review and
 remove/reapply the label. Reapproval does not launch another session if Copilot
 is already assigned. A label applied by `GITHUB_TOKEN` does not trigger another
 workflow. For assignment failures check `/forge-onboard` and the current
