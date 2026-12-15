@@ -213,13 +213,13 @@ refine the questions. Put the answers in the **body**: a reply cannot authorize
 implementation. Triage can clear its own clarification or planning label, not a
 human blocker or `needs-approval`.
 
-Read **Why** for the rules that actually stopped assignment and **Next** for
-who needs to act. For example, a complete `bug` can be small and low-risk
-yet still need approval because triage left both bug severity (impact) and
-affected area unknown. That is a maintainer decision, not a missing bug
-label or an instruction to rewrite the issue. If the maintainer accepts the
-scope, keep `bug`, clear the indicated holds and apply the authorization label.
-ForgeFlow checks prerequisites before assigning Copilot.
+Read **Why** for the rules that stopped assignment and **Next** for who acts.
+Bug severity describes the reported impact; change risk describes the work.
+Neither an unknown severity nor an uncertain component name, by itself, needs a
+person to approve a bounded, verifiable change. Triage can consult the app on
+the default branch. The issue body is still the contract: an author clarifies
+a missing outcome, while a maintainer decides about unbounded risk, a protected
+change or a serious incident. Verifiable dependencies wait for delivery, not approval.
 
 `assisted` always needs a human. `selective` permits small, low-risk work.
 `autonomous` also permits medium complexity or risk when explicitly listed.
@@ -227,7 +227,7 @@ Only an allowed human author opening or editing a clear, verifiable contract
 for one existing `apps/<app>` can qualify. The publisher checks the author's
 repository role, type, size and risk allowlists, blocked areas and concurrent
 work. P1 or severe incidents escalate; urgency never grants permission.
-Large work needs planning. High risk, protected areas, unknowns and untrusted
+Large work needs planning. High or unknown change risk, protected areas and untrusted
 authors require a maintainer. Resolve decisions, clear lifecycle blockers,
 then have a person with write access apply `ready-for-agent` (or its mapped
 replacement). Manual authorization remains available with auto-triage off.
@@ -304,7 +304,12 @@ the exact PR SHA for an isolated reviewer. A separate trusted step re-reads
 the PR and issue and checks approval, IDs and evidence before publishing the
 report. The final three rows assess **Scope**, **Maintainability** and the
 **Review guide** for the actual diff, including automated fixes. Passing all
-numbered criteria alone is insufficient. The publisher never executes PR code
+numbered criteria alone is insufficient. The reviewer identifies protected
+responsibilities changed by the diff. Automatic issue approval never covers
+such changes, even if the scope row otherwise passes. A maintainer must have the
+change removed or explicitly authorize the protected scope and recheck. Missing
+evidence or a protected-scope hold does not start an automatic repair.
+The publisher never executes PR code
 with the assignment token. AI assessment does not replace deterministic tests
 or human judgment.
 

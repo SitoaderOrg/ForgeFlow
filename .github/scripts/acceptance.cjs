@@ -21,7 +21,7 @@ const FACTORY_REVIEW_NOTICE = '<!-- forgeflow:factory-review -->';
 // A commit status outlives edits to the issue, its relationships and the PR.
 const binding = ({ issue, hash }) => `[#${issue.number} ${hash.slice(0, 16)}]`;
 
-async function status({ github, context, pr, issue, hash, core }, state, description) {
+async function status({ github, context, pr, issue, hash, core }, state, description, nextAction) {
   const { data } = await github.rest.repos.createCommitStatus({
     ...context.repo, sha: pr.head.sha, context: STATUS, state, description,
     target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
@@ -34,7 +34,7 @@ async function status({ github, context, pr, issue, hash, core }, state, descrip
       state === 'failure' ? 'Inspect the failed rows on the PR. Correct only those failures; no scope expansion.' :
         state === 'pending' || description === RETRY ? 'No action while verification is running.' :
           `Maintainer: resolve the reported condition, then run \`gh workflow run review-request.yml -f pr_number=${pr.number} -f retry_acceptance=true\`.`;
-    await delivery.update({ github, context, core, pr, issue, hash }, `Acceptance: ${description.split(' [#')[0]}`, next);
+    await delivery.update({ github, context, core, pr, issue, hash }, `Acceptance: ${description.split(' [#')[0]}`, nextAction || next);
   }
   return data.id;
 }
@@ -75,7 +75,7 @@ async function contractFor({ github, context, pr, agent }) {
   if (hash !== live.hash || live.waiting.length) {
     return { issue, error: `Issue #${issue.number} or prerequisites changed. Check delivery and approval.` };
   }
-  return { issue, hash, ids };
+  return { issue, hash, ids, automatic: live.automatic };
 }
 
 async function checkedContract(args) {
@@ -312,7 +312,7 @@ async function schedule({ github, context, core, prNumber, headSha, retry = fals
     await github.rest.actions.createWorkflowDispatch({
       ...context.repo, workflow_id: WORKFLOW, ref: pr.base.ref,
       inputs: { pr_number: String(prNumber), head_sha: headSha, issue_number: String(contract.issue.number), contract: contract.hash,
-        revision: quality.revision(pr) }
+        revision: quality.revision(pr), protected_areas: JSON.stringify(policy.delegation['require-human-approval']) }
     });
     core.info(`Dispatched ${WORKFLOW} for PR #${prNumber} at ${headSha}.`);
   } catch (error) {
@@ -333,6 +333,9 @@ function parseEvidence(result, ids) {
   }
   if (!Array.isArray(rows) || rows.length !== ids.length) return;
   if (rows.every((row, i) => row?.id === ids[i] && ['passed', 'failed', 'unverified'].includes(row.state) &&
+    (row.id !== 'Scope' || (Array.isArray(row.protectedAreas) &&
+      row.protectedAreas.length === new Set(row.protectedAreas).size &&
+      row.protectedAreas.every(area => policy.delegation['require-human-approval'].includes(area)))) &&
     typeof row.evidence === 'string' && row.evidence.trim() && row.evidence.length <= 400)) return rows;
 }
 
@@ -353,13 +356,21 @@ async function publish({ github, context, core, result }) {
   const target = await publicationTarget({ github, context });
   if (!target) return core.setFailed('PR or contract changed, or engineering checks are not green. Not publishing evidence.');
   const { pr, issue, ids } = target;
-  const rows = parseEvidence(result, [...ids, 'Scope', 'Maintainability', 'Review guide']);
   const args = { github, context, pr, core, issue, hash: target.hash };
+  if (context.payload.inputs.protected_areas !== JSON.stringify(policy.delegation['require-human-approval'])) {
+    await status(args, 'error', 'Protected-area policy mismatch. Re-run acceptance against current policy.');
+    return core.setFailed('Scope was not assessed against the current protected areas.');
+  }
+  const rows = parseEvidence(result, [...ids, 'Scope', 'Maintainability', 'Review guide']);
   if (!rows) {
     const interrupted = !result && !target.current?.description?.endsWith('(retry)');
     await status(args, 'error', interrupted ? RETRY : 'Unverified: incomplete or invalid evidence. Re-run Review: request.');
     return core.setFailed('Expected evidence for each criterion, scope, maintainability and the final review guide.');
   }
+  const scope = rows[ids.length];
+  const needsReview = scope.protectedAreas.length > 0 && (target.automatic || scope.state !== 'passed');
+  const next = 'Maintainer: inspect the cited diff. Remove the protected change or authorize an issue that explicitly covers it, then recheck the PR.';
+  if (needsReview && scope.state === 'passed') scope.state = 'failed';
   const failed = rows.filter(r => r.state === 'failed').length;
   const unknown = rows.filter(r => r.state === 'unverified').length;
   const passed = rows.slice(0, ids.length).filter(r => r.state === 'passed').length;
@@ -368,13 +379,15 @@ async function publish({ github, context, core, result }) {
     `### Acceptance for #${issue.number} at \`${pr.head.sha}\``, '', summary, '',
     '| Check | Result | Evidence |', '| --- | --- | --- |',
     ...rows.map(r => `| ${r.id} | ${r.state} | \`${r.evidence.replace(/[\r\n`|@]/g, ' ')}\` |`),
-    '', failed || unknown ? 'Resolve mismatches and supply missing evidence before merge.' : 'Wait for `gate/security` before human approval.'
+    '', ...(scope.protectedAreas.length ? [`Protected areas in the diff: ${scope.protectedAreas.map(a => `\`${a}\``).join(', ')}.`, ''] : []),
+    needsReview ? next : failed || unknown ? 'Resolve mismatches and supply missing evidence before merge.' : 'Wait for `gate/security` before human approval.'
   ].join('\n');
   await github.rest.issues.createComment({ ...context.repo, issue_number: pr.number, body });
-  if (failed || unknown) await status(args, failed ? 'failure' : 'error', `${summary} ${binding(target)}`);
+  if (needsReview) await status(args, 'error', `Protected change requires maintainer review ${binding(target)}`, next);
+  else if (failed || unknown) await status(args, failed ? 'failure' : 'error', `${summary} ${binding(target)}`);
   else await accepted({ ...args, security: target.security }, summary);
   await core.summary.addRaw(body).write();
-  if (policy.remediation.enabled && failed && !unknown && await isAgentPR(args)) core.setOutput('correct', 'true');
+  if (!needsReview && policy.remediation.enabled && failed && !unknown && await isAgentPR(args)) core.setOutput('correct', 'true');
   if (failed || unknown) core.setFailed(summary);
 }
 

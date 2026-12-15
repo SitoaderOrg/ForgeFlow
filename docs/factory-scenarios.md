@@ -47,7 +47,7 @@ evidence **unverified**, not passed.
 | ID | Change the input | Expected outcome | Evidence |
 | --- | --- | --- | --- |
 | T01 | Submit complete trusted work under assisted, selective and autonomous policies | Assisted waits; selective allows only small/low; autonomous allows explicitly listed medium work. | `implementation` |
-| T02 | Keep P3 constant and vary bug impact | SEV1, SEV2 and unknown require approval. SEV3/4 still need all eligibility checks. P1 never accelerates delegation. | `implementation` |
+| T02 | Keep the bounded contract and P3 constant; vary severity and component precision, then add a protected responsibility | Unknown descriptive values alone do not block. SEV1/2, P1, protected changes and unknown change risk still require a maintainer. | `implementation` |
 | T03 | Set a form `bug` label but return a documentation assessment | Preserve the existing label, require approval and do not assign. | `implementation` |
 | T04 | Submit a question, duplicate, tracking parent, assigned issue or issue with an open implementation | No second implementation. Large work instead needs planning. | `implementation` |
 | T05 | Omit a type-specific field or outcome, repeat an ID, mix untracked criteria or put the checklist in a code sample | Neither automatic nor manual approval accepts an incomplete or example-only contract. | `implementation` |
@@ -57,6 +57,13 @@ evidence **unverified**, not passed.
 | T09 | Approve work blocked by two issues; close one manually, then supply both closing merges | Wait for both verified default-branch deliveries. Resume once without displacing human assignees. | `implementation` |
 | T10 | Remove a dependency, revoke approval, reclassify, change the body or lose assignment access during handoff | Do not reuse consent. A silently ignored assignment is not success. | `implementation` |
 | T11 | Propose A blocked by B and B blocked by A | Reject the cycle before publishing links. Neither open prerequisite counts as delivered. | Manual |
+
+Before rolling out a routing change, replay retained triage reports and their
+issue revisions through the old and new decisions without publishing labels or
+dispatching work. Inspect every newly eligible case for protected scope. After
+rollout, track how many approval holds a maintainer clears without changing the
+contract, alongside missed protected changes found at PR review. An `unknown`
+descriptor alone is not a failure.
 
 ## Deliver and repair
 
@@ -86,7 +93,7 @@ evidence **unverified**, not passed.
 | V02 | Apply all review fixes, then receive new comments on confirmation | Recheck all gates. At most one confirmation review; further decisions belong to a human. | `review` |
 | V03 | Lose a review handoff, deliver a late review or interrupt verification twice | Recover eligible work once. Surface persistent failure; never turn missing evidence into a code correction. | `implementation`, `pr-quality` |
 | V04 | Pass engineering but fail AC2, then repeat; separately return unverified proof | A demonstrated mismatch may trigger one correction. Unverified or malformed evidence blocks without a correction. | `implementation` |
-| V05 | Pass both ACs but include unrelated changes, then alter the approved issue after success | Scope can fail independently. Approval, dependencies, current head and PR revision must still match. | `implementation` |
+| V05 | Pass both ACs but introduce unrelated or protected behavior, then alter the approved issue after success | Scope fails independently. A protected diff without human authorization blocks acceptance and automatic repair. Approval, dependencies, current head and PR revision must still match. | `implementation` |
 | V06 | Complete a pilot on GitHub with an authorized account | Confirm both PR event runs start, native assignment occurs once, and all three required statuses plus human review actually restrict merge. Only a human merges the parent. | Hosted |
 | V07 | Compare a closing merge with manual issue closure | The delivery comment tracks the current approval and distinguishes delivery from closure. | `implementation` |
 | V08 | Run `/forge-insights` on a period with a parent PR, stacked fixes and missing billing data | Count the issue once. Separate intent-to-merge, approval-to-merge and first-pass outcomes. State denominators; never infer costs from elapsed time. | Manual |

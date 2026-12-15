@@ -1,6 +1,7 @@
 const { policy, types, nonImplementation } = require('./factory.cjs');
 const contract = require('./contract.cjs');
 const delivery = require('./delivery.cjs');
+const { sections } = require('./sections.cjs');
 const { labels, intake } = policy;
 const marker = '<!-- forgeflow:triage -->';
 const stopLabels = ['duplicate', 'invalid', 'wontfix', ...nonImplementation];
@@ -85,7 +86,7 @@ function parseReport(result) {
   if (!report || Object.entries(enums).some(([k, allowed]) => !allowed.includes(report[k])) ||
       (report.type === 'bug') === (report.severity === 'n/a') ||
       typeof report.app !== 'string' || !/^[a-zA-Z0-9_-]{0,100}$/.test(report.app) ||
-      !Array.isArray(report.areas) || report.areas.length > 12 ||
+      !Array.isArray(report.areas) || !report.areas.length || report.areas.length > 12 ||
       report.areas.some(a => typeof a !== 'string' || !/^[a-z][a-z0-9:_-]{0,49}$/.test(a)) ||
       typeof report.summary !== 'string' || !report.summary.trim() || report.summary.length > 1200 ||
       typeof report.duplicate !== 'boolean' || typeof report.complete !== 'boolean') {
@@ -96,6 +97,7 @@ function parseReport(result) {
 
 const outcome = (next, ...reasons) => ({ next, reasons: reasons.filter(Boolean) });
 const list = names => names.map(name => `\`${name}\``).join(', ');
+const appNames = text => new Set(Array.from(text.matchAll(/\bapps\/([\w.-]+)/g), m => m[1].replace(/\.$/, '')));
 
 function decision(issue, report, config = policy) {
   const { factory, delegation } = config;
@@ -113,24 +115,23 @@ function decision(issue, report, config = policy) {
     return outcome('approval', `The existing work type (${list(classified)}) conflicts with triage's assessment (\`${report.type}\`).`);
   }
   const { error } = contract.implementation(issue, report.type, config.contracts.issues);
-  if (error || report.readiness === 'clarification' || !report.complete) {
+  if (error || report.readiness === 'clarification' || (!report.complete && report.readiness !== 'approval')) {
     return outcome('clarification', error || 'Triage needs more information in the issue body before implementation.');
   }
   const content = `${issue.title}\n${issue.body}`;
-  const apps = new Set(Array.from(content.matchAll(/\bapps\/([\w.-]+)/g), m => m[1].replace(/\.$/, '')));
+  const visible = sections(issue.body, { issue: true });
+  const appInContract = appNames(`${issue.title}\n${visible.text}`).has(report.app);
   const text = content.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const protectedAreas = delegation['require-human-approval'].filter(area => report.areas.includes(area) || has(issue, area) ||
     `-${text}-`.includes(`-${area}-`));
-  const sensitive = /(^|-)(github-workflows|github-scripts|auth|login|passwords?|sign-in|payment|billing|permissions?|migrations?|secrets?)(-|$)/.exec(text);
+  const sensitive = /(^|-)(github-workflows|github-scripts|auth|access-controls?|login|passwords?|sign-in|payment|billing|permissions?|migrations?|secrets?)(-|$)/.exec(text);
   const approval = outcome('approval',
     report.readiness !== 'ready' && 'Triage explicitly requested maintainer review.',
     factory.autonomy === 'assisted' && 'Assisted mode requires maintainer authorization.',
     !config.intake['auto-classify'] && !has(issue, report.type) && `Automatic classification is off and the \`${report.type}\` label is missing.`,
     report.confidence !== 'high' && `Triage confidence was ${report.confidence}; automatic authorization requires high confidence.`,
     !report.app && 'Triage could not identify one target app.',
-    (!report.areas.length || report.areas.includes('unknown')) && 'Affected area is unknown: triage could not classify which part of the app changes.',
     report.priority === 'P1' && 'Priority is P1; urgent incidents require a maintainer.',
-    report.severity === 'unknown' && 'Bug severity is unknown: triage could not determine the impact on users.',
     ['SEV1', 'SEV2'].includes(report.severity) && `Bug severity is ${report.severity}, which requires a maintainer.`,
     !delegation.types.includes(report.type) && `Policy does not delegate the \`${report.type}\` work type.`,
     !delegation.risk.includes(report.risk) && `Policy does not delegate ${report.risk} risk.`,
@@ -138,7 +139,7 @@ function decision(issue, report, config = policy) {
     factory.autonomy === 'selective' && (report.complexity !== 'small' || report.risk !== 'low') && 'Selective mode delegates only small, low-risk work.',
     protectedAreas.length && `Protected areas require human review: ${list(protectedAreas)}.`,
     sensitive && `The issue mentions a protected topic: \`${sensitive[2]}\`.`,
-    (apps.size !== 1 || (report.app && !apps.has(report.app))) && 'The issue must name exactly one `apps/<app>` path matching the assessment.');
+    (appNames(content).size !== 1 || !appInContract) && 'The visible contract must name exactly one `apps/<app>` path matching the assessment.');
   return approval.reasons.length ? approval : outcome('automatic');
 }
 
@@ -234,7 +235,7 @@ async function publish({ github, context, core, result }) {
   }
   const why = reasons.length ? `\n\n**Why:**\n${reasons.map(r => `- ${r}`).join('\n')}` : '';
   await write(`**${heading}**\n\n**Assessed work type:** \`${report.type}\`${why}${author}\n\n**Next:** ${guidance[next]}\n\n` +
-    `**Assessment:** ${summary}\n\nPriority: ${report.priority} · Severity: ${report.severity} · Complexity: ${report.complexity} · Risk: ${report.risk}`);
+    `**Assessment:** ${summary}\n\nPriority: ${report.priority} · Severity: ${report.severity} · Areas: ${list(report.areas)} · Complexity: ${report.complexity} · Risk: ${report.risk}`);
   if (next !== 'automatic') return;
 
   const { data: current } = await github.rest.issues.get(params);

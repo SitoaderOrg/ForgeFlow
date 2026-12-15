@@ -20,6 +20,9 @@ on:
       contract:
         type: string
         required: true
+      protected_areas:
+        type: string
+        required: true
   roles: all
 if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
 concurrency:
@@ -114,6 +117,12 @@ Do not modify code, issue text, labels, tests or criteria. Never post a verdict 
    - `Scope`: trace every changed responsibility to an approved outcome or necessary
      support (tests, docs, setup). Fail unrelated fixes, refactors, dependency churn
      and unapproved behavior even when all criteria pass. Cite paths and why.
+     Include `protectedAreas`: the subset of `${{ github.event.inputs.protected_areas }}`
+     whose behavior, controls or data handling the actual diff changes. Inspect the
+     hunks, including renames and repairs; do not rely on issue labels, path names
+     alone or the earlier risk assessment. A passing criterion does not authorize
+     a protected change. Use `[]` for no identified protected changes. Mark Scope
+     `unverified` if the complete diff or its effect cannot be established.
    - `Maintainability`: check for new duplication, unnecessary dependencies,
      excessive complexity, boundary violations and weakened tests. Fail concrete
      regressions with evidence, not style preferences or existing debt.
@@ -123,7 +132,7 @@ Do not modify code, issue text, labels, tests or criteria. Never post a verdict 
    Mark checks `unverified` if the required diff or evidence is incomplete.
 5. Call `noop` exactly once. Its message must be a raw JSON array, no Markdown, one
    object per criterion in issue order followed by the three rows above, e.g.
-   `[{"id":"AC1","state":"passed","evidence":"Clock stayed paused in tick test"},{"id":"Scope","state":"passed","evidence":"Only timer and its tests changed"},{"id":"Maintainability","state":"passed","evidence":"Reuses existing timer state"},{"id":"Review guide","state":"passed","evidence":"Start at src/timer.js then tests/timer.js. Pause twice to check for drift."}]`.
+   `[{"id":"AC1","state":"passed","evidence":"Clock stayed paused in tick test"},{"id":"Scope","state":"passed","protectedAreas":[],"evidence":"Only timer and its tests changed"},{"id":"Maintainability","state":"passed","evidence":"Reuses existing timer state"},{"id":"Review guide","state":"passed","evidence":"Start at src/timer.js then tests/timer.js. Pause twice to check for drift."}]`.
    Use `passed` only for observed behavior or directly verifiable static requirements,
    `failed` for a demonstrated mismatch, `unverified` for missing evidence, unavailable
    tools, inaccessible inputs or manual checks. Cite a concrete path, command and observed

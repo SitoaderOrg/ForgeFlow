@@ -194,7 +194,7 @@ describe('policy authorization', () => {
   it.each([
     ['SEV1', 'approval'],
     ['SEV2', 'approval'],
-    ['unknown', 'approval'],
+    ['unknown', 'automatic'],
     ['SEV3', 'automatic'],
     ['SEV4', 'automatic']
   ])(
@@ -215,43 +215,42 @@ ${body}`;
     }
   );
 
-  it('explains both unknowns on a complete bug without asking the author to fix its label', async () => {
-    const env = request();
-    env.issue.labels.push({ name: 'bug' });
-    env.issue.body +=
-      '\n## Steps to reproduce\nStart a game.\n## Actual behavior\nLoot is hard to see.';
-    const report = {
-      type: 'bug',
-      severity: 'unknown',
-      areas: ['unknown'],
-      complexity: 'small',
-      risk: 'low'
-    };
-    await triage.route(env);
-    await env.publish(report);
-    const [notice] = env.github.comments(12);
-    expect(notice).toContain('Waiting for a maintainer');
-    expect(notice).toContain('Bug severity is unknown');
-    expect(notice).toContain('Affected area is unknown');
-    expect(notice).toContain('**Issue author:** No edit');
-    expect(notice).toContain(
-      'keep `bug`, remove `needs-approval`, then apply `ready-for-agent`'
-    );
-    expect(contract.isReady(env.issue)).toBe(false);
-    expect(env.github.state.dispatches).toHaveLength(1);
-
-    env.context.payload.action = 'edited';
-    env.context.payload.changes = { body: { from: env.issue.body } };
-    env.issue.body += '\nOnly the rendering of loot is affected.';
-    env.issue.updated_at = '2026-01-02T01:00:00Z';
-    await triage.route(env);
-    await env.publish({ ...report, areas: ['rendering'] });
-    expect(env.github.comments(12)).toHaveLength(1);
-    expect(env.github.comments(12)[0]).toContain('Bug severity is unknown');
-    expect(env.github.comments(12)[0]).not.toContain(
-      'Affected area is unknown'
-    );
-  });
+  it.each([
+    ['Only change how the clock is drawn.', true],
+    ['Also change access control for saved scores.', false]
+  ])(
+    'routes unknown descriptors by actual scope: %s',
+    async (scope, eligible) => {
+      const env = request();
+      env.issue.labels.push({ name: 'bug' });
+      env.issue.body = env.issue.body.replace(
+        'Change the game clock and controls, not scoring.',
+        scope
+      );
+      env.issue.body +=
+        '\n## Steps to reproduce\nPause a game.\n## Actual behavior\nThe displayed clock keeps moving.';
+      const report = {
+        type: 'bug',
+        severity: 'unknown',
+        areas: ['unknown'],
+        complexity: 'small',
+        risk: 'low'
+      };
+      await triage.route(env);
+      await env.publish(report);
+      const [notice] = env.github.comments(12);
+      expect(notice).toContain('Severity: unknown');
+      expect(notice).toContain('Areas: `unknown`');
+      expect(contract.isReady(env.issue)).toBe(eligible);
+      expect(
+        env.github.state.dispatches.some((d) => d.workflow_id === assignment)
+      ).toBe(eligible);
+      if (!eligible) {
+        expect(notice).toContain('protected topic: `access-control`');
+        expect(notice).toContain('keep `bug`, remove `needs-approval`');
+      }
+    }
+  );
 
   it.each([
     { type: 'question' },
@@ -519,9 +518,9 @@ ${body}`;
     expect(decide({ complexity: 'large' })).toBe('planning');
     for (const changes of [
       { risk: 'high' },
-      { areas: [] },
-      { areas: ['unknown'] },
-      { areas: ['payments'] },
+      { risk: 'unknown', areas: ['unknown'] },
+      { areas: ['unknown', 'payments'] },
+      { complete: false, readiness: 'approval' },
       { priority: 'P1' },
       { confidence: 'low' },
       { app: 'other' }
@@ -530,6 +529,9 @@ ${body}`;
     }
     config.delegation.risk = ['low'];
     expect(decide({})).toBe('approval');
+    issue.body = `<!-- apps/demo -->\n${body}`;
+    expect(decide(small)).toBe('approval');
+    issue.body = `In apps/demo.\n${body}`;
     issue.body += '\nAlso change apps/other.';
     expect(decide(small)).toBe('approval');
     issue.body = 'In apps/demo, make a change.';
@@ -808,8 +810,20 @@ describe('ready-for-agent handoff', () => {
   });
 });
 
-async function delivery() {
+async function delivery({ automatic = false, scope } = {}) {
   const { issue, core, graph } = intake();
+  if (scope)
+    issue.body = issue.body.replace(
+      'Change the game clock and controls, not scoring.',
+      scope
+    );
+  if (automatic) {
+    issue.user = { login: 'author', type: 'User' };
+    graph.timelineItems.nodes[0].actor = {
+      __typename: 'Bot',
+      login: 'github-actions'
+    };
+  }
   const pr = makePR({
     number: 42,
     body: 'Closes #12',
@@ -857,7 +871,7 @@ async function delivery() {
   return { args, start, issue, state, links, graph, pr: github.pr(42) };
 }
 
-const report = (second = 'passed', scope = 'passed') =>
+const report = (second = 'passed', scope = 'passed', protectedAreas = []) =>
   JSON.stringify({
     items: [
       {
@@ -873,7 +887,14 @@ const report = (second = 'passed', scope = 'passed') =>
             state: second,
             evidence: 'Resume score observed in browser'
           },
-          { id: 'Scope', state: scope, evidence: 'Timer diff reviewed' },
+          {
+            id: 'Scope',
+            state: scope,
+            protectedAreas,
+            evidence: protectedAreas?.length
+              ? 'scores.js changes who can read saved scores'
+              : 'Timer diff reviewed'
+          },
           { id: 'Maintainability', state: 'passed', evidence: 'Reuses timer' },
           { id: 'Review guide', state: 'passed', evidence: 'Inspect timer.js' }
         ])
@@ -1616,6 +1637,48 @@ describe('independent acceptance', () => {
     expect(args.github.comments(42)[0]).toContain('| Scope | failed');
     expect(args.core.outputs.correct).toBe('true');
   });
+
+  it.each([
+    [true, 'passed', 'error'],
+    [false, 'failed', 'error'],
+    [false, 'passed', 'success']
+  ])(
+    'checks protected diff evidence against automatic=%s, scope=%s',
+    async (automatic, scope, expected) => {
+      const authorized = !automatic && scope === 'passed';
+      const { args, start, state } = await delivery({
+        automatic,
+        scope: authorized
+          ? 'Change who can read saved scores in apps/demo.'
+          : undefined
+      });
+      await start();
+      await acceptance.publish({
+        ...args,
+        result: report('passed', scope, ['authorization'])
+      });
+      expect(state()).toBe(expected);
+      expect(args.core.outputs.correct).toBeUndefined();
+      expect(
+        args.github.state.dispatches.some(
+          (d) => d.workflow_id === 'gate-security.yml'
+        )
+      ).toBe(authorized);
+      if (!authorized)
+        expect(args.github.comments(42)[0]).toContain(
+          'Maintainer: inspect the cited diff'
+        );
+    }
+  );
+
+  it('cannot certify a diff assessed against a different protected-area policy', async () => {
+    const { args, start, state } = await delivery();
+    await start();
+    args.context.payload.inputs.protected_areas = '[]';
+    await acceptance.publish({ ...args, result: report() });
+    expect(state()).toBe('error');
+    expect(args.core.outputs.correct).toBeUndefined();
+  });
   it('pins the reviewed SHA, publishes evidence and does not dispatch twice', async () => {
     const { args, start, state } = await delivery();
     const { github, core, headSha } = args;
@@ -1720,6 +1783,8 @@ describe('independent acceptance', () => {
     '',
     'not JSON',
     report('unknown'),
+    report('passed', 'passed', ['not-a-policy-area']),
+    report('passed', 'passed', null),
     report().replace('Maintainability', 'Scope'),
     report().replace('Review guide', 'AC3'),
     report().replace('AC2', 'AC1'),
