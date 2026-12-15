@@ -32,7 +32,11 @@ const prerequisite = (number, closer) => ({
   stateReason: closer ? 'COMPLETED' : null,
   timelineItems: { nodes: closer ? [{ closer }] : [] }
 });
-const body = `### Expected outcome
+const body = `### Problem
+Players cannot interrupt a run.
+### Scope
+Change the game clock and controls, not scoring.
+### Expected outcome
 The user can pause.
 ### Acceptance criteria
 - [ ] AC1: The clock stops.
@@ -45,7 +49,7 @@ function intake(dependencies = []) {
     number: 12,
     title: 'Pause the game',
     state: 'open',
-    labels: [label],
+    labels: [label, { name: 'enhancement' }],
     assignees: [{ login: 'dev' }],
     body
   };
@@ -207,6 +211,7 @@ ${body}`;
 
   it.each([
     { type: 'question' },
+    { type: 'investigation' },
     { readiness: 'non-implementation' },
     { duplicate: true }
   ])(
@@ -221,6 +226,38 @@ ${body}`;
       ]);
     }
   );
+
+  it.each([
+    ['documentation', 'Audience', 'Players learning the controls'],
+    ['engineering', 'Behavior to preserve', 'Scoring stays unchanged']
+  ])(
+    'requires %s details even when AI reports ready',
+    async (type, field, value) => {
+      const env = request();
+      env.issue.body += `\n## ${field}\n_No response_`;
+      await triage.route(env);
+      await env.publish({ type });
+      expect(contract.blockers(env.issue)).toEqual(['needs-info']);
+      expect(env.github.comments(12)[0]).toContain(field);
+      env.issue.body = env.issue.body.replace('_No response_', value);
+      await triage.route(env);
+      await env.publish({ type });
+      expect(contract.isReady(env.issue)).toBe(true);
+      await contract.approve({ ...env, context: createContext(), number: 12 });
+      expect(env.core.outputs.assign).toBe('true');
+    }
+  );
+
+  it('requires a label before authorization with automatic classification off', () => {
+    const { issue } = request();
+    const config = structuredClone(policy);
+    config.intake['auto-classify'] = false;
+    expect(triage.decision(issue, assessment, config)).toBe('approval');
+    issue.labels.push({ name: 'enhancement' });
+    expect(triage.decision(issue, assessment, config)).toBe('automatic');
+    issue.labels.push({ name: 'investigation' });
+    expect(triage.decision(issue, assessment, config)).toBe('stop');
+  });
 
   it('escalates a conflicting human classification instead of authorizing a different type', async () => {
     const env = request();
@@ -419,6 +456,55 @@ ${body}`;
 });
 
 describe('ready-for-agent handoff', () => {
+  it.each([
+    [['bug'], body, 'Steps to reproduce, Actual behavior'],
+    [
+      ['enhancement'],
+      body.replace('The clock stops.', 'TODO'),
+      'Acceptance criteria'
+    ],
+    [
+      ['enhancement'],
+      body.replace('The user can pause.', '<!-- hidden -->'),
+      'Expected outcome'
+    ],
+    [
+      ['engineering'],
+      `${body}\n\`\`\`\n## Behavior to preserve\nClock\n\`\`\``,
+      'Behavior to preserve'
+    ],
+    [['documentation'], `${body}\n## Audience\nTBD`, 'Audience'],
+    [['enhancement'], `${body}\n## Scope\nExtra work`, 'Scope'],
+    [['enhancement', 'bug'], body, 'conflicting classification'],
+    [['investigation'], body, 'implementation label'],
+    [[], body, 'implementation label']
+  ])('blocks invalid manual approval: %j (%#)', async (types, text, reason) => {
+    const env = intake();
+    env.issue.labels = [label, ...types.map((name) => ({ name }))];
+    env.issue.body = text;
+    env.context.payload.issue = structuredClone(env.issue);
+    await expect(contract.approve(env)).rejects.toThrow(reason);
+    expect(env.github.comments(12)).toEqual([]);
+    expect(env.core.outputs.assign).toBeUndefined();
+  });
+
+  it('expires consent after reclassification even when both contracts are complete', async () => {
+    const env = intake();
+    env.issue.body += '\n## Audience\nPlayers';
+    env.context.payload.issue = structuredClone(env.issue);
+    await contract.approve(env);
+    env.issue.labels[1].name = 'documentation';
+    await expect(
+      contract.assign({
+        ...env,
+        context: createContext(),
+        number: 12,
+        hash: env.core.outputs.hash
+      })
+    ).rejects.toThrow('changed before assignment');
+    expect(env.github.request).not.toHaveBeenCalled();
+  });
+
   it('recovers a missed completion only for an unchanged, recorded wait', async () => {
     const env = intake([prerequisite(1)]);
     const { github, graph, issue } = env;
@@ -994,37 +1080,45 @@ describe('independent acceptance', () => {
     }
   });
 
-  it('keeps one delivery comment and invalidates green evidence when the approved issue is edited', async () => {
-    const { args, issue, start, state, graph } = await delivery();
-    const { github, headSha, context } = args;
-    const spoof = {
-      id: 101,
-      issue_number: 12,
-      user: { login: 'dev' },
-      body: github.comments(12)[0]
-    };
-    github.state.comments.push(spoof);
-    await start();
-    await acceptance.publish({ ...args, result: report() });
-    await acceptance.reconcile(args);
-    expect(state()).toBe('success');
-    expect(github.comments(12)).toHaveLength(2);
-    expect(github.comments(12)[0]).toContain('gate/security');
-    expect(spoof.body).not.toContain('ForgeFlow delivery');
-    issue.title = 'Change the requested behavior';
-    graph.closedByPullRequestsReferences = {
-      nodes: [{ repository, number: 42, headRefOid: headSha }],
-      pageInfo: { hasNextPage: false }
-    };
-    context.payload = { ...context.payload, issue, action: 'edited' };
-    await contract.issueChanged(args);
-    expect(state()).toBe('error');
-    expect(github.comments(12)[0]).toContain('Approval expired');
-    expect(github.state.dispatches.map((d) => d.workflow_id)).toEqual([
-      gate,
-      'gate-security.yml'
-    ]);
-  });
+  it.each(['edited', 'labeled', 'unlabeled'])(
+    'invalidates green evidence when the approved issue is %s',
+    async (action) => {
+      const { args, issue, start, state, graph } = await delivery();
+      const { github, headSha, context } = args;
+      const spoof = {
+        id: 101,
+        issue_number: 12,
+        user: { login: 'dev' },
+        body: github.comments(12)[0]
+      };
+      github.state.comments.push(spoof);
+      await start();
+      await acceptance.publish({ ...args, result: report() });
+      await acceptance.reconcile(args);
+      expect(state()).toBe('success');
+      expect(github.comments(12)).toHaveLength(2);
+      expect(github.comments(12)[0]).toContain('gate/security');
+      expect(spoof.body).not.toContain('ForgeFlow delivery');
+      const changed = {
+        name: action === 'labeled' ? 'investigation' : 'enhancement'
+      };
+      if (action === 'edited') issue.title = 'Change the requested behavior';
+      if (action === 'labeled') issue.labels.push(changed);
+      if (action === 'unlabeled') issue.labels = [label];
+      graph.closedByPullRequestsReferences = {
+        nodes: [{ repository, number: 42, headRefOid: headSha }],
+        pageInfo: { hasNextPage: false }
+      };
+      context.payload = { ...context.payload, issue, action, label: changed };
+      await triage.route(args);
+      expect(state()).toBe('error');
+      expect(github.comments(12)[0]).toContain('Approval expired');
+      expect(github.state.dispatches.map((d) => d.workflow_id)).toEqual([
+        gate,
+        'gate-security.yml'
+      ]);
+    }
+  );
 
   it.each([
     'push',

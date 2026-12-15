@@ -1,4 +1,4 @@
-const { approvalFor, blockers, criteria, eligibility, isAgentPR, isReady } = require('./contract.cjs');
+const { approvalFor, blockers, implementation, eligibility, isAgentPR, isReady } = require('./contract.cjs');
 const quality = require('./pr-quality.cjs');
 const review = require('./review.cjs');
 const delivery = require('./delivery.cjs');
@@ -61,8 +61,8 @@ async function contractFor({ github, context, pr, agent }) {
     return (agent ?? await isAgentPR({ github, context, pr })) ? { error: 'Link the approved issue using Closes #N and recheck.' } : null;
   }
   const { issue, hash } = approved[0];
-  const ids = criteria(issue.body);
-  if (issue.state !== 'open' || !isReady(issue) || blockers(issue).length || !ids.length) {
+  const { ids, error } = implementation(issue);
+  if (issue.state !== 'open' || !isReady(issue) || blockers(issue).length || error) {
     return { issue, error: `Review issue #${issue.number}, resolve blockers and reapply ${policy.labels.authorized} before rechecking.` };
   }
   const live = await eligibility({ github, context, issue });

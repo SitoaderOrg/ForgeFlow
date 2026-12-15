@@ -29,7 +29,7 @@ factory: { name: Example, autonomy: autonomous }
 intake: { auto-triage: true, auto-classify: true, conversational-clarification: true }
 delegation:
   trusted-authors: [write, maintain, admin]
-  types: [bug, documentation, enhancement]
+  types: [bug, documentation, enhancement, engineering]
   complexity: [small, medium]
   risk: [low, medium]
   require-human-approval:

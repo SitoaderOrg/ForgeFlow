@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -33,6 +34,43 @@ const existingLabels = new Set([
 
 describe('issue triage', () => {
   const frontmatter = loadAgentFrontmatter('issue-triage.md');
+
+  it('accepts completed GitHub forms and agent Markdown under the installed policy', () => {
+    const require = createRequire(import.meta.url);
+    const { parseFactory } = require('../../.github/scripts/factory.cjs');
+    const { implementation } = require('../../.github/scripts/contract.cjs');
+    const policy = parseFactory(
+      fs.readFileSync(path.join(ROOT, 'FACTORY.md'), 'utf8')
+    );
+    const directory = path.join(ROOT, '.github', 'ISSUE_TEMPLATE');
+    const labels = [];
+    for (const file of fs
+      .readdirSync(directory)
+      .filter((name) => name.endsWith('.yml') && name !== 'config.yml')) {
+      const form = parse(fs.readFileSync(path.join(directory, file), 'utf8'));
+      const [type] = form.labels;
+      labels.push(type);
+      const body = form.body
+        .map(
+          ({ attributes: { label } }) =>
+            `### ${label}\n${label === 'Acceptance criteria' ? '- [ ] AC1: Result observed.' : 'Confirmed detail.'}`
+        )
+        .join('\n');
+      for (const text of [body, body.replaceAll('### ', '## ')]) {
+        const result = implementation(
+          { labels: [{ name: type }], body: text },
+          type,
+          policy.contracts.issues
+        );
+        if (type === 'investigation')
+          expect(result.error).toContain('implementation label');
+        else expect(result).toEqual({ ids: ['AC1'] });
+      }
+    }
+    expect(labels.sort()).toEqual(
+      [...Object.keys(policy.contracts.issues.types), 'investigation'].sort()
+    );
+  });
 
   it('stages one read-only assessment and publishes only after detection', () => {
     expect(frontmatter.on.workflow_dispatch.inputs.snapshot.required).toBe(

@@ -97,7 +97,10 @@ object matching this example (no Markdown):
 {"type":"documentation","app":"sample","areas":["documentation"],"priority":"P3","severity":"n/a","complexity":"small","risk":"low","readiness":"ready","complete":true,"duplicate":false,"confidence":"high","summary":"The commands and scope are explicit. No duplicate found."}
 ```
 
-- `type`: bug, documentation, enhancement, question or other. `app` is one
+- `type`: bug, documentation, enhancement, engineering, investigation, question
+  or other. Use engineering for maintenance, tests and refactoring that preserve
+  behavior. Use investigation for research or a decision, not implementation.
+  `app` is one
   exact folder name below `apps/`, without the prefix, or "" for unclear,
   framework or multiple apps. `areas` must contain at least one lowercase slug.
   Include `documentation` for documentation changes and every applicable protected
@@ -110,12 +113,16 @@ object matching this example (no Markdown):
   one reviewable PR. `risk`: low, medium, high or unknown. Treat changes to
   sensitive data, access control, money, migrations or factory policy as high.
 - `readiness`: ready, clarification, planning, approval, duplicate or
-  non-implementation. Questions are non-implementation. Mark `duplicate`
+  non-implementation. Questions and investigations are non-implementation.
+  For investigations identify the question, constraints and expected findings;
+  do not propose an implementation assignment. Mark `duplicate`
   true only for a clear match and cite its number. If search or scope is
   uncertain, request approval instead of assuming no duplicate.
 - `complete` is true only if the **body itself** contains a clear problem,
   target, expected result, observable numbered criteria, boundaries, and
-  reproduction for bugs. Comments can inform questions but cannot authorize or
+  steps and actual behavior for bugs, intended audience for documentation or
+  behavior to preserve for engineering. Judge meaning, not heading syntax:
+  the publisher checks required sections. Comments can inform questions but cannot authorize or
   expand the contract. Require approval for unresolved external prerequisites.
 - `confidence`: high, medium or low. `summary`: concise plain text explaining
   the decision; include only blocking questions and proposed criteria for gaps,

@@ -1,0 +1,23 @@
+name: Investigation
+description: Request findings or a decision, not a code change or implementation assignment.
+labels: [investigation]
+body:
+  - type: textarea
+    id: questions
+    attributes:
+      label: Questions
+      description: What is unknown and which decision depends on the answer?
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints
+      description: Describe the scope, time limit and available sources that are safe to share.
+  - type: textarea
+    id: findings
+    attributes:
+      label: Expected findings
+      description: Which evidence, comparison or recommendation is needed? File implementation separately.
+    validations:
+      required: true

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "factory", "intake", "delegation", "labels", "conventions", "quality", "reviewability", "remediation"],
+  "required": ["version", "factory", "intake", "delegation", "labels", "contracts", "conventions", "quality", "reviewability", "remediation"],
   "properties": {
     "version": { "const": 1 },
     "factory": {

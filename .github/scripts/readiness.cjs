@@ -19,10 +19,8 @@ function assess({ workflows, deployed, actions, installedLabels, token, agent, r
     'Review differences between local and default-branch FACTORY.md before activation.');
   const absent = labels.filter(name => !installedLabels?.includes(name));
   check('Lifecycle labels', installedLabels && !absent.length, `Create: ${absent.join(', ')}`);
-  if (policy.intake['auto-classify']) {
-    const missingTypes = types.filter(name => !installedLabels?.includes(name));
-    check('Classification labels', installedLabels && !missingTypes.length, `Create: ${missingTypes.join(', ')}`);
-  }
+  const missingTypes = types.filter(name => !installedLabels?.includes(name));
+  check('Classification labels', installedLabels && !missingTypes.length, `Create: ${missingTypes.join(', ')}`);
   check('Assignment secret name', token, 'Configure COPILOT_ASSIGNMENT_TOKEN; never paste its value into chat.');
   check('Copilot assignable for current user', agent, 'Enable Copilot cloud agent and check access.');
   for (const name of required) {

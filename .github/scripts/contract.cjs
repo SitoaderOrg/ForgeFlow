@@ -2,7 +2,8 @@ const { createHash } = require('node:crypto');
 const delivery = require('./delivery.cjs');
 const { approvalFor } = delivery;
 
-const { policy } = require('./factory.cjs');
+const { policy, types } = require('./factory.cjs');
+const { sections, placeholder } = require('./sections.cjs');
 const { authorized: READY, clarification, planning, approval } = policy.labels;
 const COPILOT = 'copilot-swe-agent[bot]';
 const isAgent = (login) => /^(copilot|copilot-swe-agent)(\[bot\])?$/i.test(login);
@@ -20,30 +21,43 @@ async function isAgentPR({ github, context, pr }) {
 const blockers = (issue) => issue.labels.map(l => l.name.toLowerCase()).filter(name => [clarification, planning, approval].includes(name));
 const digest = (issue, ...bindings) => createHash('sha256').update(JSON.stringify([issue.number, issue.title, issue.body, ...bindings])).digest('hex');
 
-// Issue Forms use ### headings; conversational intake uses ##. Never silently
-// drop an unnumbered condition or accept duplicate IDs as independent evidence.
+function classification(issue) {
+  return types.filter(type => issue.labels.some(l => l.name.toLowerCase() === type));
+}
+
 function criteria(body) {
-  const lines = (body || '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r?\n/);
-  let fence;
-  for (const [i, line] of lines.entries()) {
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    if (!fence && !marker) continue;
-    // Keep an example inside the criteria section invalid rather than silently dropping it.
-    lines[i] = 'example';
-    if (!fence) fence = marker;
-    else if (marker?.startsWith(fence) && line.trim() === marker) fence = undefined;
-  }
-  const headings = lines.flatMap((line, i) => /^#{2,3}\s+Acceptance criteria\s*$/i.test(line) ? [i] : []);
-  if (headings.length !== 1) return [];
+  return criterionIds(sections(body)('Acceptance criteria'));
+}
+
+function criterionIds(checklist) {
   const ids = [];
-  for (const line of lines.slice(headings[0] + 1)) {
-    if (/^#{1,6}\s/.test(line)) break;
+  for (const line of checklist.split('\n')) {
     if (!line.trim()) continue;
-    const match = /^\s*[-*]\s+\[[ xX]\]\s+(AC[1-9]\d*):\s+\S/.exec(line);
-    if (!match || ids.includes(match[1])) return [];
+    const match = /^\s*[-*]\s+\[[ xX]\]\s+(AC[1-9]\d*):\s+(\S.*)$/.exec(line);
+    if (!match || placeholder.test(match[2].trim()) || ids.includes(match[1])) return [];
     ids.push(match[1]);
   }
   return ids;
+}
+
+function implementation(issue, type, rules = policy.contracts.issues) {
+  const labels = classification(issue);
+  if (labels.length > 1 || (type && labels.length && labels[0] !== type)) {
+    return { error: 'Resolve conflicting classification labels.' };
+  }
+  type ??= labels[0];
+  if (!Object.hasOwn(rules.types, type)) {
+    return { error: `Choose one implementation label: ${Object.keys(rules.types).join(', ')}.` };
+  }
+  const field = sections(issue.body);
+  const ids = criterionIds(field('Acceptance criteria'));
+  const missing = [...rules.required, ...rules.types[type]].filter(name =>
+    name === 'Acceptance criteria' ? !ids.length : !field(name));
+  if (missing.length) {
+    const hint = ids.length ? '' : ' Use one "- [ ] AC1: outcome" per criterion.';
+    return { error: `Complete these sections: ${missing.join(', ')}.${hint}` };
+  }
+  return { ids };
 }
 
 // Bind consent to the label event and dependency identities, not their mutable
@@ -111,15 +125,15 @@ async function eligibility({ github, context, issue }) {
       !pr?.merged || pr.baseRefName !== branch || pr.repository.nameWithOwner !== repo;
   }).map(d => `#${d.number}`);
   const ids = dependencyIds(live);
-  const blockerNames = [clarification, planning, policy.labels.approval];
-  if (automatic) blockerNames.push('duplicate', 'invalid', 'wontfix', 'question', ...policy.delegation['require-human-approval']);
+  const blockerNames = [clarification, planning, policy.labels.approval, ...types];
+  if (automatic) blockerNames.push('duplicate', 'invalid', 'wontfix', ...policy.delegation['require-human-approval']);
   const blockerEvents = blockerNames.map(name => live.timelineItems.nodes.findLast(e => e?.label?.name.toLowerCase() === name)?.id);
   return {
     ids,
     automatic,
     implementing: live.closedByPullRequestsReferences?.nodes.length > 0,
     approver: approval.actor.login,
-    hash: digest(issue, branch, approval.id, ids, blockerEvents,
+    hash: digest(issue, branch, approval.id, ids, blockerEvents, classification(issue),
       policy.hash, automatic ? `policy:${issue.user.login}` : `human:${approval.actor.login}`),
     waiting
   };
@@ -132,7 +146,9 @@ async function currentIssue({ github, context, number }) {
   if (!labeled && context.payload.action !== 'closed' && context.eventName !== 'workflow_dispatch') return;
   const { data: live } = await github.rest.issues.get({ ...context.repo, issue_number: number });
   if (live.pull_request || live.state !== 'open' || !isReady(live)) return;
-  if (labeled && digest(live) !== digest(issue)) throw new Error(`Issue changed after labeling. Review and reapply ${READY}.`);
+  if (labeled && digest(live, classification(live)) !== digest(issue, classification(issue))) {
+    throw new Error(`Issue changed after labeling. Review and reapply ${READY}.`);
+  }
   const unresolved = blockers(live);
   if (unresolved.length) throw new Error(`Resolve ${unresolved.join(', ')} and reapply ${READY}.`);
   return live;
@@ -142,9 +158,8 @@ async function approve({ github, context, core, number = context.payload.issue.n
   const { sender, action } = context.payload;
   const issue = await currentIssue({ github, context, number });
   if (!issue) return core.notice('No open issue with an active approval.');
-  if (!criteria(issue.body).length) {
-    throw new Error(`Add an Acceptance criteria section with one "- [ ] AC1: outcome" per line, then reapply ${READY}.`);
-  }
+  const { error } = implementation(issue);
+  if (error) throw new Error(`${error} Then reapply ${READY}.`);
   const { hash, approver, waiting, automatic, implementing } = await eligibility({ github, context, issue });
   if (action === 'labeled' && (automatic || sender.type !== 'User' || sender.login !== approver)) {
     throw new Error(`Label author changed. Review and reapply ${READY}.`);
@@ -282,4 +297,4 @@ async function issueChanged({ github, context, core }) {
   }
 }
 
-module.exports = { approve, assign, approvalFor, blockers, criteria, digest, eligibility, isAgent, isAgentPR, isReady, resumeWaiting, issueChanged, relationships, trustedAuthor, dependencyIds };
+module.exports = { approve, assign, approvalFor, blockers, classification, criteria, implementation, digest, eligibility, isAgent, isAgentPR, isReady, resumeWaiting, issueChanged, relationships, trustedAuthor, dependencyIds };

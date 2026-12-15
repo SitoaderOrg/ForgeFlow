@@ -9,7 +9,7 @@ intake:
   conversational-clarification: true
 delegation:
   trusted-authors: [write, maintain, admin]
-  types: [bug, documentation, enhancement]
+  types: [bug, documentation, enhancement, engineering]
   complexity: [small, medium]
   risk: [low, medium]
   require-human-approval:
@@ -26,6 +26,16 @@ labels:
   planning: needs-planning
   approval: needs-approval
   authorized: ready-for-agent
+contracts:
+  issues:
+    required: [Expected outcome, Scope, Acceptance criteria]
+    types:
+      bug: [Steps to reproduce, Actual behavior]
+      documentation: [Problem, Audience]
+      enhancement: [Problem]
+      engineering: [Problem, Behavior to preserve]
+  pull-requests:
+    required: [Summary, Verification]
 conventions:
   branches:
     allowed-prefixes: [feat, fix, docs, test, refactor, chore, ci, sample]
@@ -83,6 +93,12 @@ Only a maintainer with write access can manually authorize work by applying
 the configured label. Neither a comment nor a classification label authorizes
 implementation. Wait for merged prerequisite PRs, never just a closed issue.
 
+Anyone can submit incomplete work. Before automatic or manual authorization,
+use exactly one implementation label from `contracts.issues.types`. Supply
+the shared headings and that type's additional headings. Scope names the
+affected area and exclusions. Use numbered checkboxes under Acceptance criteria.
+Investigations and questions are not implementation assignments.
+
 ## Where policy is enforced
 
 `npm run factory:check` parses and validates the frontmatter; it does not run
@@ -94,6 +110,7 @@ reapprove active contracts and recheck PRs after deployment.
 | --- | --- |
 | `factory.name` | Display name in policy diagnostics, not an authorization rule. |
 | `factory.autonomy`, `intake`, `delegation`, `labels` | Issue routing, triage, approval and assignment decide whether work can start. |
+| `contracts` | Required Markdown sections for implementation issues and application PRs, independent of the authoring tool. |
 | `conventions` | Assignment sends concrete instructions. [PR metadata](docs/metadata.md) independently checks branch, commits, title, implementation link, AC references and guide. |
 | `quality` | Lint checks new JS complexity and nesting regressions; supported test runners enforce coverage. |
 | `reviewability` | Metadata counts handwritten lines, checks the guide exception, size justification and human approval. |

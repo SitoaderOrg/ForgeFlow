@@ -17,6 +17,7 @@ async function route({ github, context, core }) {
   }
   if ((action === 'unlabeled' && changedLabel === labels.authorized) ||
       (contract.isReady(issue) && (action === 'closed' || action === 'edited' ||
+        (['labeled', 'unlabeled'].includes(action) && types.includes(changedLabel)) ||
         (action === 'labeled' && contract.blockers(issue).includes(changedLabel))))) {
     await contract.issueChanged({ github, context, core });
   }
@@ -68,12 +69,14 @@ function parseReport(result) {
 function decision(issue, report, config = policy) {
   const { factory, delegation } = config;
   if (report.duplicate || ['duplicate', 'non-implementation'].includes(report.readiness) ||
-      ['question', 'other'].includes(report.type) ||
-      ['duplicate', 'invalid', 'wontfix', 'question'].some(name => has(issue, name))) return 'stop';
+      ['question', 'investigation', 'other'].includes(report.type) ||
+      ['duplicate', 'invalid', 'wontfix', 'question', 'investigation'].some(name => has(issue, name))) return 'stop';
   if (report.readiness === 'planning' || report.complexity === 'large') return 'planning';
-  if (report.readiness === 'clarification' || !report.complete || !contract.criteria(issue.body).length) return 'clarification';
+  if (contract.classification(issue).some(type => type !== report.type)) return 'approval';
+  if (report.readiness === 'clarification' || !report.complete ||
+      contract.implementation(issue, report.type, config.contracts.issues).error) return 'clarification';
   if (report.readiness !== 'ready' || factory.autonomy === 'assisted' ||
-      types.some(type => type !== report.type && has(issue, type)) ||
+      (!config.intake['auto-classify'] && !has(issue, report.type)) ||
       report.confidence !== 'high' || !report.app || !report.areas.length || report.areas.includes('unknown') ||
       report.priority === 'P1' || ['SEV1', 'SEV2', 'unknown'].includes(report.severity) ||
       !delegation.types.includes(report.type) || !delegation.risk.includes(report.risk) ||
@@ -133,16 +136,19 @@ async function publish({ github, context, core, result }) {
   }
   const add = [];
   if (intake['auto-classify'] && report.confidence === 'high' && types.includes(report.type) &&
-      !types.some(name => has(issue, name))) add.push(report.type);
+      !contract.classification(issue).length) add.push(report.type);
   if (labels[next] && !has(issue, labels[next])) add.push(labels[next]);
   if (add.length) await github.rest.issues.addLabels({ ...params, labels: add });
   const guidance = {
     stop: 'No new implementation. Review the existing work or disposition.',
     clarification: 'Update the issue body with the agreed answers and numbered criteria.',
     planning: 'Resolve the design or split into independent issues.',
-    approval: `Maintainer: resolve blockers, remove them and apply \`${labels.authorized}\` to authorize.`,
+    approval: `Maintainer: confirm one implementation label, resolve blockers, remove them and apply \`${labels.authorized}\` to authorize.`,
     automatic: 'Eligible for policy authorization. See delivery progress below.'
   };
+  if (next === 'clarification') {
+    guidance.clarification = contract.implementation(issue, report.type).error || guidance.clarification;
+  }
   const summary = report.summary.replace(/[\r\n<>@`]/g, ' ').replace(/([[\]()!*_\\])/g, '\\$1');
   const body = `${marker}\n### Issue triage\n\n${report.type} · ${report.priority} · ${report.severity} · ${report.complexity} · ${report.risk} risk\n\n${summary}\n\n**Next:** ${guidance[next]}\n\nPolicy: ${policy.factory.autonomy} \`${policy.hash.slice(0, 12)}\`.`;
   if (!previous) await github.rest.issues.createComment({ ...params, body });
@@ -151,11 +157,12 @@ async function publish({ github, context, core, result }) {
 
   const { data: current } = await github.rest.issues.get(params);
   if (current.state !== 'open' || contract.digest(current) !== contract.digest(issue) || current.assignees.length ||
-      contract.blockers(current).length || contract.isReady(current) || decision(current, report) !== 'automatic') {
+      contract.blockers(current).length || contract.isReady(current) || !has(current, report.type) ||
+      decision(current, report) !== 'automatic') {
     throw new Error('Issue changed before authorization. Review manually.');
   }
   await github.rest.issues.addLabels({ ...params, labels: [labels.authorized] });
-  const live = await contract.eligibility(args);
+  const live = await contract.eligibility({ ...args, issue: current });
   if (!live.automatic || live.implementing || fingerprint(issue, live.ids) !== inputs.snapshot) {
     throw new Error('Could not verify the policy label event or prerequisites. Review manually.');
   }

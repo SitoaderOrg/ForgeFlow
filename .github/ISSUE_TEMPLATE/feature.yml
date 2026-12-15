@@ -6,7 +6,7 @@ body:
     id: problem
     attributes:
       label: Problem
-      description: Which apps/<app> path or framework area is affected, and who needs this?
+      description: Who needs this and what is missing today?
     validations:
       required: true
   - type: textarea
@@ -17,6 +17,11 @@ body:
     validations:
       required: true
   - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Name the apps/<app> path or framework area, what can change and what must stay the same.
+  - type: textarea
     id: acceptance
     attributes:
       label: Acceptance criteria
@@ -24,11 +29,6 @@ body:
       placeholder: |
         - [ ] AC1: Describe what happens after a specific action.
         - [ ] AC2: Describe an important edge case.
-  - type: textarea
-    id: scope
-    attributes:
-      label: Constraints and out of scope
-      description: What must be preserved or excluded?
   - type: textarea
     id: context
     attributes:

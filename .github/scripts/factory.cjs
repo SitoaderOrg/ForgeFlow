@@ -6,7 +6,7 @@ const { parseDocument } = require('yaml');
 
 const ajv = new Ajv({ allErrors: true, ownProperties: true });
 const validate = ajv.compile(require('./factory.schema.json'));
-const types = ['bug', 'documentation', 'enhancement', 'question'];
+const classifications = policy => [...Object.keys(policy.contracts.issues.types), 'investigation', 'question'];
 const protectedAreas = ['authentication', 'authorization', 'payments', 'infrastructure',
   'database-migrations', 'customer-data', 'security', 'factory'];
 
@@ -19,7 +19,7 @@ function parseFactory(text) {
   const policy = doc.toJS({ maxAliasCount: 0 });
   if (!validate(policy)) throw new Error(`Invalid FACTORY.md: ${ajv.errorsText(validate.errors)}`);
   const labels = Object.values(policy.labels);
-  const reserved = [...types, 'duplicate', 'invalid', 'wontfix', 'help wanted', 'good first issue',
+  const reserved = [...classifications(policy), 'duplicate', 'invalid', 'wontfix', 'help wanted', 'good first issue',
     'agentic-workflows', 'dependencies', 'javascript', 'accessibility', 'human-review-needed',
     'remediation-blocked', 'remediation-superseded', ...policy.delegation['require-human-approval']];
   if (new Set(labels).size !== labels.length || labels.some(l => reserved.includes(l) ||
@@ -50,4 +50,4 @@ if (require.main === module) {
   console.log(`${policy.factory.name}: ${policy.factory.autonomy} (policy v${policy.version}, ${policy.hash.slice(0, 12)})`);
 }
 
-module.exports = { policy, parseFactory, types };
+module.exports = { policy, parseFactory, types: classifications(policy) };
