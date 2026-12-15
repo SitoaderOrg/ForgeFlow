@@ -57,6 +57,10 @@
           "additionalProperties": false,
           "required": ["required", "types"],
           "properties": {
+            "non-implementation": {
+              "type": "array", "uniqueItems": true, "minItems": 2,
+              "items": { "enum": ["investigation", "question"] }
+            },
             "required": {
               "type": "array", "uniqueItems": true,
               "contains": { "const": "Acceptance criteria" },

@@ -44,6 +44,7 @@ delegation:
 labels: { clarification: needs-info, planning: needs-planning, approval: needs-approval, authorized: ready-for-agent }
 contracts:
   issues:
+    non-implementation: [investigation, question]
     required: [Expected outcome, Scope, Acceptance criteria]
     types:
       bug: [Steps to reproduce, Actual behavior]

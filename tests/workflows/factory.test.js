@@ -69,6 +69,8 @@ describe('factory definition', () => {
     ['preferred-lines: 200', 'preferred-lines: 400'],
     ['risk: [low, medium]', 'risk: [high]'],
     ['types: [bug', 'types: [investigation'],
+    ['[investigation, question]', '[investigation, bug]'],
+    ['[investigation, question]', '[question]'],
     ['Scope, Acceptance criteria', 'Scope'],
     ['Problem, Audience', 'Problem, Problem'],
     ['Summary, Verification', 'Summary, Unknown'],
