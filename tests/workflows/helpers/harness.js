@@ -42,6 +42,16 @@ delegation:
     - security
     - factory
 labels: { clarification: needs-info, planning: needs-planning, approval: needs-approval, authorized: ready-for-agent }
+contracts:
+  issues:
+    required: [Expected outcome, Scope, Acceptance criteria]
+    types:
+      bug: [Steps to reproduce, Actual behavior]
+      documentation: [Problem, Audience]
+      enhancement: [Problem]
+      engineering: [Problem, Behavior to preserve]
+  pull-requests:
+    required: [Summary, Verification]
 conventions:
   branches:
     allowed-prefixes: [feat, fix, docs, test, refactor, chore, ci, sample]

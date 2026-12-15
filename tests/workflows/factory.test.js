@@ -68,6 +68,10 @@ describe('factory definition', () => {
     ['max-attempts: 1', 'max-attempts: 0'],
     ['preferred-lines: 200', 'preferred-lines: 400'],
     ['risk: [low, medium]', 'risk: [high]'],
+    ['types: [bug', 'types: [investigation'],
+    ['Scope, Acceptance criteria', 'Scope'],
+    ['Problem, Audience', 'Problem, Problem'],
+    ['Summary, Verification', 'Summary, Unknown'],
     ['- authentication', '- optional'],
     ['max-depth: 4', '']
   ])('rejects invalid or ambiguous %s', (original, invalid) => {
