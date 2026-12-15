@@ -25,7 +25,7 @@ body:
     id: acceptance
     attributes:
       label: Acceptance criteria
-      description: Optional for intake. A complete issue may start Copilot automatically under FACTORY.md. Leave blank until prerequisites are linked.
+      description: Optional for intake. A complete issue may start Copilot automatically under factory/FACTORY.md. Leave blank until prerequisites are linked.
       placeholder: |
         - [ ] AC1: Describe what happens after a specific action.
         - [ ] AC2: Describe an important edge case.

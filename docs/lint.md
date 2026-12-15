@@ -33,7 +33,7 @@ The linter gate uses GitHub's official **Super-Linter** to provide out-of-the-bo
 For changed JavaScript and JSX under `apps/`, a separate ESLint comparison
 inside this gate checks the merge base against the new code. It flags new
 cyclomatic complexity above `quality.max-complexity` (12 by default), nesting
-beyond `quality.max-depth` (4 by default) in [FACTORY.md](../FACTORY.md), duplicate imports
+beyond `quality.max-depth` (4 by default) in [FACTORY.md](../factory/FACTORY.md), duplicate imports
 and duplicate `else if` conditions. Existing findings with matching messages
 or reduced complexity are not charged again in the same file. Run
 `node .github/scripts/maintainability.cjs <merge-base-sha>` after `npm ci`

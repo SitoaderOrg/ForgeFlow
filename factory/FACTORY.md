@@ -1,4 +1,5 @@
 ---
+# Active policy. Edit these settings to change factory behavior.
 version: 1
 factory:
   name: ForgeFlow
@@ -61,17 +62,18 @@ remediation:
   max-attempts: 1
 ---
 
-# ForgeFlow
+# What these settings mean
 
-Turn a clear user outcome into a small, independently verified change. Only
-the validated YAML above sets runtime policy. The prose explains the rules;
-it cannot grant permissions. Review changes to this definition separately.
+Only the YAML between the `---` lines sets runtime policy. The text below
+explains it. For routine changes, edit the YAML and run `npm run factory:check`
+from the repository root. The [schema](factory.schema.json) defines the allowed
+keys and values; it does not need to change when you select a supported value.
 
 ## Who decides?
 
-| Mode | What can start automatically? |
+| Autonomy | When can Copilot start without a maintainer's approval? |
 | --- | --- |
-| `assisted` | Nothing. A maintainer authorizes each issue. |
+| `assisted` | Never. Triage can still run, but a maintainer must authorize implementation. |
 | `selective` | Only small, low-risk work within the allowlists above. |
 | `autonomous` | Also explicitly listed medium complexity or medium risk. |
 
@@ -113,7 +115,7 @@ reapprove active contracts and recheck PRs after deployment.
 | `factory.name` | Display name in policy diagnostics, not an authorization rule. |
 | `factory.autonomy`, `intake`, `delegation`, `labels` | Issue routing, triage, approval and assignment decide whether work can start. |
 | `contracts` | Required Markdown sections for implementation issues and application PRs, independent of the authoring tool. |
-| `conventions` | Assignment sends concrete instructions. [PR metadata](docs/metadata.md) independently checks branch, commits, title, implementation link, AC references and guide. |
+| `conventions` | Assignment sends concrete instructions. [PR metadata](../docs/metadata.md) independently checks branch, commits, title, implementation link, AC references and guide. |
 | `quality` | Lint checks new JS complexity and nesting regressions; supported test runners enforce coverage. |
 | `reviewability` | Metadata counts handwritten lines, checks the guide exception, size justification and human approval. |
 | `remediation` | Pipeline and repair dispatchers limit automatic repairs; they do not disable checks. |
@@ -122,7 +124,7 @@ PR switches control metadata preflight, not the independent acceptance gate.
 An approved implementation still needs a valid contract and verified outcomes.
 GitHub branch protection and required statuses are separate repository settings.
 PR result labels are a visual summary, not authorization or merge checks.
-Preview the [managed labels](docs/intent-to-acceptance.md#repository-labels)
+Preview the [managed labels](../docs/intent-to-acceptance.md#repository-labels)
 before synchronizing a repository.
 
 ## Definition of done
@@ -134,4 +136,4 @@ acceptance criterion independently. Run security last on the accepted
 commit. A new commit requires fresh evidence. Only a human approves and merges
 the parent PR. These safeguards are not optional policy switches.
 
-See [setup, label mappings and recovery](docs/intent-to-acceptance.md).
+See [setup, label mappings and recovery](../docs/intent-to-acceptance.md).

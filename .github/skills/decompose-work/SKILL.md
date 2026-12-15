@@ -4,7 +4,7 @@ description: Split a large ForgeFlow request into independently verifiable child
 ---
 
 Estimate the changed files, apps, risks and review effort, not just lines.
-Use `reviewability` from `FACTORY.md`. Aim for `preferred-lines` handwritten
+Use `reviewability` from `factory/FACTORY.md`. Aim for `preferred-lines` handwritten
 lines added plus deleted; above `justification-above` propose a split or
 explain why one atomic change is necessary. Above `approval-above`, plan
 smaller increments by default. Keep tests and docs with their behavior.

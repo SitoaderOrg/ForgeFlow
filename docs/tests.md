@@ -43,7 +43,7 @@ flowchart TD
 Projects live in `apps/<app>/` (see [apps/README.md](../apps/README.md)). The test gate lists the app folders the PR changes and, inside each one, discovers and executes the test suite from that app's manifests; diff-scoped lookups use paths relative to the app. A PR that changes nothing under `apps/` (framework-only) passes cleanly. Each app's output starts with `📁 Testing apps/<app>`, which is passed to the tests fixer with the findings so it works in the right folder.
 
 - **Universal & Polyglot**:
-  - **Configurable Coverage Threshold**: `quality.coverage-threshold` in the default branch's [FACTORY.md](../FACTORY.md) supplies the runner's `COVERAGE_THRESHOLD` (shipped value: 80%). It is not a repository variable.
+  - **Configurable Coverage Threshold**: `quality.coverage-threshold` in the default branch's [FACTORY.md](../factory/FACTORY.md) supplies the runner's `COVERAGE_THRESHOLD` (shipped value: 80%). It is not a repository variable.
   - **JavaScript / TypeScript**: Discovers `package.json` configurations and runner configs (`vitest` / `jest`), scoping tests and coverage to PR diff changes (`--changed` / `--changedSince=origin/<base>`) with the configurable line coverage threshold (`--coverage.thresholds.lines` or `--coverageThreshold`), with clean fallback to `npm run test:cov` / `npm test`.
   - **Python**: Scopes pytest coverage to modified source files via `git diff` with `--cov=<changed_modules> --cov-fail-under=${COVERAGE_THRESHOLD}`.
   - **Go**: Scopes `go test` to modified packages via `git diff` and validates that line coverage meets or exceeds `${COVERAGE_THRESHOLD}%`.

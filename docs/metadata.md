@@ -26,7 +26,7 @@ flowchart TD
 ## 1. Gate: PR metadata (`.github/workflows/gate-metadata.yml`)
 
 The gate runs in parallel with the other engineering checks. It loads
-`contracts.pull-requests` and `conventions` from the default branch's validated `FACTORY.md`, not the PR.
+`contracts.pull-requests` and `conventions` from the default branch's validated `factory/FACTORY.md`, not the PR.
 Assignment uses the same settings to generate Copilot's instructions.
 If the PR metadata changes while the check runs, the result cannot certify the
 new revision. Re-run the gate on the current PR.
@@ -48,7 +48,7 @@ new revision. Re-run the gate on the current PR.
 ### Reviewability
 
 The numbers below illustrate the shipped `reviewability` settings in
-[FACTORY.md](../FACTORY.md). The gate uses `preferred-lines` for the small
+[FACTORY.md](../factory/FACTORY.md). The gate uses `preferred-lines` for the small
 change and brief-guide limit, `justification-above` for splitting and
 `approval-above` for independent human exceptions.
 

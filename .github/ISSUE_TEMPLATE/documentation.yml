@@ -30,7 +30,7 @@ body:
     id: acceptance
     attributes:
       label: Acceptance criteria
-      description: Optional for intake. A complete issue may start Copilot automatically under FACTORY.md. Leave blank until prerequisites are linked.
+      description: Optional for intake. A complete issue may start Copilot automatically under factory/FACTORY.md. Leave blank until prerequisites are linked.
       placeholder: |
         - [ ] AC1: Describe a specific fact or procedure a reader can verify.
   - type: textarea

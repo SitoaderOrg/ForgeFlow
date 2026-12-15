@@ -125,7 +125,7 @@ async function framework({ github, context, core, prNumber, headSha }) {
   try {
     await require('./reviewability.cjs').checkPolicyChange({ ...args, files });
   } catch (error) {
-    await status(args, 'error', 'Check FACTORY.md and obtain independent human review. Re-run the scope check.');
+    await status(args, 'error', 'Check factory/FACTORY.md and obtain independent human review. Re-run the scope check.');
     throw error;
   }
   if (appChanges) return;

@@ -138,7 +138,7 @@ from the findings, never by adding a result label.
 
 ## Guard rails
 
-- **Repair switch**: `remediation.enabled: false` in [FACTORY.md](../FACTORY.md)
+- **Repair switch**: `remediation.enabled: false` in [FACTORY.md](../factory/FACTORY.md)
   prevents new automatic lint fixes, repair agent dispatches, review fixes and
   acceptance corrections. Checks and review continue. This does not cancel work
   already started or disable manual workflow dispatch. Review and acceptance

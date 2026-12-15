@@ -2,7 +2,7 @@ const { execFileSync } = require('node:child_process');
 const { readdirSync } = require('node:fs');
 const path = require('node:path');
 
-const { policy, parseFactory } = require('./factory.cjs');
+const { policy, policyPath, parseFactory } = require('./factory.cjs');
 const { changes } = require('./labels.cjs');
 const required = ['pr-quality', 'gate/acceptance', 'gate/security'];
 
@@ -16,7 +16,7 @@ function assess({ workflows, deployed, actions, installedLabels, token, agent, r
   check('Actions enabled', actions?.enabled, 'Enable GitHub Actions.');
   check('Active workflows', deployed && !missing.length, `Publish or enable: ${missing.join(', ')}`);
   check('Matching default-branch policy', deployedPolicy && deployedPolicy.hash === policy.hash,
-    'Review differences between local and default-branch FACTORY.md before activation.');
+    `Review differences between local and default-branch ${policyPath} before activation.`);
   const plan = installedLabels && changes(installedLabels);
   for (const action of ['create', 'edit']) {
     const names = plan?.filter(item => item.action === action).map(item => item.name);
@@ -61,7 +61,7 @@ if (require.main === module) {
   } catch {
     console.error('Could not inspect Copilot assignment eligibility.');
   }
-  const definition = api(`contents/FACTORY.md?ref=${branch}`);
+  const definition = api(`contents/${policyPath}?ref=${branch}`);
   const deployedPolicy = definition && parseFactory(Buffer.from(definition.content, 'base64').toString('utf8'));
   const rows = assess({
     deployedPolicy,

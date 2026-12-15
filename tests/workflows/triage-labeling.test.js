@@ -40,7 +40,7 @@ describe('issue triage', () => {
     const { parseFactory } = require('../../.github/scripts/factory.cjs');
     const { implementation } = require('../../.github/scripts/contract.cjs');
     const policy = parseFactory(
-      fs.readFileSync(path.join(ROOT, 'FACTORY.md'), 'utf8')
+      fs.readFileSync(path.join(ROOT, 'factory', 'FACTORY.md'), 'utf8')
     );
     const directory = path.join(ROOT, '.github', 'ISSUE_TEMPLATE');
     const labels = [];

@@ -57,7 +57,7 @@ All `gh-aw` workflows use GitHub Copilot as their default reasoning engine via G
 ## 4. Factory policy, GitHub Actions secrets and variables
 
 Install root dependencies with `npm ci` and run `npm run factory:check`.
-Review [FACTORY.md](FACTORY.md) before activation: trusted authors may start
+Review [the factory policy](factory/FACTORY.md) before activation: trusted authors may start
 billable coding sessions by publishing complete issues. Create the mapped
 labels and configure [assignment and merge requirements](docs/intent-to-acceptance.md#setup)
 separately. The old `COVERAGE_THRESHOLD` and `MAX_REMEDIATION_ATTEMPTS` repository

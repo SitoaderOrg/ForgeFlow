@@ -51,7 +51,7 @@ It creates missing labels, updates managed colors and descriptions and reads
 them back. It never renames or deletes labels or assigns them to work.
 If an operation fails, preview again before applying the remaining changes.
 
-`FACTORY.md` defines issue classifications and configurable lifecycle names.
+[Factory policy](../factory/FACTORY.md) defines issue classifications and configurable lifecycle names.
 The [shared catalog](../.github/scripts/labels.cjs) uses blue for classification,
 green for positive results, red for failures, orange for attention and purple
 for repairs. Unrelated repository labels are outside its scope.
@@ -65,7 +65,7 @@ recheck existing approvals against the deployed definition.
 
 ### Issue work types
 
-[FACTORY.md](../FACTORY.md) separates three decisions:
+[FACTORY.md](../factory/FACTORY.md) separates three decisions:
 
 | Policy key | What it controls |
 | --- | --- |
@@ -73,12 +73,12 @@ recheck existing approvals against the deployed definition.
 | `contracts.issues.non-implementation` | `investigation` and `question`: request findings or an answer, not a coding assignment. |
 | `delegation.types` | Which implementation types can start automatically when all other checks pass. Remove a type here to require a maintainer's decision without losing its classification. |
 
-For an extra tag such as `performance`, use an ordinary GitHub label alongside the work type. That does not change routing. For a **new work type** with different required fields or routing, the [v1 schema](../.github/scripts/factory.schema.json) must support it first. Deploy compatible schema support before using the name in policy. Update the [triage instructions](../.github/workflows/issue-triage.md), the [label description](../.github/scripts/labels.cjs), authoring guidance and workflow tests together. Add an [issue form](../.github/ISSUE_TEMPLATE) if people should be able to select it in GitHub. Include the type in `delegation.types` only if automatic implementation is intended.
+For an extra tag such as `performance`, use an ordinary GitHub label alongside the work type. That does not change routing. For a **new work type** with different required fields or routing, the [v1 schema](../factory/factory.schema.json) must support it first. Deploy compatible schema support before using the name in policy. Update the [triage instructions](../.github/workflows/issue-triage.md), the [label description](../.github/scripts/labels.cjs), authoring guidance and workflow tests together. Add an [issue form](../.github/ISSUE_TEMPLATE) if people should be able to select it in GitHub. Include the type in `delegation.types` only if automatic implementation is intended.
 
 ## Changing the factory
 
-Only the YAML frontmatter is executable policy. Run `npm run factory:check`
-before proposing changes. The [schema](../.github/scripts/factory.schema.json)
+Edit the YAML frontmatter in [factory/FACTORY.md](../factory/FACTORY.md) to change a supported setting. Run `npm run factory:check`
+from the repository root before proposing changes. The [schema](../factory/factory.schema.json)
 rejects unsupported versions, unknown keys and invalid settings. Missing or
 invalid policy stops the workflow; there is no permissive fallback.
 

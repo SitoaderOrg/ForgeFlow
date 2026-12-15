@@ -5,7 +5,7 @@ description: Turn a request, meeting, product document or existing GitHub issue 
 
 # Prepare work for ForgeFlow
 
-Accept natural language, links or an issue number. Read `FACTORY.md` from the
+Accept natural language, links or an issue number. Read `factory/FACTORY.md` from the
 target default branch. Do not implement the change, assign an agent or add
 the authorization label. Tell the requester if publishing can start Copilot.
 
@@ -14,7 +14,7 @@ the authorization label. Tell the requester if publishing can start Copilot.
    If app guidance is missing, suggest `/forge-onboard apps/<app>` without
    requiring onboarding or writing app documentation during intake.
 2. Draft with `prepare-issue` using the matching issue form and `contracts` in
-   `FACTORY.md`. For investigations, clarify the question and expected evidence
+   `factory/FACTORY.md`. For investigations, clarify the question and expected evidence
    instead of planning code changes. For implementation, estimate review effort from likely files and
    responsibilities. Use `decompose-work` for multiple outcomes or work likely
    to exceed `reviewability.justification-above`. Keep a small fix to one short issue.

@@ -3,7 +3,7 @@ name: prepare-issue
 description: Draft an observable, bounded implementation contract from confirmed requirements or refine a GitHub issue.
 ---
 
-Read the target default branch's `FACTORY.md` and matching `.github/ISSUE_TEMPLATE/`
+Read the target default branch's `factory/FACTORY.md` and matching `.github/ISSUE_TEMPLATE/`
 form: `feature.yml` for enhancements, `bug.yml`, `documentation.yml`,
 `engineering.yml` for maintenance or `investigation.yml` for research.
 Return the proposed title, form label and body. Do not publish or apply labels.

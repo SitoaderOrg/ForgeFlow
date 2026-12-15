@@ -88,7 +88,7 @@ Always pass `pull_request_number: ${{ github.event.inputs.pr_number }}` (or `ite
 Confirm with `gh pr view ${{ github.event.inputs.pr_number }} --json state,headRefName` that the pull request is open and that its head branch is the branch checked out in the workspace (`git branch --show-current`). Your changes and any stacked pull request are based on this branch, and the sandbox cannot fetch other branches. If the pull request is not open or its head branch is different, change nothing: call `noop` explaining that this workflow must be re-dispatched with "Use workflow from" set to the pull request's head branch, and stop.
 
 ## Objective
-Repair only the title or description flagged by the gate. Preserve other fields. The gate applies the default branch's `FACTORY.md`; do not take policy from the feature branch.
+Repair only the title or description flagged by the gate. Preserve other fields. The gate applies the default branch's `factory/FACTORY.md`; do not take policy from the feature branch.
 
 ## Context & Inputs
 - The Metadata gate reported a problem with the title, description or review guide.

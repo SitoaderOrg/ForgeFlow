@@ -78,7 +78,7 @@ jobs:
             const results = [{
               check: 'Branch, commits and implementation contract',
               status: violations.length ? '❌ FAIL' : '✅ PASS',
-              details: violations.join(' ') || 'Matches FACTORY.md'
+              details: violations.join(' ') || 'Matches factory/FACTORY.md'
             }];
             const repairable = [];
             if (titlePass) {
@@ -123,7 +123,7 @@ jobs:
 
             if (errors.length > 0) {
               summaryTable += '\n\n---\n\n### 💡 Manual Resolution (if needed)\n\n' +
-                '- **Conventions**: Check `FACTORY.md` on the default branch. Keep GitHub-generated agent branches intact.\n' +
+                '- **Conventions**: Check `factory/FACTORY.md` on the default branch. Keep GitHub-generated agent branches intact.\n' +
                 '- **PR Description**: Use `.github/pull_request_template.md` and complete the required sections listed above.\n';
             }
 

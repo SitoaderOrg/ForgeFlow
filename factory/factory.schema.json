@@ -2,7 +2,18 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "factory", "intake", "delegation", "labels", "contracts", "conventions", "quality", "reviewability", "remediation"],
+  "required": [
+    "version",
+    "factory",
+    "intake",
+    "delegation",
+    "labels",
+    "contracts",
+    "conventions",
+    "quality",
+    "reviewability",
+    "remediation"
+  ],
   "properties": {
     "version": { "const": 1 },
     "factory": {
@@ -10,14 +21,21 @@
       "additionalProperties": false,
       "required": ["name", "autonomy"],
       "properties": {
-        "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$" },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$"
+        },
         "autonomy": { "enum": ["assisted", "selective", "autonomous"] }
       }
     },
     "intake": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["auto-triage", "auto-classify", "conversational-clarification"],
+      "required": [
+        "auto-triage",
+        "auto-classify",
+        "conversational-clarification"
+      ],
       "properties": {
         "auto-triage": { "type": "boolean" },
         "auto-classify": { "type": "boolean" },
@@ -27,13 +45,41 @@
     "delegation": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["trusted-authors", "types", "complexity", "risk", "require-human-approval"],
+      "required": [
+        "trusted-authors",
+        "types",
+        "complexity",
+        "risk",
+        "require-human-approval"
+      ],
       "properties": {
-        "trusted-authors": { "type": "array", "uniqueItems": true, "items": { "enum": ["write", "maintain", "admin"] } },
-        "types": { "type": "array", "uniqueItems": true, "items": { "enum": ["bug", "documentation", "enhancement", "engineering"] } },
-        "complexity": { "type": "array", "uniqueItems": true, "items": { "enum": ["small", "medium"] } },
-        "risk": { "type": "array", "uniqueItems": true, "items": { "enum": ["low", "medium"] } },
-        "require-human-approval": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/slug" } }
+        "trusted-authors": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["write", "maintain", "admin"] }
+        },
+        "types": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["bug", "documentation", "enhancement", "engineering"]
+          }
+        },
+        "complexity": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["small", "medium"] }
+        },
+        "risk": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["low", "medium"] }
+        },
+        "require-human-approval": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/slug" }
+        }
       }
     },
     "labels": {
@@ -58,18 +104,33 @@
           "required": ["required", "types"],
           "properties": {
             "non-implementation": {
-              "type": "array", "uniqueItems": true, "minItems": 2,
+              "type": "array",
+              "uniqueItems": true,
+              "minItems": 2,
               "items": { "enum": ["investigation", "question"] }
             },
             "required": {
-              "type": "array", "uniqueItems": true,
+              "type": "array",
+              "uniqueItems": true,
               "contains": { "const": "Acceptance criteria" },
-              "items": { "enum": ["Expected outcome", "Scope", "Acceptance criteria", "Context"] }
+              "items": {
+                "enum": [
+                  "Expected outcome",
+                  "Scope",
+                  "Acceptance criteria",
+                  "Context"
+                ]
+              }
             },
             "types": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["bug", "documentation", "enhancement", "engineering"],
+              "required": [
+                "bug",
+                "documentation",
+                "enhancement",
+                "engineering"
+              ],
               "properties": {
                 "bug": { "$ref": "#/definitions/issueFields" },
                 "documentation": { "$ref": "#/definitions/issueFields" },
@@ -80,10 +141,14 @@
           }
         },
         "pull-requests": {
-          "type": "object", "additionalProperties": false, "required": ["required"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required"],
           "properties": {
             "required": {
-              "type": "array", "uniqueItems": true, "contains": { "const": "Summary" },
+              "type": "array",
+              "uniqueItems": true,
+              "contains": { "const": "Summary" },
               "items": { "enum": ["Summary", "Verification"] }
             }
           }
@@ -113,7 +178,12 @@
         "pull-requests": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["conventional-title", "require-linked-issue", "require-acceptance-evidence", "require-review-guide"],
+          "required": [
+            "conventional-title",
+            "require-linked-issue",
+            "require-acceptance-evidence",
+            "require-review-guide"
+          ],
           "properties": {
             "conventional-title": { "type": "boolean" },
             "require-linked-issue": { "type": "boolean" },
@@ -128,7 +198,11 @@
       "additionalProperties": false,
       "required": ["coverage-threshold", "max-complexity", "max-depth"],
       "properties": {
-        "coverage-threshold": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "coverage-threshold": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
         "max-complexity": { "type": "integer", "minimum": 1, "maximum": 100 },
         "max-depth": { "type": "integer", "minimum": 1, "maximum": 50 }
       }
@@ -155,11 +229,22 @@
   },
   "definitions": {
     "issueFields": {
-      "type": "array", "uniqueItems": true,
-      "items": { "enum": ["Problem", "Steps to reproduce", "Actual behavior", "Audience", "Behavior to preserve"] }
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "Problem",
+          "Steps to reproduce",
+          "Actual behavior",
+          "Audience",
+          "Behavior to preserve"
+        ]
+      }
     },
     "prefixes": {
-      "type": "array", "minItems": 1, "uniqueItems": true,
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
       "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" }
     },
     "slug": { "type": "string", "pattern": "^[a-z][a-z0-9:_-]{0,49}$" },

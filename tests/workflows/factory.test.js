@@ -25,7 +25,7 @@ const {
 } = require('../../.github/scripts/reviewability.cjs');
 const { regressions } = require('../../.github/scripts/maintainability.cjs');
 const { parseReport } = require('../../.github/scripts/triage.cjs');
-const source = readFileSync(join(ROOT, 'FACTORY.md'), 'utf8');
+const source = readFileSync(join(ROOT, 'factory', 'FACTORY.md'), 'utf8');
 
 describe('factory definition', () => {
   it('does not treat an unavailable label inventory as an empty repository', () => {
@@ -138,7 +138,7 @@ describe('factory definition', () => {
     const pr = makePR();
     pr.user = { login: 'author' };
     const github = createGitHub({ pulls: [pr] });
-    const files = [{ filename: 'FACTORY.md', sha: 'blob' }];
+    const files = [{ filename: 'factory/FACTORY.md', sha: 'blob' }];
     const check = () =>
       checkPolicyChange({ github, context: createContext(), pr, files });
     const blob = (text) => ({
@@ -167,16 +167,14 @@ describe('factory definition', () => {
     await expect(check()).rejects.toThrow('independent');
     review.commit_id = pr.head.sha;
     await check();
-    Object.assign(files[0], {
-      filename: 'factory/FACTORY.md',
-      previous_filename: 'FACTORY.md',
-      status: 'renamed'
-    });
-    await check();
     expect(github.rest.git.getBlob).toHaveBeenLastCalledWith(
       expect.objectContaining({ file_sha: 'blob' })
     );
-    files[0].previous_filename = 'other.md';
+    Object.assign(files[0], {
+      filename: 'other.md',
+      previous_filename: 'factory/FACTORY.md',
+      status: 'renamed'
+    });
     await expect(check()).rejects.toThrow('cannot be removed or renamed');
     files.push({ filename: 'apps/demo/main.js' });
     await expect(check()).rejects.toThrow('separately');

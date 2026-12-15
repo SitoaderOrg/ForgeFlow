@@ -101,7 +101,7 @@ Confirm with `gh pr view ${{ github.event.inputs.pr_number }} --json state,headR
 - Focus on the changed source files and their tests. Run the relevant tests first, then the app's coverage command. If prerequisites are unavailable, report the blocker rather than changing tests to work around it. Finish in fewer than 20 tool calls.
 
 ## Objective
-Generate missing unit tests or repair broken assertions for changed code to meet the coverage threshold from the gate findings (`quality.coverage-threshold` in the default branch's `FACTORY.md`). Propose all tests in a single batched stacked pull request targeting the author's feature branch.
+Generate missing unit tests or repair broken assertions for changed code to meet the coverage threshold from the gate findings (`quality.coverage-threshold` in the default branch's `factory/FACTORY.md`). Propose all tests in a single batched stacked pull request targeting the author's feature branch.
 
 ## 🔒 STRICT GUARDRAIL: TEST FILES ONLY
 - **YOU ARE STRICTLY PROHIBITED FROM MODIFYING PRODUCTION/APPLICATION CODE, BUSINESS LOGIC, OR CORE CONFIGURATION.**

@@ -17,7 +17,7 @@ Use `/forge` to turn a request into an issue, or open one with a [GitHub issue f
 | `needs-approval` | Maintainer: review the issue, clear blockers and authorize it if appropriate. |
 | `ready-for-agent` | ForgeFlow verifies approval and waits for prerequisites, then assigns Copilot. No manual assignment is needed. |
 
-The current [factory policy](FACTORY.md) allows eligible work to start without manual approval. Questions and investigations don't start coding. See [supported work types and how to extend them](docs/intent-to-acceptance.md#issue-work-types).
+The current [factory policy](factory/FACTORY.md) allows eligible work to start without manual approval. Questions and investigations don't start coding. See [supported work types and how to extend them](docs/intent-to-acceptance.md#issue-work-types).
 
 After assignment, Copilot opens a pull request. Engineering checks, code review, independent acceptance and final security checks run before a human decides whether to merge.
 
@@ -154,7 +154,7 @@ A standalone, zero-deployment 2D stealth action browser game built for testing t
 
 - **Run Directly**: Open `apps/ferret-heist/index.html` in any browser, or run `npm run dev` / `npm run preview`.
 - **Verify Build**: `npm run build` (builds bundled assets into `apps/ferret-heist/dist/`).
-- **Execute Tests & Coverage**: `npm test` or `npm run test:cov` (Vitest; see `quality.coverage-threshold` in `FACTORY.md`).
+- **Execute Tests & Coverage**: `npm test` or `npm run test:cov` (Vitest; see `quality.coverage-threshold` in [the factory policy](factory/FACTORY.md)).
 - **Chaos Testing**:
   - Break a test in `apps/ferret-heist/tests/ferret.test.js` to trigger the **Fix: Tests** loop.
   - Introduce lint formatting issues in `apps/ferret-heist/` to trigger the **Fix: Lint & format** loop.

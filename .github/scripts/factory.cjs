@@ -5,7 +5,8 @@ const Ajv = require('ajv');
 const { parseDocument } = require('yaml');
 
 const ajv = new Ajv({ allErrors: true, ownProperties: true });
-const validate = ajv.compile(require('./factory.schema.json'));
+const policyPath = 'factory/FACTORY.md';
+const validate = ajv.compile(require('../../factory/factory.schema.json'));
 // Older v1 policies predate the explicit list. Keep their original approval hash.
 const nonImplementationTypes = policy => policy.contracts.issues['non-implementation'] ?? ['investigation', 'question'];
 const classifications = policy => [...Object.keys(policy.contracts.issues.types), ...nonImplementationTypes(policy)];
@@ -46,10 +47,10 @@ function parseFactory(text) {
   return { ...policy, hash: createHash('sha256').update(canonical).digest('hex') };
 }
 
-const policy = parseFactory(readFileSync(path.resolve(__dirname, '../../FACTORY.md'), 'utf8'));
+const policy = parseFactory(readFileSync(path.resolve(__dirname, '../..', policyPath), 'utf8'));
 
 if (require.main === module) {
   console.log(`${policy.factory.name}: ${policy.factory.autonomy} (policy v${policy.version}, ${policy.hash.slice(0, 12)})`);
 }
 
-module.exports = { policy, parseFactory, types: classifications(policy), nonImplementation: nonImplementationTypes(policy) };
+module.exports = { policy, policyPath, parseFactory, types: classifications(policy), nonImplementation: nonImplementationTypes(policy) };
