@@ -268,15 +268,24 @@ export class GameRenderer {
       if (loot.isCarried || loot.isStashed) continue;
 
       ctx.save();
-      // Drop shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.fillStyle = '#fff3c4';
+      ctx.strokeStyle = '#3b2515';
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.ellipse(loot.x, loot.y + 10, 12, 6, 0, 0, Math.PI * 2);
+      ctx.arc(loot.x, loot.y, 25, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
 
-      // Emoji
-      ctx.font = '22px sans-serif';
-      ctx.fillText(loot.emoji, loot.x - 12, loot.y + 6);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '30px sans-serif';
+      ctx.fillText(loot.emoji, loot.x, loot.y);
+
+      ctx.font = 'bold 18px sans-serif';
+      ctx.lineWidth = 4;
+      ctx.strokeText(loot.type.toUpperCase(), loot.x, loot.y + 39);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(loot.type.toUpperCase(), loot.x, loot.y + 39);
       ctx.restore();
     }
   }
