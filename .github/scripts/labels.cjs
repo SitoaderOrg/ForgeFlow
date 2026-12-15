@@ -21,6 +21,11 @@ const alerts = ['codeql-alert', 'dependency-alert'];
 const blocked = 'remediation-blocked';
 const superseded = 'remediation-superseded';
 const docsExemption = 'docs-not-required';
+const legacyFailures = { metadata: 'needs-metadata', tests: 'test-required', docs: 'docs-required' };
+const outcomes = id => [passedLabel(id), failedLabel(id), legacyFailures[id]].filter(Boolean);
+const securityResults = outcomes('security');
+const lateResults = [...reviewLabels, ...outcomes('acceptance'), ...securityResults, ...alerts];
+const allResults = [...GATES.flatMap(gate => outcomes(gate.id)), ...lateResults];
 
 const blue = '1D76DB', green = '0E8A16', red = 'D73A4A', orange = 'D97706', purple = '8250DF';
 const descriptions = {
@@ -86,4 +91,7 @@ if (require.main === module) {
   if (apply && changes(read()).length) throw new Error('Label drift remains. Preview changes again.');
 }
 
-module.exports = { GATES, stages, repairs, repairLabels, canonicalRepair, passedLabel, failedLabel, reviewLabels, alerts, blocked, superseded, docsExemption, catalog, changes };
+module.exports = {
+  GATES, repairs, repairLabels, canonicalRepair, passedLabel, failedLabel, reviewLabels, blocked, superseded,
+  docsExemption, outcomes, securityResults, lateResults, allResults, catalog, changes
+};

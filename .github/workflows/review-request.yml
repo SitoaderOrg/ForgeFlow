@@ -104,27 +104,8 @@ jobs:
             exit 0
           fi
 
-          # 1. Check current labels on the PR
-          LABELS=$(gh pr view "$PR_NUM" --json labels --jq '.labels.[].name' 2>/dev/null || true)
-          echo "Active labels:"
-          echo "$LABELS"
-
-          BLOCKING_LABELS=("needs-metadata" "lint-failed" "build-failed" "test-required" "docs-required")
-          IS_BLOCKED=false
-
-          for b_label in "${BLOCKING_LABELS[@]}"; do
-            if echo "$LABELS" | grep -qx "$b_label"; then
-              echo "⚠️ PR has active blocking label: $b_label. Halting review dispatch until resolved."
-              IS_BLOCKED=true
-            fi
-          done
-
-          if [ "$IS_BLOCKED" = "true" ]; then
-            echo "Quality gates not cleared yet. Waiting for remediation to complete."
-            exit 0
-          fi
-
-          # 2. Check if there are still any open stacked remediation PRs targeting this branch
+          # The previous step verified pr-quality. Result labels are advisory.
+          # Check if there are still any open stacked remediation PRs targeting this branch.
           OPEN_STACKED=$(gh pr list --base "$HEAD_BRANCH" --state open --json number,title,url)
           STACKED_COUNT=$(echo "$OPEN_STACKED" | jq '. | length')
 
@@ -135,7 +116,7 @@ jobs:
 
           echo "✅ All automated quality gates passed and all stacked PRs are settled!"
 
-          # 3. Discover all previously merged stacked remediation PRs targeting this branch
+          # Discover previously merged stacked remediation PRs targeting this branch
           MERGED_STACKED=$(gh pr list --base "$HEAD_BRANCH" --state merged --json number,title,url,mergedAt --limit 10)
           MERGED_COUNT=$(echo "$MERGED_STACKED" | jq '. | length')
 
@@ -148,7 +129,7 @@ jobs:
             STACKED_SUMMARY="*No automated remediations were required; clean pass on first run!*\n\n"
           fi
 
-          # 4. Request a Copilot review when the "Decide on a Copilot review" step says so: the first
+          # Request a Copilot review when the "Decide on a Copilot review" step says so: the first
           #    review (its comments get one automatic fix round) or one confirmation review after
           #    the review fixes passed the gates (its comments are left to the author).
           if [ -n "$COPILOT_REQUEST" ]; then
@@ -190,7 +171,7 @@ jobs:
             echo "$MARKER"
             echo "### 🎯 Engineering checks passed"
             echo ""
-            echo "Metadata, Lint, Build, Tests and Docs passed."
+            echo "All applicable engineering checks passed."
             echo ""
             echo -e "$STACKED_SUMMARY"
             echo "---"

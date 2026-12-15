@@ -14,11 +14,11 @@ flowchart LR
         A5[Agent: Generate Docs]
     end
 
-    G -->|needs-metadata| A1
+    G -->|metadata-failed| A1
     G -->|lint-failed| A2
-    G -->|test-required| A4
+    G -->|tests-failed| A4
     G -->|security alerts| A3
-    G -->|docs-required| A5
+    G -->|docs-failed| A5
 
     A1 & A2 & A3 & A4 & A5 --> Relay[Relay: merge stacked PR,\nre-check that gate only]
     Relay --> V{pr-quality verdict}

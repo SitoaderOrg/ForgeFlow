@@ -186,6 +186,7 @@ jobs:
               }
             }
             if (!skip) {
+              await quality.clearResults({ github, context, core, pr });
               await quality.setQualityStatus({
                 github, context,
                 sha: pr.head.sha,

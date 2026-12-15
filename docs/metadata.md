@@ -12,13 +12,13 @@ flowchart TD
     Pipeline --> Gate[Gate: PR metadata\n.github/workflows/gate-metadata.yml]
     
     Gate -->|✅ All Checks Pass| DownstreamCI[gate/metadata: success\nOther gates run in parallel]
-    Gate -->|❌ Incomplete Metadata| AddLabel[Apply 'needs-metadata' Label\ngate/metadata: failure]
+    Gate -->|❌ Incomplete Metadata| AddLabel[Apply 'metadata-failed' Label\ngate/metadata: failure]
     
     AddLabel --> Assistant[Autonomous gh-aw Workflow\n.github/workflows/fix-metadata.md]
     Assistant --> Analyze[Inspect git diff & commit history]
     Analyze --> Generate[Draft Conventional Title &\nFill .github/pull_request_template.md]
     Generate --> SafeOutputs[Update flagged fields and post an explanation]
-    SafeOutputs --> Recheck([Passing gate recheck removes needs-metadata])
+    SafeOutputs --> Recheck([Passing gate recheck removes metadata-failed])
 ```
 
 ---
@@ -39,7 +39,7 @@ new revision. Re-run the gate on the current PR.
   - **Guide**: `require-review-guide` applies the reviewability rules below. Disabling preflight checks does not waive final acceptance.
   - **PR Description**: The shipped policy requires one `## Summary` with at least 20 characters explaining what changed and why, and one `## Verification` with commands or manual checks and their results. If a check was not run, state what remains unverified and why. Comments, fenced examples, blank sections and placeholders do not count. The gate checks structure, not the truth of the results.
 - **Fail-Fast & Triggering Remediation**:
-  - If title or description checks fail, it automatically applies the **`needs-metadata`** label to the PR.
+  - Any failed Metadata gate shows `metadata-failed`. Only repairable title or description issues without budget errors are sent to the fixer.
   - Generates an actionable markdown summary table in the Actions Job Summary with instructions for the author.
   - Fails the job and records `gate/metadata: failure`; the other gates still run in parallel, so their findings are reported in the same run.
 
@@ -92,4 +92,4 @@ When a developer submits a PR with missing context or a non-standard title, this
 - **Safe Outputs Execution**:
   - `update-pull-request`: Atomically updates the PR title and description.
   - `add-comment`: Adds a transparent comment explaining the generated metadata and inviting the author to review.
-  - The gate removes `needs-metadata` on recheck, not the fixer.
+  - The gate removes `metadata-failed` on recheck, not the fixer.

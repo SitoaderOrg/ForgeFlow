@@ -44,4 +44,4 @@ Projects live in `apps/<app>/` (see [apps/README.md](../apps/README.md)). The bu
 
 ### Fail-Fast Behavior:
 - If compilation fails, the gate attaches the **`build-failed`** label.
-- When compilation succeeds, the `build-failed` label is automatically cleared.
+- A successful build replaces `build-failed` with `build-passed`. No applicable build step means neither result label.

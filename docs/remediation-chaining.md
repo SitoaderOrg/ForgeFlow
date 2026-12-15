@@ -116,21 +116,25 @@ of one full pipeline per repair round.
 
 | Gate (`gate/<id>`) | Label | Agent | Fix delivery |
 | :--- | :--- | :--- | :--- |
-| Metadata (`gate/metadata`) | `needs-metadata` | `fix-metadata.lock.yml` | Edits PR title/body |
+| Metadata (`gate/metadata`) | `metadata-failed` | `fix-metadata.lock.yml` | Edits PR title/body |
 | Lint (`gate/lint`) | `lint-failed` | Pipeline autofix (before the gates), then `fix-lint.lock.yml` for what autofix cannot fix | Stacked PR (`lint-remediation`) |
-| Tests & Coverage (`gate/tests`) | `test-required` | `fix-tests.lock.yml` | Stacked PR (`tests-remediation`) |
+| Tests & Coverage (`gate/tests`) | `tests-failed` | `fix-tests.lock.yml` | Stacked PR (`tests-remediation`) |
 | Security — CodeQL (`gate/security`) | `codeql-alert` | `fix-codeql.lock.yml` | Stacked PR (`security-remediation`) |
 | Security — Dependency Review (`gate/security`) | `dependency-alert` | `fix-dependencies.lock.yml` | Stacked PR (`security-remediation`) |
-| Documentation Drift (`gate/docs`) | `docs-required` | `fix-docs.lock.yml` | Stacked PR (`docs-remediation`) or `docs-not-required` decision |
+| Documentation Drift (`gate/docs`) | `docs-failed` | `fix-docs.lock.yml` | Stacked PR (`docs-remediation`) or `docs-not-required` decision |
 | — (Copilot code review, after engineering passed) | — | `fix-review-comments.lock.yml` | One stacked PR (`review-remediation`) for all comments; re-checks **every** gate |
 
 The build gate (`gate/build`) has no agent: a broken build sets `build-failed` and fails
 `pr-quality` once no other repair is in progress. The other gates still run, so their findings are
 not hidden behind the build failure.
 
-A passing gate adds `<id>-passed` (e.g. `lint-passed`) when its result is for the current PR head;
-any other result removes it. The labels are a convenience view; branch protection should require
-`pr-quality`, `gate/acceptance` and `gate/security` on the exact commit.
+Applicable checks show `<id>-passed` or `<id>-failed` for the current revision,
+never both. A pending, cancelled, errored, carried or non-applicable check has
+neither label. A new pipeline clears previous results before autofix. A targeted
+recheck clears affected and downstream results. GitHub retains past timeline events.
+The labels are a convenience view; branch protection should require `pr-quality`,
+`gate/acceptance` and `gate/security` on the exact commit. Fixers are dispatched
+from the findings, never by adding a result label.
 
 ## Guard rails
 

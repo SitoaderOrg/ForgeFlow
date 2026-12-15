@@ -142,7 +142,6 @@ jobs:
               if (!exempt) await helpers.removeLabel({ github, context, core, prNumber, label: 'docs-not-required' });
             }
             if (result === 'docs-missing' && !exempt) {
-              await helpers.addLabel({ github, context, core, prNumber, label: 'docs-required' });
               const status = await helpers.dispatchRemediation({
                 github, context, core, prNumber,
                 headRef: process.env.HEAD_REF,
@@ -153,7 +152,7 @@ jobs:
               await core.summary.addRaw(
                 '### ❌ Documentation Drift Detected\n\n' +
                 'Application code changed without documentation:\n\n```\n' + process.env.SOURCE_FILES + '\n```\n\n' +
-                `> 📚 **Autonomous Remediation**: Added \`docs-required\`. Docs fixer dispatch status: **${status}**. ` +
+                `> 📚 **Autonomous Remediation**: Docs fixer dispatch status: **${status}**. ` +
                 (status === 'disabled' ? 'Update the documentation manually.\n' :
                   'The agent semantically evaluates the diff and either opens a stacked docs PR or marks the PR `docs-not-required`.\n')
               ).write();
@@ -161,7 +160,6 @@ jobs:
               return;
             }
 
-            await helpers.removeLabel({ github, context, core, prNumber, label: 'docs-required' });
             const reason = {
               'no-source-changes': 'No application source changes detected.',
               'docs-present': `Documentation updated alongside code:\n\n\`\`\`\n${process.env.DOC_FILES}\n\`\`\``,
@@ -177,11 +175,13 @@ jobs:
           HEAD_SHA: ${{ inputs.head_sha || github.sha }}
           GATE_RESULT: ${{ job.status }}
           CHECKED_REVISION: ${{ steps.decision.outputs.revision }}
+          NOT_APPLICABLE: ${{ steps.drift.outputs.result != 'docs-present' }}
         with:
           script: |
             const quality = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/pr-quality.cjs`);
             await quality.recordGate({
               github, context, core, gate: 'docs',
+              applicable: process.env.NOT_APPLICABLE !== 'true',
               checkedRevision: process.env.CHECKED_REVISION,
               prNumber: Number(process.env.PR_NUMBER),
               sha: process.env.HEAD_SHA,

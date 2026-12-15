@@ -99,7 +99,6 @@ jobs:
             const metadataNeedsHelp = repairable.length > 0 && !budget.errors.length;
             let remediation = 'not-needed';
             if (metadataNeedsHelp) {
-              await helpers.addLabel({ github, context, core, prNumber: pr.number, label: 'needs-metadata' });
               remediation = await helpers.dispatchRemediation({
                 github, context, core,
                 prNumber: pr.number,
@@ -107,8 +106,6 @@ jobs:
                 workflow: 'fix-metadata.lock.yml',
                 findings: repairable.join('\n')
               });
-            } else {
-              await helpers.removeLabel({ github, context, core, prNumber: pr.number, label: 'needs-metadata' });
             }
             // Write to Job Summary
             let summaryTable = '### Gate: PR metadata results\n\n| Check | Status | Details |\n|---|---|---|\n';
@@ -117,7 +114,7 @@ jobs:
             }
 
             if (metadataNeedsHelp) {
-              summaryTable += `\n\n> 🤖 **Autonomous Remediation**: Added \`needs-metadata\` label. PR metadata fixer dispatch status: **${remediation}**. ` +
+              summaryTable += `\n\n> 🤖 **Autonomous Remediation**: PR metadata fixer dispatch status: **${remediation}**. ` +
                 (remediation === 'disabled' ? 'Update the PR manually.\n' :
                   'It updates the PR title and description from the code diff, then the pipeline is re-run automatically.\n');
             }

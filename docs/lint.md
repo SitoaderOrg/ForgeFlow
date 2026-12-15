@@ -57,11 +57,11 @@ the cross-language review of duplication, boundaries and dependencies.
 
 When formatting or style issues break the build, this GitHub Agentic Workflow automatically remediates the files rather than forcing developer context-switching.
 
-- **Trigger**: Activates automatically when the **`lint-failed`** label is added to a PR (or manually via `workflow_dispatch`).
+- **Trigger**: The gate dispatches the fixer directly on a Super-Linter failure. Adding `lint-failed` does not trigger work.
 - **Log & Code Analysis**:
   - Inspects `gh pr diff` and recent linter failure logs from `gate-lint.yml`.
   - Pinpoints exact syntax, whitespace, import ordering, or style discrepancies reported by the linter.
 - **Safe Outputs Execution**:
   - `create-pull-request`: Opens a stacked PR (labelled `lint-remediation`, title prefix `style(lint): `) targeting the author's feature branch with the formatting and lint fixes.
   - `add-comment`: Posts a summary on the parent PR of which files were formatted and which lint rules were corrected.
-- **Auto-merge**: When the agent run ends, its `conclusion` job dispatches `relay.yml`, which squash-merges the stacked PR into the feature branch, posts an audit comment with the merged commit on the parent PR, and re-runs only the Lint gate (`gate-lint.yml`) on the new commit, carrying the other gates' results over (when this was the last repair and every other gate passed, all gates run together instead). If the agent failed or opened no stacked PR, the relay re-checks nothing and `pr-quality` fails right away. The `lint-failed` label is only removed by the Lint gate when the re-check passes; if it still fails and nothing else is repairing the PR, `pr-quality` fails with an error comment (see [Remediation Chaining](remediation-chaining.md)).
+- **Auto-merge**: The agent's `conclusion` job dispatches `relay.yml`. The relay checks the repair, squash-merges eligible changes into the feature branch and posts an audit comment. The previous result label clears for the recheck. If lint still fails and nothing else is repairing the PR, `pr-quality` fails with an error comment (see [Remediation Chaining](remediation-chaining.md)).

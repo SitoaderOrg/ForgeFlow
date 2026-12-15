@@ -17,14 +17,14 @@ flowchart TD
     
     DocAgent --> SemanticEval{Semantically Evaluate Diff\nagainst Documentation Criteria}
 
-    SemanticEval -->|Skip: Refactor / Typos / Internal| DoneNoAction[No Docs Needed / Clear 'docs-required']
-    SemanticEval -->|Docs Already Present| ClearLabel[Clear 'docs-required' / Exit Cleanly]
-    SemanticEval -->|Docs Missing for Public API/Schema/Logic| ApplyLabel[Apply 'docs-required' Label]
+    SemanticEval -->|Skip: Refactor / Typos / Internal| DoneNoAction[No Docs Needed / Clear 'docs-failed']
+    SemanticEval -->|Docs Already Present| ClearLabel[Clear 'docs-failed' / Exit Cleanly]
+    SemanticEval -->|Docs Missing for Public API/Schema/Logic| ApplyLabel[Apply 'docs-failed' Label]
 
     ApplyLabel --> AuthorDocs[Draft Idiomatic Markdown & API Usage]
     AuthorDocs --> StackedPR[Open Stacked PR on Feature Branch\nTagged: docs-remediation]
 
-    StackedPR --> AutoMerge[Auto-Merged into Feature Branch\n.github/workflows/relay.yml\nSquashes commit & posts audit link\nGate clears docs-required on recheck]
+    StackedPR --> AutoMerge[Auto-Merged into Feature Branch\n.github/workflows/relay.yml\nSquashes commit & posts audit link\nGate clears docs-failed on recheck]
     AutoMerge --> Recheck([Feature Branch Updated & Docs gate re-checked alone])
     Recheck --> DoneNoAction
 ```
@@ -57,13 +57,13 @@ The agent evaluates changes flagged by the per-app pre-check:
 
 - **Documentation Drift Gate (`.github/workflows/gate-docs.yml`)**:
   - Checks the complete PR file list per app. Source removals and both sides of moves count. Only non-deleted Markdown in the same app counts as a documentation update. Changing app B's README cannot satisfy app A. This checks presence, not relevance.
-  - Otherwise fails with `docs-required` and dispatches the documentation agent with the list of undocumented source files.
+  - Otherwise fails with `docs-failed` and dispatches the documentation agent with the list of undocumented source files.
   - An exemption needs `docs-not-required` and an Actions bot comment starting with `Docs not required for <full head SHA>:`. A new push needs a fresh decision. An incomplete file list or missing decision output fails the gate.
 - **Autonomous Execution**:
   - Dispatched by the drift gate (`workflow_dispatch` with `pr_number`/`findings`).
   - Comprehends whether docs are required; if not, applies `docs-not-required` so the gate passes on the next run.
-  - If required, attaches `docs-required`, writes documentation matching project conventions (`README.md`, `docs/`), and proposes changes in a stacked PR.
-  - If not required or already addressed, removes `docs-required` cleanly.
+  - If required, writes documentation matching project conventions (`README.md`, `docs/`) and proposes changes in a stacked PR.
+  - For an exemption, records `docs-not-required` with an exact-commit explanation. The gate owns result labels. An exemption or no source changes shows neither `docs-passed` nor `docs-failed`.
 - **🔒 Strict Guardrail: Documentation Files Only**:
   - The agent is **strictly prohibited from touching application code, business logic, tests, or build configuration**.
   - It only authors or modifies Markdown documentation files.

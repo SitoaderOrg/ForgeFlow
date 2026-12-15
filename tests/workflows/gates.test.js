@@ -46,6 +46,21 @@ const gateContext = (overrides = {}) =>
 const dispatched = (github, workflow) =>
   github.state.dispatches.filter((d) => d.workflow_id === workflow);
 
+async function record(github, gate, result, extra = {}) {
+  const job = { tests: 'test', docs: 'docs-drift' }[gate] || gate;
+  const pr = github.pr(20);
+  await runScript(getScript(`gate-${gate}.yml`, job, 'Record gate result'), {
+    github,
+    env: {
+      PR_NUMBER: '20',
+      HEAD_SHA: pr.head.sha,
+      GATE_RESULT: result,
+      CHECKED_REVISION: quality.revision(pr),
+      ...extra
+    }
+  });
+}
+
 // ---------------------------------------------------------------------------
 
 describe('gate workflows: Resolve PR context', () => {
@@ -161,7 +176,8 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     const { github } = metadata({ labels: ['needs-metadata'] });
     const { core } = await run(github);
     expect(core.failed).toEqual([]);
-    expect(github.labels(20)).toEqual([]);
+    await record(github, 'metadata', 'success');
+    expect(github.labels(20)).toEqual(['metadata-passed']);
     expect(github.state.dispatches).toEqual([]);
     expect(core.summaryText).toContain('✅ PASS');
   });
@@ -253,7 +269,8 @@ describe('gate-metadata.yml (Metadata gate)', () => {
       expect(core.failed[0]).toContain(
         'Gate: PR metadata failed with 1 error(s)'
       );
-      expect(github.labels(20)).toContain('needs-metadata');
+      await record(github, 'metadata', 'failure');
+      expect(github.labels(20)).toContain('metadata-failed');
       expect(dispatched(github, 'fix-metadata.lock.yml')).toHaveLength(1);
       expect(dispatched(github, 'fix-metadata.lock.yml')[0].ref).toBe(BRANCH);
       expect(core.summaryText).toContain('dispatch status: **dispatched**');
@@ -288,7 +305,8 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     const { core } = await run(github);
     expect(core.failed[0]).toContain('Branch name');
     expect(github.state.dispatches).toEqual([]);
-    expect(github.labels(20)).toEqual([]);
+    await record(github, 'metadata', 'failure');
+    expect(github.labels(20)).toEqual(['metadata-failed']);
   });
 
   it.each([
@@ -434,11 +452,6 @@ describe('gate-lint.yml (Lint gate)', () => {
     'lint',
     'Handle Lint Failure (Trigger Autonomous Remediation)'
   );
-  const success = getScript(
-    'gate-lint.yml',
-    'lint',
-    'Handle Lint Success (Clear Remediation Label)'
-  );
 
   it('only runs the handlers for the matching outcome', () => {
     const steps = loadWorkflow('gate-lint.yml').jobs.lint.steps;
@@ -446,7 +459,6 @@ describe('gate-lint.yml (Lint gate)', () => {
     expect(byName('Handle Lint Failure').if).toBe(
       "failure() && steps.super-linter.outcome == 'failure'"
     );
-    expect(byName('Handle Lint Success').if).toBe('success()');
   });
 
   it('labels the PR and hands the linter output to the lint fixer', async () => {
@@ -463,6 +475,7 @@ describe('gate-lint.yml (Lint gate)', () => {
       context: gateContext(),
       env: { PR_NUMBER: '20', HEAD_REF: BRANCH, GITHUB_WORKSPACE: workspace }
     });
+    await record(github, 'lint', 'failure');
     expect(github.labels(20)).toEqual(['lint-failed']);
     const [d] = dispatched(github, 'fix-lint.lock.yml');
     expect(d.ref).toBe(BRANCH);
@@ -517,13 +530,9 @@ describe('gate-lint.yml (Lint gate)', () => {
   });
 
   it('clears lint-failed when the gate passes', async () => {
-    const { github } = world({ labels: ['lint-failed', 'docs-required'] });
-    await runScript(success, {
-      github,
-      context: gateContext(),
-      env: { PR_NUMBER: '20' }
-    });
-    expect(github.labels(20)).toEqual(['docs-required']);
+    const { github } = world({ labels: ['lint-failed', 'docs-failed'] });
+    await record(github, 'lint', 'success');
+    expect(github.labels(20)).toEqual(['docs-failed', 'lint-passed']);
   });
 });
 
@@ -575,11 +584,7 @@ ${script}`
     'test',
     'Handle Test Failure (Trigger Autonomous Remediation)'
   );
-  const success = getScript(
-    'gate-tests.yml',
-    'test',
-    'Handle Test Success (Clear Remediation Label)'
-  );
+  const success = getScript('gate-tests.yml', 'test', 'Summarize test result');
 
   it('extracts the relevant test output for the tests fixer', async () => {
     const temp = makeTempDir();
@@ -601,7 +606,8 @@ ${script}`
       context: gateContext(),
       env: { PR_NUMBER: '20', HEAD_REF: BRANCH, RUNNER_TEMP: temp }
     });
-    expect(github.labels(20)).toEqual(['test-required']);
+    await record(github, 'tests', 'failure');
+    expect(github.labels(20)).toEqual(['tests-failed']);
     const { findings } = dispatched(github, 'fix-tests.lock.yml')[0].inputs;
     expect(findings).toContain('📁 Testing apps/sample');
     expect(findings).toContain('FAIL tests/a.test.js');
@@ -652,7 +658,8 @@ ${script}`
       context: gateContext(),
       env: { PR_NUMBER: '20' }
     });
-    expect(github.labels(20)).toEqual([]);
+    await record(github, 'tests', 'success');
+    expect(github.labels(20)).toEqual(['tests-passed']);
     expect(core.summaryText).toContain('passed');
   });
 });
@@ -663,12 +670,12 @@ describe('gate-build.yml (Build gate)', () => {
   const failure = getScript(
     'gate-build.yml',
     'build',
-    'Handle Build Failure (Trigger Autonomous Remediation)'
+    'Summarize build failure'
   );
   const success = getScript(
     'gate-build.yml',
     'build',
-    'Handle Build Success (Clear Remediation Label)'
+    'Summarize build result'
   );
 
   it('labels build-failed and fails without dispatching an agent', async () => {
@@ -678,6 +685,7 @@ describe('gate-build.yml (Build gate)', () => {
       context: gateContext(),
       env: { PR_NUMBER: '20' }
     });
+    await record(github, 'build', 'failure');
     expect(github.labels(20)).toEqual(['build-failed']);
     expect(github.state.dispatches).toEqual([]);
     expect(core.failed[0]).toContain('build or compilation failed');
@@ -690,7 +698,8 @@ describe('gate-build.yml (Build gate)', () => {
       context: gateContext(),
       env: { PR_NUMBER: '20' }
     });
-    expect(github.labels(20)).toEqual([]);
+    await record(github, 'build', 'success');
+    expect(github.labels(20)).toEqual(['build-passed']);
   });
 });
 
@@ -785,7 +794,8 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
     const { github } = world();
     const { core } = await run(github, { RESULT: 'docs-missing' });
     expect(core.failed[0]).toContain('Documentation drift');
-    expect(github.labels(20)).toEqual(['docs-required']);
+    await record(github, 'docs', 'failure', { NOT_APPLICABLE: 'true' });
+    expect(github.labels(20)).toEqual(['docs-failed']);
     const [d] = dispatched(github, 'fix-docs.lock.yml');
     expect(d.inputs.findings).toContain('src/app.js');
     expect(core.summaryText).toContain('docs-not-required');
@@ -805,6 +815,7 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
     });
     const { core } = await run(github, { RESULT: 'docs-missing' });
     expect(core.failed).toEqual([]);
+    await record(github, 'docs', 'success', { NOT_APPLICABLE: 'true' });
     expect(github.labels(20)).toEqual(['docs-not-required']);
     expect(github.state.dispatches).toEqual([]);
     expect(core.summaryText).toContain(
@@ -828,7 +839,8 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
     });
     const { core } = await run(github, { RESULT: 'docs-missing' });
     expect(core.failed[0]).toContain('Documentation drift');
-    expect(github.labels(20)).toEqual(['docs-required']);
+    await record(github, 'docs', 'failure');
+    expect(github.labels(20)).toEqual(['docs-failed']);
     expect(dispatched(github, 'fix-docs.lock.yml')).toHaveLength(1);
   });
 
@@ -842,7 +854,12 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
       DOC_FILES: 'README.md'
     });
     expect(core.failed).toEqual([]);
-    expect(github.labels(20)).toEqual([]);
+    await record(github, 'docs', 'success', {
+      NOT_APPLICABLE: String(result !== 'docs-present')
+    });
+    expect(github.labels(20)).toEqual(
+      result === 'docs-present' ? ['docs-passed'] : []
+    );
     expect(core.summaryText).toContain(text);
   });
 
@@ -1245,18 +1262,29 @@ describe('scan-codeql.yml (the only CodeQL configuration)', () => {
 describe('review-request.yml', () => {
   const text = readWorkflow('review-request.yml');
 
-  it('blocks review on engineering labels but not earlier security failures', () => {
-    const blocking = /BLOCKING_LABELS=\(([^)]*)\)/.exec(text)[1];
-    for (const label of [
-      'needs-metadata',
-      'lint-failed',
-      'build-failed',
-      'test-required',
-      'docs-required'
-    ]) {
-      expect(blocking).toContain(`"${label}"`);
-    }
-    expect(blocking).not.toMatch(/codeql-alert|dependency-alert/);
+  it('uses current engineering evidence, not display labels, to request review', async () => {
+    const { github, pr } = world({ labels: ['lint-passed'] });
+    const decide = () =>
+      runScript(
+        getScript(
+          'review-request.yml',
+          'review-request',
+          'Decide on a Copilot review'
+        ),
+        {
+          github,
+          env: { PR_NUMBER: '20', HEAD_SHA: pr.head.sha }
+        }
+      );
+    await seedQualityStatus(github, pr, 'failure');
+    expect((await decide()).core.failed).toHaveLength(1);
+    await seedQualityStatus(github, pr, 'success');
+    pr.labels = [{ name: 'lint-failed' }];
+    expect((await decide()).core.outputs.request).toBe('initial');
+    pr.title += ' changed';
+    expect((await decide()).core.failed).toHaveLength(1);
+    expect(text).not.toContain('BLOCKING_LABELS');
+    expect(text).toContain('OPEN_STACKED');
   });
 
   it('never merges the feature PR (final approval is human)', () => {
@@ -1267,6 +1295,16 @@ describe('review-request.yml', () => {
 });
 
 describe('gate workflows: per-gate status and verdict', () => {
+  it.each(['build', 'tests', 'docs'])(
+    'keeps non-applicable %s green without showing a pass',
+    async (gate) => {
+      const { github, pr } = world({ labels: [`${gate}-failed`, 'other'] });
+      await record(github, gate, 'success', { NOT_APPLICABLE: 'true' });
+      expect(github.state.statuses[pr.head.sha][0].state).toBe('success');
+      expect(github.labels(20)).toEqual(['other']);
+    }
+  );
+
   const GATE_JOBS = [
     ['gate-metadata.yml', 'metadata', 'metadata'],
     ['gate-lint.yml', 'lint', 'lint'],
@@ -1343,6 +1381,7 @@ describe('gate workflows: per-gate status and verdict', () => {
         sha: pr.head.sha
       });
       expect(gates[gate].state).toBe('failure');
+      expect(github.labels(20)).toEqual([`${gate}-failed`]);
     });
   });
 });

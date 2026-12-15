@@ -65,7 +65,7 @@ The deterministic security gate leverages native GitHub Code Security features:
   - Repository-wide Secret Scanning alerts are not evaluated per PR: they are not scoped to the PR and `GITHUB_TOKEN` cannot read them. `fix-secrets.md` remains available for a manual run (`workflow_dispatch` with `pr_number`).
 - **Autonomous Label Management**:
   - Each label is independent: if only one check fails, only its specific alert label is attached.
-  - A merged security repair restarts engineering, review, acceptance and security. The previous alert labels do not block upstream review. Only a passing recheck clears the corresponding label. A failed or no-change repair leaves `gate/security` red without restarting the pipeline.
+  - A merged security repair restarts engineering, review, acceptance and security. A new pipeline clears stale results and alerts. On a retry of the same comparison, incomplete evidence does not clear an alert. `security-failed` and `security-passed` summarize the gate; `codeql-alert` and `dependency-alert` identify the findings. A failed or no-change repair leaves `gate/security` red without restarting the pipeline.
   - If the relay closes a conflicting repair as superseded without merging anything, it can retry the failed comparison once on the same accepted head. A different head must complete its own pipeline.
 
 For manual retries, use the [default-branch dispatch command](intent-to-acceptance.md#verification-and-recovery).

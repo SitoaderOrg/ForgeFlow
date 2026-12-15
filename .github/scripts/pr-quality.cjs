@@ -1,7 +1,7 @@
 // Shared helpers for the Check -> Repair -> Recheck loop (used via actions/github-script).
 //
 // Every gate records its own result as a `gate/<id>` commit status on the commit it checked,
-// mirrored by a `<id>-passed` label on the PR. The `pr-quality` commit status is derived from
+// mirrored by result labels on the PR. The `pr-quality` commit status is derived from
 // the gate statuses of the PR head commit by `evaluateVerdict`:
 // - pending while a gate is still checking or a remediation agent is still repairing;
 // - failure once a gate failed and nothing is repairing it any more;
@@ -208,15 +208,49 @@ async function getGateStatuses({ github, context, sha }) {
   return result;
 }
 
-/**
- * Record a gate status on `sha`. `rev` (the PR revision checked) is kept at the end of the
- * description. With `prNumber`, the `<gate>-passed` label mirrors the
- * result, but only while `sha` is still the PR head (a stale check must not relabel the PR).
- */
-async function setGateStatus({ github, context, core, prNumber, sha, gate, state, description, targetUrl, rev }) {
+// GitHub labels live on a PR, not a commit. Never replace its entire label set:
+// parallel gates, reviewers and the issue author own other labels.
+async function syncLabels({ github, context, core, prNumber, sha, rev, status }, managed, desired) {
+  const params = { ...context.repo, issue_number: prNumber };
+  try {
+    const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });
+    if (pr.state !== 'open' || pr.head.sha !== sha || (rev && revision(pr) !== rev)) return;
+    if (status) {
+      const { data } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha, per_page: 100 });
+      if (data.statuses.find(s => s.context === status.context)?.id !== status.id) return;
+    }
+    const current = pr.labels.map(l => l.name);
+    for (const name of current.filter(name => managed.includes(name) && name !== desired)) {
+      await github.rest.issues.removeLabel({ ...params, name });
+    }
+    if (desired && !current.includes(desired)) {
+      await github.rest.issues.addLabels({ ...params, labels: [desired] });
+    }
+  } catch (error) {
+    const message = `Could not update result labels for PR #${prNumber}: ${error.message}`;
+    if (core) core.warning(message);
+    else console.warn(message);
+  }
+}
+
+async function clearResults({ github, context, core, pr }, managed = labels.allResults) {
+  if (!pr.labels.some(l => managed.includes(l.name))) return;
+  await syncLabels({ github, context, core, prNumber: pr.number, sha: pr.head.sha, rev: revision(pr) }, managed);
+}
+
+async function mirrorGate(args, gate, state, applicable = true) {
+  const managed = labels.outcomes(gate);
+  if (gate === 'acceptance') managed.push(...labels.securityResults);
+  if (gateById(gate) && state !== 'success') managed.push(...labels.lateResults);
+  const desired = applicable && (state === 'success' ? passedLabel(gate) : state === 'failure' && labels.failedLabel(gate));
+  await syncLabels(args, managed, desired);
+}
+
+/** Publish authoritative evidence first. Labels are a best-effort view only. */
+async function setGateStatus({ github, context, core, prNumber, sha, gate, state, description, targetUrl, rev, applicable }) {
   const { owner, repo } = context.repo;
   const suffix = rev ? ` [rev ${rev}]` : '';
-  await github.rest.repos.createCommitStatus({
+  const { data: status } = await github.rest.repos.createCommitStatus({
     owner,
     repo,
     sha,
@@ -226,15 +260,11 @@ async function setGateStatus({ github, context, core, prNumber, sha, gate, state
     target_url: targetUrl
   });
   if (!prNumber) return;
-  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-  if (pr.head.sha !== sha) return;
-  const label = passedLabel(gate);
-  if (state === 'success') await helpers().addLabel({ github, context, core, prNumber, label });
-  else await helpers().removeLabel({ github, context, core, prNumber, label });
+  await mirrorGate({ github, context, core, prNumber, sha, rev, status }, gate, state, applicable);
 }
 
 /** Record the outcome of a gate job (`job.status`: success, failure or cancelled). */
-async function recordGate({ github, context, core, prNumber, sha, gate, result, checkedRevision }) {
+async function recordGate({ github, context, core, prNumber, sha, gate, result, checkedRevision, applicable = true }) {
   const { name } = gateById(gate);
   const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });
   const current = revision({ ...pr, head: { ...pr.head, sha } });
@@ -244,11 +274,11 @@ async function recordGate({ github, context, core, prNumber, sha, gate, result, 
   }
   const state = result === 'success' ? 'success' : result === 'failure' ? 'failure' : 'error';
   const description = {
-    success: `${name} passed`,
+    success: applicable ? `${name} passed` : `${name} not applicable`,
     failure: `${name} failed`,
     error: `${name} did not finish (${result || 'unknown'})`
   }[state];
-  await setGateStatus({ github, context, core, prNumber, sha, gate, state, description,
+  await setGateStatus({ github, context, core, prNumber, sha, gate, state, description, applicable: state !== 'success' || applicable,
     targetUrl: runUrl(context), rev: checkedRevision || current });
   core.info(`gate/${gate} = ${state} on ${sha}`);
   return state;
@@ -256,12 +286,12 @@ async function recordGate({ github, context, core, prNumber, sha, gate, result, 
 
 /** Mark every gate as pending on a commit the pipeline is about to check. */
 async function startGates({ github, context, core, prNumber, sha }) {
+  await syncLabels({ github, context, core, prNumber, sha }, labels.allResults);
   for (const gate of GATES) {
     await setGateStatus({
       github,
       context,
       core,
-      prNumber,
       sha,
       gate: gate.id,
       state: 'pending',
@@ -374,13 +404,16 @@ async function recheckGates({ github, context, core, prNumber, branch, before, s
     }
   }
 
+  if (pr.head.sha === sha && (plan.recheck.length || plan.carried.length)) {
+    const invalid = [...plan.carried, ...plan.recheck].flatMap(labels.outcomes);
+    await clearResults({ github, context, core, pr }, [...invalid, ...labels.lateResults]);
+  }
   for (const id of plan.recheck) {
     const gate = gateById(id);
     await setGateStatus({
       github,
       context,
       core,
-      prNumber,
       sha,
       gate: id,
       state: 'pending',
@@ -437,6 +470,12 @@ async function evaluateVerdict({ github, context, core, prNumber, reported, excl
   const failed = names((s, id) => s && (s.state === 'failure' || s.state === 'error' ||
     (s.state === 'success' && outdated(id, s, rev))));
   const carried = names((s) => s && s.state === 'success' && s.carriedFrom);
+  const invalid = GATES.filter(({ id }) => {
+    const s = statuses[id];
+    return !s || s.carriedFrom || outdated(id, s, rev) || ['pending', 'error'].includes(s.state);
+  }).flatMap(({ id }) => labels.outcomes(id));
+  if (waiting.length || failed.length || carried.length) invalid.push(...labels.lateResults);
+  await clearResults({ github, context, core, pr }, invalid);
 
   let state;
   let summary;
@@ -663,6 +702,7 @@ async function failBaseConflict({ github, context, core, pr, rev = revision(pr),
   const base = pr.base.ref;
   const summary = `Merge conflict with ${base}: merge ${base} into the branch and push`;
   await setQualityStatus({ github, context, sha: pr.head.sha, state: 'failure', summary, rev, targetUrl });
+  await clearResults({ github, context, core, pr });
   await helpers().commentOnce({
     github,
     context,
@@ -709,6 +749,9 @@ module.exports = {
   isSecurityRepair,
   repairedGates,
   passedLabel,
+  syncLabels,
+  clearResults,
+  mirrorGate,
   getGateStatuses,
   setGateStatus,
   recordGate,

@@ -24,7 +24,7 @@ flowchart TD
     RunCargo --> StatusCheck
 
     StatusCheck -->|✅ Pass| NextGate[Stage 4: Review: request\n.github/workflows/review-request.yml]
-    StatusCheck -->|❌ Tests or coverage fail| AddLabel[Apply 'test-required' Label\ngate/tests: failure]
+    StatusCheck -->|❌ Tests or coverage fail| AddLabel[Apply 'tests-failed' Label\ngate/tests: failure]
 
     AddLabel --> Generator[Autonomous Test Generator\n.github/workflows/fix-tests.md]
     Generator --> Inspect[Inspect PR Diff & Failed Test Logs]
@@ -53,8 +53,8 @@ Projects live in `apps/<app>/` (see [apps/README.md](../apps/README.md)). The te
   - **PHP**: Discovers `composer.json` and runs `phpunit --min-covered-elements=${COVERAGE_THRESHOLD}`.
   - **Applicability**: Documentation-only edits (`.md`, `.rst`, `.adoc`) and deleted app directories do not require a runner. For every other changed app, missing runner support fails the gate without dispatching the tests fixer. Run `/forge-onboard apps/<app>` and configure a supported test entry point. A detected runner does not guarantee nonzero tests or uniform coverage enforcement across ecosystems.
 - **Fail-Fast & Triggering Remediation**:
-  - If test assertions fail, or if test coverage is below the configured threshold, the gate fails and attaches the **`test-required`** label.
-  - When all tests pass and coverage requirements are met, the `test-required` label is automatically cleared.
+  - If test assertions fail, or if test coverage is below the configured threshold, the gate fails and attaches the **`tests-failed`** label.
+  - When tests run and meet coverage requirements, `tests-passed` replaces `tests-failed`. A documentation-only skip shows neither label.
 
 ---
 

@@ -360,7 +360,7 @@ describe('pr-quality.cjs gate statuses', () => {
     expect(gates.build).toBeUndefined();
   });
 
-  it('mirrors the result as a <gate>-passed label on the PR head only', async () => {
+  it('mirrors mutually exclusive outcomes on the PR head only', async () => {
     const { github, pr, context, core } = gateWorld();
     const set = (sha, state) =>
       quality.setGateStatus({
@@ -378,7 +378,28 @@ describe('pr-quality.cjs gate statuses', () => {
     await set('0'.repeat(40), 'failure');
     expect(github.labels(20)).toEqual(['lint-passed']);
     await set(pr.head.sha, 'failure');
+    expect(github.labels(20)).toEqual(['lint-failed']);
+    await set(pr.head.sha, 'pending');
     expect(github.labels(20)).toEqual([]);
+    await set(pr.head.sha, 'success');
+    await set(pr.head.sha, 'error');
+    expect(github.labels(20)).toEqual([]);
+  });
+
+  it('keeps authoritative statuses when GitHub cannot update the label', async () => {
+    const { github, pr, context, core } = gateWorld();
+    github.state.addLabelError = new Error('label unavailable');
+    await quality.recordGate({
+      github,
+      context,
+      core,
+      prNumber: 20,
+      sha: pr.head.sha,
+      gate: 'lint',
+      result: 'failure'
+    });
+    expect(github.state.statuses[pr.head.sha][0].state).toBe('failure');
+    expect(core.warnings.join()).toContain('label unavailable');
   });
 
   it('truncates long descriptions to the 140 characters GitHub accepts', async () => {
@@ -785,7 +806,15 @@ describe('pr-quality.cjs evaluateVerdict', () => {
 
 describe('pr-quality.cjs recheckGates', () => {
   it('re-checks repaired gates and carries the rest from the previous commit', async () => {
-    const w = gateWorld();
+    const w = gateWorld({
+      labels: [
+        'docs-passed',
+        'lint-failed',
+        'acceptance-passed',
+        'security-passed',
+        'other'
+      ]
+    });
     const before = 'a'.repeat(40);
     await seedGates(w.github, before, { ...ALL_PASSED, lint: 'failure' });
     const plan = await quality.recheckGates({
@@ -804,6 +833,7 @@ describe('pr-quality.cjs recheckGates', () => {
       kept: []
     });
     expect(dispatched(w.github)).toEqual(['gate-lint.yml']);
+    expect(w.github.labels(20)).toEqual(['other']);
     const gates = await quality.getGateStatuses({
       github: w.github,
       context: w.context,

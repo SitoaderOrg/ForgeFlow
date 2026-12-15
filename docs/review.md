@@ -84,7 +84,7 @@ Engineering success is not product acceptance. The review request, late review i
 and watchdog coordinate the separate [acceptance gate](intent-to-acceptance.md#verification-and-recovery).
 
 Once engineering passes and stacked PRs are settled:
-- **Verifies engineering**: Requires `pr-quality` for this revision and checks engineering labels. Previous security alerts do not block a fresh review.
+- **Verifies engineering**: Requires successful `pr-quality` on this revision and checks for open stacked PRs. Result labels neither grant nor block review.
 - **Requests GitHub Copilot Code Review**: Requests review on the current commit unless already pending or reviewed, subject to the skipped-comment rule below.
 - **Waits for the first review**: checks for Copilot's review of the head commit for up to `REVIEW_WAIT_MINUTES` (default 15) and hands its comments to the fixer as soon as it arrives (the intake run is held for approval because Copilot is its actor). It stops early on a new commit or a closed PR; a later review is handed over by the watchdog.
 - **Reports missing reviews**: for approved work, a rejected request blocks acceptance rather than claiming a review was requested. See [recovery and manual retry](intent-to-acceptance.md#verification-and-recovery) for interrupted handoffs.

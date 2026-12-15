@@ -13,13 +13,13 @@ flowchart TD
     end
 
     %% Direct fix loop (no stacked PR)
-    Gate -->|needs-metadata| AgentMeta[🤖 Fix: PR metadata\nUpdates title & description via API]
+    Gate -->|metadata-failed| AgentMeta[🤖 Fix: PR metadata\nUpdates title & description via API]
 
     %% Stacked PR remediation loops (auto-merged), dispatched at the same time
     Lint -->|lint-failed| AgentLint[🤖 Fix: Lint & format\nOpens Stacked PR]
-    Test -->|test-required| AgentTest[🤖 Fix: Tests\nOpens Stacked PR]
+    Test -->|tests-failed| AgentTest[🤖 Fix: Tests\nOpens Stacked PR]
     Sec -->|codeql-alert / dependency-alert| AgentSec[🤖 PR Security Fixers\nOpens Stacked PR]
-    DocEval -->|docs-required| AgentDoc[🤖 Fix: Docs\nOpens Stacked PR]
+    DocEval -->|docs-failed| AgentDoc[🤖 Fix: Docs\nOpens Stacked PR]
 
     AgentLint & AgentTest & AgentSec & AgentDoc --> StackedPR[Stacked PR on Feature Branch\nTagged: lint/test/doc/security-remediation]
     StackedPR --> AutoMerge[Relay: merge stacked fixes\n.github/workflows/relay.yml\nSquash, delete branch, post audit link]

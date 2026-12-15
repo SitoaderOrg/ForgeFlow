@@ -483,7 +483,20 @@ describe('pr-pipeline.yml autofix job', () => {
   });
 
   it('marks every gate pending and clears stale passed labels when nothing was fixed', async () => {
-    const pr = makePR({ number: 41, labels: ['lint-passed', 'docs-required'] });
+    const pr = makePR({
+      number: 41,
+      labels: [
+        'lint-passed',
+        'docs-required',
+        'tests-failed',
+        'review-completed',
+        'acceptance-passed',
+        'security-failed',
+        'codeql-alert',
+        'docs-not-required',
+        'other'
+      ]
+    });
     const github = createGitHub({ pulls: [pr] });
     await runScript(autofixScript, {
       github,
@@ -503,7 +516,7 @@ describe('pr-pipeline.yml autofix job', () => {
       quality.GATES.map((g) => g.id).sort()
     );
     expect(Object.values(gates).every((g) => g.state === 'pending')).toBe(true);
-    expect(github.labels(41)).toEqual(['docs-required']);
+    expect(github.labels(41)).toEqual(['docs-not-required', 'other']);
     expect(github.state.dispatches).toEqual([]);
   });
 });

@@ -101,9 +101,9 @@ validation. Stacked-fix conflict recovery remains automatic and bounded
 
 - **Issue Triage (`issue-triage.md`)**: Assesses new issues, title/body edits and eligible clarification replies. The model stages data only; trusted code manages labels and [delegation](docs/intent-to-acceptance.md#intake-and-authorization).
 - **Gate: Acceptance criteria (`gate-acceptance.md`)**: Checks approved criteria against a pinned PR head. A trusted publisher verifies the contract and evidence shape before posting a commit status and PR report.
-- **Fix: PR metadata (`fix-metadata.md`)**: Dispatched by the PR metadata gate (`needs-metadata`). Summarizes broad diffs into clean, template-compliant PR descriptions and Conventional Commit titles when missing.
+- **Fix: PR metadata (`fix-metadata.md`)**: Dispatched by the PR metadata gate (`metadata-failed`). Summarizes broad diffs into clean, template-compliant PR descriptions and Conventional Commit titles when missing.
 - **Fix: Lint & format (`fix-lint.md`)**: Dispatched by the lint gate (`lint-failed`) with the per-linter Super-Linter output. Automatically formats and resolves linter errors and opens a stacked PR (`lint-remediation`) that is auto-merged into the PR branch.
-- **Fix: Tests (`fix-tests.md`)**: Dispatched by the test gate (`test-required`) with failing tests and coverage. Drafts missing unit tests and boundary cases in a stacked PR.
+- **Fix: Tests (`fix-tests.md`)**: Dispatched by the test gate (`tests-failed`) with failing tests and coverage. Drafts missing unit tests and boundary cases in a stacked PR.
 - [Fix: CodeQL alerts, Fix: Dependencies, Fix: Secrets (`fix-codeql.md`, `fix-dependencies.md`, `fix-secrets.md`)](.github/workflows/fix-codeql.md): Remediates vulnerabilities and alerts via stacked PRs.
 - [Fix: Docs (`fix-docs.md`)](.github/workflows/fix-docs.md): Semantically evaluates PR diffs against documentation criteria (public APIs, schemas, architecture) and authors missing guides via stacked PRs.
 - [Fix: Copilot review comments (`fix-review-comments.md`)](.github/workflows/fix-review-comments.md): Dispatched with every open Copilot review comment once the gates pass. Applies or skips each one (with a reason) in a single stacked PR (`review-remediation`); the relay re-checks every gate and answers each Copilot thread.

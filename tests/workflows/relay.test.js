@@ -302,8 +302,8 @@ describe('relay.yml relay: Repair (stacked PR consolidation)', () => {
     );
     expect(comments[1]).toContain('the **Docs** gate re-checks');
 
-    // Gate failure labels are never cleared by the relay
-    expect(github.labels(20)).toEqual(['lint-failed']);
+    // The previous head's failure is no longer evidence on this commit.
+    expect(github.labels(20)).toEqual([]);
 
     const newSha = github.pr(20).head.sha;
     expect(newSha).not.toBe(oldSha);
