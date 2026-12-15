@@ -19,7 +19,7 @@ See [setup, issue format, evidence and recovery](docs/intent-to-acceptance.md). 
 
 ### End-to-End PR Quality Flow
 
-1. **Gate: PR metadata**: Validates PR metadata, templates and branch rules. The first five gates run in parallel after lint autofix.
+1. **Gate: PR metadata**: Checks required description sections, naming conventions, applicable issue links, acceptance evidence and reviewability. The first five gates run in parallel after lint autofix.
 2. **Linters & Static Formatters**: Prettier, ESLint, Stylelint, `gofmt` (runs standard linters).
 3. **Build Verification**: Runs recognized build or compilation commands in changed apps. Confirm the actual commands during onboarding.
 4. **Automated Testing & Coverage**: Runs supported app test suites. Test selection and coverage enforcement depend on the runner; the configured coverage target defaults to 80%.

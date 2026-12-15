@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ROOT,
   createContext,
   createCore,
   createGitHub,
@@ -118,7 +119,10 @@ describe('gate workflows: Resolve PR context', () => {
 // ---------------------------------------------------------------------------
 
 describe('gate-metadata.yml (Metadata gate)', () => {
+  const description =
+    '## Summary\nShow the basket total before checkout.\n## Verification\nBasket tests passed.\n';
   const guide =
+    description +
     '## Review guide\nStart at apps/shop/main.js and verify the basket total.';
   const reason =
     '\n## Size justification\nThe versioned schema and client must change together.';
@@ -161,6 +165,54 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     expect(github.state.dispatches).toEqual([]);
     expect(core.summaryText).toContain('✅ PASS');
   });
+
+  it('rejects the untouched PR template and accepts visible answers without optional sections', async () => {
+    const template = fs.readFileSync(
+      path.join(ROOT, '.github', 'pull_request_template.md'),
+      'utf8'
+    );
+    const { github, pr } = metadata({ body: template });
+    const { core } = await run(github);
+    expect(core.failed[0]).toContain('## Summary');
+    expect(core.failed[0]).toContain('## Verification');
+    expect(core.failed[0]).toContain('## Review guide');
+    pr.body = template
+      .replace(
+        '## Summary',
+        '## Summary\nShow the basket total before checkout.'
+      )
+      .replace(
+        '## Review guide',
+        '## Review guide\nRead apps/shop/main.js and verify the total.'
+      )
+      .replace(
+        '## Verification',
+        '## Verification\nUnverified: checkout service unavailable.'
+      );
+    expect((await run(github)).core.failed).toEqual([]);
+  });
+
+  it.each([
+    ['Summary', 'Too short'],
+    ['Summary', '<!-- This is only template guidance. -->'],
+    ['Verification', 'TBD'],
+    ['Verification', '```\nTests passed\n```']
+  ])(
+    'does not count filler in %s as a completed field: %s',
+    async (name, filler) => {
+      const { github } = metadata({
+        body: guide.replace(
+          new RegExp(`## ${name}\\n.*`),
+          `## ${name}\n${filler}`
+        )
+      });
+      const { core } = await run(github);
+      expect(core.failed[0]).toContain(`## ${name}`);
+      expect(
+        dispatched(github, 'fix-metadata.lock.yml')[0].inputs.findings
+      ).toContain(`## ${name}`);
+    }
+  );
 
   it('cannot stamp a new title with the earlier preflight result', async () => {
     const { github, pr } = metadata();
@@ -280,7 +332,7 @@ describe('gate-metadata.yml (Metadata gate)', () => {
 
   it('allows a brief single-page docs change, but not a renamed source or large guide', async () => {
     const { github, files } = metadata({
-      body: 'Correct the documented checkout steps.'
+      body: '## Summary\nCorrect the documented checkout steps.\n## Verification\nFollowed the steps locally.'
     });
     files[0].filename = 'apps/shop/docs/checkout.md';
     expect((await run(github)).core.failed).toEqual([]);

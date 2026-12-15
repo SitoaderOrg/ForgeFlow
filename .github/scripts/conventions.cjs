@@ -1,4 +1,5 @@
 const { policy } = require('./factory.cjs');
+const { sections } = require('./sections.cjs');
 const conventional = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9_.-]+\))?: \S/;
 const prefixes = list => list.map(p => `${p}/`).join(', ');
 
@@ -10,7 +11,8 @@ function instructions(number, config = policy) {
     `Keep GitHub's generated branch (${prefixes(branches['agent-prefixes'])}). For a new ordinary branch use ${prefixes(branches['allowed-prefixes'])} followed by a short slug.`,
     commits.conventional && 'Use Conventional Commits for implementation commits, e.g. docs(app): explain controls.',
     rules['conventional-title'] && 'Use a Conventional Commit PR title.',
-    `Follow the PR template. Include "Closes #${number}" in the PR description. Map each AC ID to evidence (AC1: test or observation) and flag unverified results.`,
+    `Follow the PR template. Fill ${config.contracts['pull-requests'].required.map(name => `## ${name}`).join(' and ')}. Summarize what and why in 20+ characters. Report commands, results and unverified checks.`,
+    `Include "Closes #${number}". Map each AC ID to evidence (AC1: test or observation).`,
     rules['require-linked-issue'] && 'Verify the closing link.',
     rules['require-acceptance-evidence'] && 'Check every AC has a visible entry.',
     `Coverage target: ${config.quality['coverage-threshold']}%. JS limits: complexity ${config.quality['max-complexity']}, nesting ${config.quality['max-depth']}.`,
@@ -71,8 +73,8 @@ async function preflight(args) {
     // Evidence cannot be checked without the approved set of criteria.
     if (contract?.error) errors.push(contract.error);
     if (contract?.ids && rules['require-acceptance-evidence']) {
-      const body = (pr.body || '').replace(/<!--[\s\S]*?(?:-->|$)/g, '');
-      const entries = body.matchAll(/\b(AC[1-9]\d*)\b[*_` \t]*[:|\u2013\u2014-][*_` \t|]*\[?[\p{L}\p{N}]/giu);
+      const { text } = sections(pr.body);
+      const entries = text.matchAll(/\b(AC[1-9]\d*)\b[*_` \t]*[:|\u2013\u2014-][*_` \t|]*\[?(?!tbd\b|n\/a\b|none\b)[\p{L}\p{N}]/giu);
       const mapped = new Set(Array.from(entries, match => match[1].toUpperCase()));
       const missing = contract.ids.filter(id => !mapped.has(id));
       if (missing.length) errors.push(`Map these criteria to evidence in the PR description: ${missing.join(', ')}.`);

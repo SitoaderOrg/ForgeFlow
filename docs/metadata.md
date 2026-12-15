@@ -1,6 +1,6 @@
 # Step 1: PR Metadata Validation & Autonomous Metadata Fixer
 
-This step implements a fail-fast pre-flight check combined with an autonomous AI remediation loop for pull request metadata, naming conventions, and template compliance.
+The Metadata gate checks the PR contract, not whether an author used a particular client or kept every line of the [template](../.github/pull_request_template.md). The fixer can help with the title and description, not supply missing proof.
 
 ---
 
@@ -26,7 +26,7 @@ flowchart TD
 ## 1. Gate: PR metadata (`.github/workflows/gate-metadata.yml`)
 
 The gate runs in parallel with the other engineering checks. It loads
-`conventions` from the default branch's validated `FACTORY.md`, not the PR.
+`contracts.pull-requests` and `conventions` from the default branch's validated `FACTORY.md`, not the PR.
 Assignment uses the same settings to generate Copilot's instructions.
 If the PR metadata changes while the check runs, the result cannot certify the
 new revision. Re-run the gate on the current PR.
@@ -37,7 +37,7 @@ new revision. Re-run the gate on the current PR.
   - **Commits and title**: `commits.conventional` checks every implementation subject; `conventional-title` independently checks the title (e.g. `docs(app): explain controls`). Incomplete commit lists fail. Only GitHub-verified setup and relay commits are exempt: the first `Initial plan` on an agent PR must have its parent's tree; a stacked merge must match a bot-merged Actions PR into this branch by SHA.
   - **Implementation contract**: `require-linked-issue` checks GitHub closing links and current approval for agent and approved work. Ordinary human PRs without a contract remain supported. `require-acceptance-evidence` checks visible entries such as `AC1: verified movement` for each approved criterion. Independent acceptance evaluates the evidence itself.
   - **Guide**: `require-review-guide` applies the reviewability rules below. Disabling preflight checks does not waive final acceptance.
-  - **PR Description**: Verifies that the PR body is not empty (at least 20 characters) and placeholder text has been replaced.
+  - **PR Description**: The shipped policy requires one `## Summary` with at least 20 characters explaining what changed and why, and one `## Verification` with commands or manual checks and their results. If a check was not run, state what remains unverified and why. Comments, fenced examples, blank sections and placeholders do not count. The gate checks structure, not the truth of the results.
 - **Fail-Fast & Triggering Remediation**:
   - If title or description checks fail, it automatically applies the **`needs-metadata`** label to the PR.
   - Generates an actionable markdown summary table in the Actions Job Summary with instructions for the author.
@@ -53,7 +53,8 @@ change and brief-guide limit, `justification-above` for splitting and
 `approval-above` for independent human exceptions.
 
 For one non-renamed app README or page under `apps/<app>/docs/` (`.md`,
-`.rst` or `.adoc`, at most 200 changed lines), a clear description suffices.
+`.rst` or `.adoc`, at most 200 changed lines), the summary can replace the
+separate guide. The other required sections still apply.
 All other application PRs need a `## Review guide` with at least 20 characters
 and an exact changed path relative to the repository root. Explain what
 changed, where to begin, the main risk and how to check it. The final
@@ -84,10 +85,10 @@ When a developer submits a PR with missing context or a non-standard title, this
 - **Trigger**: The gate dispatches the fixer for title or description findings, subject to the repair budget. It cannot rename a branch, rewrite commits, authorize an issue or supply missing AC evidence.
 - **Semantic Code Understanding**:
   - Uses `gh pr diff` and `gh pr view` via pre-authenticated `gh-proxy` to read code changes, modified files, and commit logs.
-  - Uses `.github/pull_request_template.md` as its strict layout contract.
+  - Uses `.github/pull_request_template.md` to structure the description.
 - **Autonomous Resolution**:
   - Drafts an accurate Conventional Commit title matching the actual changes.
-  - Fills in the PR template sections: **Summary**, **Type of Change**, **Linked Issues**, and **Verification**.
+  - Repairs missing summary, verification or guide text. Preserves closing references, AC evidence, author justifications and limitations. Reports absent results as unverified rather than inferring success from changed tests.
 - **Safe Outputs Execution**:
   - `update-pull-request`: Atomically updates the PR title and description.
   - `add-comment`: Adds a transparent comment explaining the generated metadata and inviting the author to review.

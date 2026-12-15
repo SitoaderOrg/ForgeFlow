@@ -1,11 +1,6 @@
+const { sections } = require('./sections.cjs');
 const generated = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|poetry\.lock|composer\.lock|Gemfile\.lock|go\.sum)$|^\.github\/workflows\/[^/]+\.lock\.yml$/;
 const tests = /(^|\/)(tests?|spec|__tests__)(\/|$)|\.(test|spec)\.|_test\.go$|\/test_[^/]+\.py$/i;
-
-function section(body, heading) {
-  const parts = body.replace(/<!--[\s\S]*?-->/g, '').split(/^##[ \t]+(.+?)\s*$/gm);
-  const index = parts.findIndex((part, i) => i % 2 && part.toLowerCase() === heading);
-  return index < 0 ? '' : parts[index + 1].trim();
-}
 
 async function approved({ github, context, pr }, requiredLine) {
   const reviews = await github.paginate(github.rest.pulls.listReviews, {
@@ -60,19 +55,30 @@ async function assess({ github, context, pr, limits = require('./factory.cjs').p
   const { 'preferred-lines': small, 'justification-above': justify, 'approval-above': approve } = limits;
   const size = total <= small ? 'Small' : total <= justify ? 'Medium' : total <= approve ? 'Large' : 'Excessive';
   const details = `${size}: ${total} handwritten lines (${counts.code} code, ${counts.tests} tests, ${counts.docs} docs), ${counts.generated} generated; ${files.length} files, ${apps.size} apps.`;
-  const guide = section(pr.body || '', 'review guide');
+  const { policy } = require('./factory.cjs');
+  const { field, text } = sections(pr.body);
+  const guide = field('Review guide');
   const brief = files.length === 1 && total <= small && !files[0].previous_filename &&
     /^apps\/[^/]+\/(?:README|docs\/.+)\.(md|rst|adoc)$/i.test(files[0].filename);
-  const missingGuide = require('./factory.cjs').policy.conventions['pull-requests']['require-review-guide'] &&
+  const missingGuide = policy.conventions['pull-requests']['require-review-guide'] &&
     !brief && (guide.length < 20 || !files.some(f => guide.includes(f.filename)));
+  const description = [];
+  for (const name of policy.contracts['pull-requests'].required) {
+    if (field(name).length < (name === 'Summary' ? 20 : 1)) {
+      description.push(name === 'Summary' ? 'Explain what changed and why under ## Summary (20+ characters).' :
+        'Include ## Verification with checks and results, or state what was not verified and why.');
+    }
+  }
+  if (/todo|fill this out/i.test(text)) description.push('Replace placeholder text.');
+  if (missingGuide) description.push('Include a ## Review guide (20+ characters) naming a changed repository-relative path, risk and manual check.');
   const errors = [];
-  if (total > justify && section(pr.body || '', 'size justification').length < 20) {
+  if (total > justify && field('Size justification').length < 20) {
     errors.push('Split the PR or explain why it must ship together under ## Size justification (20+ characters).');
   }
   if (total > approve && !await approved({ github, context, pr }, /^ForgeFlow: allow large PR[ \t]*$/im)) {
     errors.push('Split the PR or obtain a write-level human approval on this SHA with the line "ForgeFlow: allow large PR", then force a pipeline recheck.');
   }
-  return { details, missingGuide, errors };
+  return { details, missingGuide, description, errors };
 }
 
 module.exports = { assess, checkPolicyChange };

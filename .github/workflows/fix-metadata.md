@@ -106,12 +106,12 @@ Repair only the title or description flagged by the gate. Preserve other fields.
 
 3. **Fill PR Template Description only for a description or guide finding**:
    - Use the structure from `.github/pull_request_template.md`.
-   - **Summary**: 2-4 concise bullet points explaining what was changed and why.
-   - **Type of Change**: Keep only the types that apply to the diff, as plain bullets (no checkboxes), and delete the others.
-   - **Linked Issues**: Preserve existing closing references (e.g. `Closes #123`) exactly. Do not infer closing references from branch names or commits. If no issue is linked, leave as `None`.
+   - **Summary**: Explain what changed and why under `## Summary` in at least 20 visible characters.
+   - **Linked issue**: Preserve existing closing references (e.g. `Closes #123`) exactly. Do not infer closing references from branch names or commits.
    - **Review guide**: When flagged, describe the final flow under `## Review guide`, starting with an exact changed repository-relative path. Include impact, risks and a manual verification step. Preserve the author's Size justification and Additional observations. Never invent a justification or approve an exception.
-   - **Verification & Testing**: Preserve every AC ID and its evidence (e.g. `AC1: tested movement`), including unverified results. Note changed tests. Never invent evidence.
-   - The description must be at least 20 characters and must not contain the words "TODO" or "fill this out" (the gate rejects them).
+   - **Acceptance evidence**: Preserve every AC ID and its evidence, including unverified results. Never invent missing evidence.
+   - **Verification**: Under `## Verification`, preserve reported checks and results. If results are missing, say what is unverified and why. Changed tests are not proof that they ran.
+   - Remove placeholders, not findings or limitations. Do not check off tasks on the author's behalf.
 
 4. **Apply Safe Outputs**:
    - `update-pull-request`: Update only the flagged `title` or `body` or both.

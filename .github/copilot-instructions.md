@@ -30,7 +30,10 @@
   slug. Keep GitHub's native agent branch; never impersonate it by naming
   a manual branch with an `agent-prefixes` entry. Follow `commits.conventional`
   for implementation commits and `pull-requests.conventional-title` for titles.
-- For an app implementation PR, use the repository template. Include `Closes #N`
+- For an app implementation PR, use the repository template. Follow
+  `contracts.pull-requests.required`: explain what changed and why under
+  `## Summary` (20+ characters); report commands, results and gaps under
+  `## Verification`. Include `Closes #N`
   for the approved issue. Map each AC ID to a command, test or observation
   (`AC1: ...`). Flag unverified behavior. When `require-review-guide` is on,
   keep the Review guide current with the final diff:

@@ -69,7 +69,6 @@ jobs:
             }
             const { revision } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-quality.cjs`);
             core.setOutput('revision', revision(pr));
-            const body = (pr.body || '').trim();
             const { isAgentPR } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/contract.cjs`);
             const { preflight } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/conventions.cjs`);
             const agent = await isAgentPR({ github, context, pr });
@@ -90,16 +89,9 @@ jobs:
 
             const { assess } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/reviewability.cjs`);
             const budget = await assess({ github, context, pr });
-            const descPass = body.length >= 20 && !body.toLowerCase().includes('todo') && !body.toLowerCase().includes('fill this out') && !budget.missingGuide;
-            if (descPass) {
-              results.push({ check: 'PR Description', status: '✅ PASS', details: `${body.length} characters provided` });
-            } else {
-              const msg = budget.missingGuide ?
-                'Replace placeholders and include a ## Review guide (20+ characters) naming a changed repository-relative path, risk and manual check.' :
-                'Provide a description of at least 20 characters without placeholders.';
-              repairable.push(msg);
-              results.push({ check: 'PR Description', status: '❌ FAIL', details: msg });
-            }
+            const description = budget.description.join(' ');
+            if (description) repairable.push(description);
+            results.push({ check: 'PR Description', status: description ? '❌ FAIL' : '✅ PASS', details: description || 'Required sections present' });
 
             results.push({ check: 'Review budget', status: budget.errors.length ? '❌ FAIL' : '✅ PASS', details: [budget.details, ...budget.errors].join(' ') });
             const errors = [...violations, ...repairable, ...budget.errors];
@@ -133,7 +125,7 @@ jobs:
             if (errors.length > 0) {
               summaryTable += '\n\n---\n\n### 💡 Manual Resolution (if needed)\n\n' +
                 '- **Conventions**: Check `FACTORY.md` on the default branch. Keep GitHub-generated agent branches intact.\n' +
-                '- **PR Description**: Fill out the sections defined in `.github/pull_request_template.md` (minimum 20 characters, no placeholder text).\n';
+                '- **PR Description**: Use `.github/pull_request_template.md` and complete the required sections listed above.\n';
             }
 
             await core.summary.addRaw(summaryTable).write();

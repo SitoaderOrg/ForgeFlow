@@ -833,7 +833,7 @@ describe('independent acceptance', () => {
     const pr = makePR({
       number: 42,
       branch: 'copilot/pause',
-      body: 'Closes #12\nAC1: Tested clock\nAC2: Verified score'
+      body: '## Summary\nPause the clock without losing score.\n## Linked issue\nCloses #12\n## Acceptance evidence\nAC1: Tested clock\nAC2: Verified score\n## Verification\nPause and resume tests passed.'
     });
     pr.head.repo = { full_name: 'octo/demo' };
     pr.base.sha = 'a'.repeat(40);
@@ -973,7 +973,8 @@ describe('independent acceptance', () => {
     const { args, pr, links, state } = await delivery();
     const { github } = args;
     pr.user = { login: 'requester' };
-    pr.body += '\n- **AC1:** Tested pause\n- AC2: Verified score';
+    pr.body +=
+      '\n## Summary\nExplain how to pause a running game.\n## Verification\nChecked controls manually.\n## Acceptance evidence\n- **AC1:** Tested pause\n- AC2: Verified score';
     pr.changed_files = 1;
     github.rest.pulls.listFiles = async () => ({
       data: [{ filename: 'apps/demo/README.md', additions: 2, deletions: 1 }]
@@ -1025,8 +1026,12 @@ describe('independent acceptance', () => {
     commits[0].commit.tree.sha = 'changed';
     github.pr(43).merge_commit_sha = 'different';
     expect((await check())[0]).toContain(`plan123, ${pr.head.sha.slice(0, 7)}`);
-    pr.body = 'Closes #12\nAC1: Tested pause\n<!-- AC2: hidden -->';
+    pr.body = pr.body.replace(
+      'AC2: Verified score',
+      '<!-- AC2: hidden -->\n```\nAC2: example\n```\nAC2: TBD'
+    );
     expect((await check())[0]).toContain('AC2');
+    expect(github.state.dispatches).toEqual([]);
     links.nodes = [];
     await seedQualityStatus(github, pr, 'success');
     await acceptance.schedule(args);

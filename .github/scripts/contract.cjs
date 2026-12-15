@@ -26,7 +26,7 @@ function classification(issue) {
 }
 
 function criteria(body) {
-  return criterionIds(sections(body)('Acceptance criteria'));
+  return criterionIds(sections(body, { issue: true }).field('Acceptance criteria'));
 }
 
 function criterionIds(checklist) {
@@ -49,7 +49,7 @@ function implementation(issue, type, rules = policy.contracts.issues) {
   if (!Object.hasOwn(rules.types, type)) {
     return { error: `Choose one implementation label: ${Object.keys(rules.types).join(', ')}.` };
   }
-  const field = sections(issue.body);
+  const { field } = sections(issue.body, { issue: true });
   const ids = criterionIds(field('Acceptance criteria'));
   const missing = [...rules.required, ...rules.types[type]].filter(name =>
     name === 'Acceptance criteria' ? !ids.length : !field(name));
