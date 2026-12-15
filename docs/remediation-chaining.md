@@ -57,7 +57,7 @@ flowchart LR
    revision that already has a final verdict is not checked again (re-check it with `-f force=true`
    or *Re-run all jobs*).
 2. **Repair** — a failing gate labels the PR and dispatches its agent with the concrete findings,
-   at most `remediation.max-attempts` (default `1`) times per agent and PR branch. Agents for
+   at most `remediation.max-attempts` times per agent and PR branch. Agents for
    different gates repair the PR at the same time.
 3. **Re-check one gate** — every agent run hands off to the relay when it ends, whatever its
    result. When the agent applied a repair, the relay merges its stacked PRs and then
@@ -71,8 +71,7 @@ flowchart LR
    - a gate failed while another agent, stacked PR or relay is still working on the branch →
      **pending** ("Repairing: …");
    - a gate failed and nothing is repairing it any more → **failure**, with a single comment listing
-     the failed gates and the re-run command. There is no second automatic attempt with the default
-     budget.
+     the failed gates and the re-run command.
    Agents never remove gate labels or set statuses: an agent reporting "fixed" is never a substitute
    for a passing gate.
 
@@ -143,10 +142,11 @@ from the findings, never by adding a result label.
   acceptance corrections. Checks and review continue. This does not cancel work
   already started or disable manual workflow dispatch. Review and acceptance
   corrections remain capped at one each, even with a larger gate budget.
-- **Retry budget**: each gate agent may be dispatched at most `remediation.max-attempts` times
-  (default `1`) per PR branch. With the default, a gate that still fails after
-  its repair fails `pr-quality` (or `gate/security` for security repairs) instead of starting another round. After the budget is spent the PR
-  gets a single "manual intervention required" comment.
+- **Retry budget**: [`remediation.max-attempts`](../factory/FACTORY.md#what-happens-during-verification)
+  limits runs per fixer per PR branch, not per finding. With `3`, a fixer gets one initial run
+  and up to two follow-ups if rechecks still find repairable issues. If a recheck needs the same
+  fixer after its budget is spent, the gate stays failed and the PR gets one "manual intervention
+  required" comment instead of another dispatch.
 - **Serialized agents**: all agent jobs share the `gh-aw-copilot-remediation-agents` concurrency
   group (`queue: max`) and back off on HTTP 429, because parallel agents exhaust the Copilot
   inference rate limit. Gates find all failures at once and dispatch every agent immediately, but
