@@ -15,7 +15,7 @@ function instructions(number, config = policy) {
     commits.conventional && 'Use Conventional Commits for implementation commits, e.g. docs(app): explain controls.',
     rules['conventional-title'] && 'Use a Conventional Commit PR title.',
     `Follow the PR template. Fill ${config.contracts['pull-requests'].required.map(name => `## ${name}`).join(' and ')}. Summarize what and why in 20+ characters. Report commands, results and unverified checks.`,
-    `Include "Closes #${number}". Map each AC ID to evidence (AC1: test or observation).`,
+    `Include "Closes #${number}". Under ## Acceptance evidence, map each AC ID to a test or observation, or state what is unverified and why.`,
     rules['require-linked-issue'] && 'Verify the closing link.',
     rules['require-acceptance-evidence'] && 'Check every AC has a visible entry.',
     `Coverage target: ${config.quality['coverage-threshold']}%. JS limits: complexity ${config.quality['max-complexity']}, nesting ${config.quality['max-depth']}.`,
@@ -72,11 +72,11 @@ async function preflight(args) {
     // Evidence cannot be checked without the approved set of criteria.
     if (contract?.error) errors.push(contract.error);
     if (contract?.ids && rules['require-acceptance-evidence']) {
-      const { text } = sections(pr.body);
-      const entries = text.matchAll(/\b(AC[1-9]\d*)\b[*_` \t]*[:|\u2013\u2014-][*_` \t|]*\[?(?!tbd\b|n\/a\b|none\b)[\p{L}\p{N}]/giu);
+      const evidence = sections(pr.body).field('Acceptance evidence');
+      const entries = evidence.matchAll(/^[ \t]*(?:(?:[-*+]|\d+[.)]|\|)[ \t]+)?[*_`]*(AC[1-9]\d*)\b[*_` \t]*[:|\u2013\u2014-][*_` \t|]*\[?(?!tbd\b|n\/a\b|none\b|todo\b)[\p{L}\p{N}]/gimu);
       const mapped = new Set(Array.from(entries, match => match[1].toUpperCase()));
       const missing = contract.ids.filter(id => !mapped.has(id));
-      if (missing.length) errors.push(`Map these criteria to evidence in the PR description: ${missing.join(', ')}.`);
+      if (missing.length) errors.push(`Map these criteria under ## Acceptance evidence to a test, observation or explicit unverified result: ${missing.join(', ')}.`);
     }
   }
   return { errors, titlePass: !rules['conventional-title'] || conventional.test(pr.title.trim()) };

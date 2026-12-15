@@ -1136,6 +1136,15 @@ describe('independent acceptance', () => {
       (await runScript(script, { github, env: { PR_NUMBER: '42' } })).core
         .failed;
     expect(await check()).toEqual([]);
+    const finishedBody = pr.body;
+    pr.body = pr.body.replace(
+      '## Acceptance evidence\n- **AC1:** Tested pause\n- AC2: Verified score',
+      '> ### Acceptance criteria\n> - [ ] AC1: The clock stops.\n> - [ ] AC2: Resuming keeps the score.\n## Acceptance evidence\n> AC1: Copied from the issue.\nAC2: Unverified - browser check pending.'
+    );
+    const [missingEvidence] = await check();
+    expect(missingEvidence).toContain('AC1');
+    expect(missingEvidence).not.toContain('AC2');
+    pr.body = finishedBody;
     event.performed_via_github_app.slug = 'another-app';
     expect((await check())[0]).toContain('plan123');
     event.performed_via_github_app.slug = 'copilot-swe-agent';
