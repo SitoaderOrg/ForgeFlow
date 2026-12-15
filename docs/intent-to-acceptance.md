@@ -202,7 +202,10 @@ tracking parent and independently approved child issues.
 
 With `intake.auto-triage`, a human opening or editing unassigned work with
 one implementation label and missing fields normally gets a `needs-info`
-comment without an AI run. Complete drafts, unclassified requests and
+comment without an AI run. An explicit `duplicate`, `invalid` or `wontfix`
+disposition also gets a deterministic explanation, not a model assessment or
+assignment. Questions and investigations can still receive an assessment.
+Complete drafts, unclassified requests and
 eligible clarification replies go to one read-only assessment. A trusted publisher checks
 the staged result and the current issue, updates one triage comment and routes
 work using the configured labels. `auto-classify` adds a confident type only

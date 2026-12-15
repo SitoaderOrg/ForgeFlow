@@ -4,7 +4,8 @@ const delivery = require('./delivery.cjs');
 const { sections } = require('./sections.cjs');
 const { labels, intake } = policy;
 const marker = '<!-- forgeflow:triage -->';
-const stopLabels = ['duplicate', 'invalid', 'wontfix', ...nonImplementation];
+const dispositions = ['duplicate', 'invalid', 'wontfix'];
+const stopLabels = [...dispositions, ...nonImplementation];
 const fingerprint = (issue, ids) => contract.digest(issue, issue.updated_at, ids, policy.hash);
 const has = (issue, label) => issue.labels.some(l => l.name.toLowerCase() === label);
 
@@ -43,10 +44,16 @@ async function route({ github, context, core }) {
   if (current.state !== 'open' || contract.isReady(current) || contract.digest(current) !== contract.digest(issue)) return [];
   const graph = await contract.relationships({ github, context, issue: current });
   if (graph.subIssuesSummary.total || graph.closedByPullRequestsReferences.nodes.length || current.assignees.length) return [];
+  const disposition = dispositions.find(name => has(current, name));
+  if (disposition) {
+    const { write } = await triageComment({ github, context, issue: current });
+    await write(`**No new implementation**\n\n**Why:** The issue is marked \`${disposition}\`.\n\n**Next:** Follow the existing disposition; ForgeFlow will not start a new assignment.`);
+    return [];
+  }
   // Unknown types need classification; replies can ask for help with incomplete drafts.
   const [type, conflict] = contract.classification(current);
   if (!reply && !conflict && Object.hasOwn(policy.contracts.issues.types, type) &&
-      !stopLabels.some(name => has(current, name)) &&
+      !nonImplementation.some(name => has(current, name)) &&
       !contract.blockers(current).some(name => name !== labels.clarification)) {
     const { error } = contract.implementation(current);
     if (error) {

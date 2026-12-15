@@ -349,6 +349,20 @@ ${body}`;
     expect(contract.isReady(issue)).toBe(true);
   });
 
+  it.each(['duplicate', 'invalid', 'wontfix'])(
+    'honors the explicit %s disposition without dispatching a triage agent',
+    async (disposition) => {
+      const env = request();
+      env.issue.labels.push({ name: disposition });
+      await triage.route(env);
+      await triage.route(env);
+      expect(env.github.state.dispatches).toEqual([]);
+      expect(env.github.comments(12)).toHaveLength(1);
+      expect(env.github.comments(12)[0]).toContain(`\`${disposition}\``);
+      expect(env.issue.labels).toEqual([{ name: disposition }]);
+    }
+  );
+
   it('does not grant automatic approval from quoted criteria in a code example', async () => {
     const env = request();
     env.issue.body = `In apps/demo, discuss this example:\n\`\`\`md\n${body}\n\`\`\``;
