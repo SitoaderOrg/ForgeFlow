@@ -9,6 +9,7 @@ import {
   makePR,
   quality,
   runScript,
+  scenarioDefinition,
   seedQualityStatus
 } from './helpers/harness.js';
 
@@ -18,7 +19,7 @@ const acceptance = require('../../.github/scripts/acceptance.cjs');
 const review = require('../../.github/scripts/review.cjs');
 const readiness = require('../../.github/scripts/readiness.cjs');
 const triage = require('../../.github/scripts/triage.cjs');
-const { policy } = require('../../.github/scripts/factory.cjs');
+const { parseFactory, policy } = require('../../.github/scripts/factory.cjs');
 const bot = { login: 'copilot-swe-agent[bot]' };
 const label = { name: 'agent-approved' };
 const assignment = 'issue-intake.yml';
@@ -191,6 +192,51 @@ function request() {
 }
 
 describe('policy authorization', () => {
+  it.each([[[]], [['security']], [['factory']], [['security', 'factory']]])(
+    'applies configured approval topics %j to low-risk triage',
+    (optional) => {
+      let definition = scenarioDefinition;
+      for (const area of ['security', 'factory']) {
+        if (!optional.includes(area))
+          definition = definition.replace(`    - ${area}\n`, '');
+      }
+      const config = parseFactory(definition);
+      const issue = request().issue;
+      const lowRisk = { ...assessment, risk: 'low', complexity: 'small' };
+      expect(triage.decision(issue, lowRisk, config).next).toBe('automatic');
+      for (const area of ['security', 'factory']) {
+        const result = triage.decision(
+          issue,
+          { ...lowRisk, areas: [area] },
+          config
+        );
+        expect(result.next, area).toBe(
+          optional.includes(area) ? 'approval' : 'automatic'
+        );
+        if (optional.includes(area))
+          expect(result.reasons).toContain(
+            `Protected areas require human review: \`${area}\`.`
+          );
+      }
+      expect(
+        triage.decision(issue, { ...lowRisk, risk: 'high' }, config).next
+      ).toBe('approval');
+      for (const area of [
+        'authentication',
+        'authorization',
+        'payments',
+        'infrastructure',
+        'database-migrations',
+        'customer-data'
+      ]) {
+        expect(
+          triage.decision(issue, { ...lowRisk, areas: [area] }, config).next,
+          area
+        ).toBe('approval');
+      }
+    }
+  );
+
   it.each([
     ['SEV1', 'approval'],
     ['SEV2', 'approval'],

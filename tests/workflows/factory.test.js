@@ -158,6 +158,34 @@ describe('factory definition', () => {
     expect(parseFactory(render()).hash).not.toBe(hash);
   });
 
+  it.each([[[]], [['security']], [['factory']], [['security', 'factory']]])(
+    'accepts optional approval topics %j',
+    (optional) => {
+      let definition = scenarioDefinition;
+      for (const area of ['security', 'factory']) {
+        if (!optional.includes(area))
+          definition = definition.replace(`    - ${area}\n`, '');
+      }
+      const areas =
+        parseFactory(definition).delegation['require-human-approval'];
+      for (const area of ['security', 'factory'])
+        expect(areas.includes(area)).toBe(optional.includes(area));
+    }
+  );
+
+  it.each([
+    'authentication',
+    'authorization',
+    'payments',
+    'infrastructure',
+    'database-migrations',
+    'customer-data'
+  ])('rejects a policy without mandatory topic %s', (area) => {
+    expect(() =>
+      parseFactory(scenarioDefinition.replace(`    - ${area}\n`, ''))
+    ).toThrow('cannot remove mandatory human-review areas');
+  });
+
   it.each([
     ['version: 1', 'version: 2'],
     ['version: 1', 'version: 1\nversion: 1'],

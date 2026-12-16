@@ -15,7 +15,7 @@ const validate = ajv.compile(require('../../factory/factory.schema.json'));
 const nonImplementationTypes = policy => policy.contracts.issues['non-implementation'] ?? ['investigation', 'question'];
 const classifications = policy => [...Object.keys(policy.contracts.issues.types), ...nonImplementationTypes(policy)];
 const protectedAreas = ['authentication', 'authorization', 'payments', 'infrastructure',
-  'database-migrations', 'customer-data', 'security', 'factory'];
+  'database-migrations', 'customer-data'];
 
 function parseFactory(text) {
   const source = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);

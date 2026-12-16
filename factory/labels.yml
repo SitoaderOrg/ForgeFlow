@@ -66,7 +66,7 @@ issue-status:
 # Which part of the system the work touches; the type says what kind of change it is.
 # Triage picks areas for issues and PRs inherit them from the issue they close.
 # .github/labeler.yml also adds some by changed path. Edit this list per project.
-# security and factory are also protected topics, so they block automatic approval.
+# security and factory block automatic approval when configured as protected topics.
 areas:
   - name: frontend
     color: 1D76DB
@@ -85,7 +85,7 @@ areas:
     description: Hosting, deployment or cloud resources
   - name: security
     color: 1D76DB
-    description: Security-sensitive change; requires human approval
+    description: Security-sensitive change
   - name: accessibility
     color: 1D76DB
     description: Use with assistive technology, keyboard or screen readers
@@ -100,7 +100,7 @@ areas:
     description: Dependency manifest or lockfile changes
   - name: factory
     color: 1D76DB
-    description: ForgeFlow workflows, scripts, policy or tests; requires human approval
+    description: ForgeFlow workflows, scripts, policy or tests
     renamed-from: [agentic-workflows]
 
 # Pull request gate results on the current revision.
