@@ -56,23 +56,41 @@ describe('Ferret Model & Mechanics', () => {
     expect(ferret.getEffectiveSpeed()).toBeLessThan(baseSpeed);
   });
 
-  it('handles Weasel War Dance activation, speed boost, and draining', () => {
-    const ferret = new Ferret();
-    expect(ferret.triggerWarDance()).toBe(true);
-    expect(ferret.isDancing).toBe(true);
-    expect(ferret.getEffectiveSpeed()).toBe(FERRET_CONFIG.danceSpeed);
+  it.each([false, true])(
+    'keeps movement speed unchanged during war dance with carrying=%s',
+    (carrying) => {
+      const createFerret = () => {
+        const ferret = new Ferret(300, 300);
+        if (carrying) {
+          ferret.pickUp(new Loot('1', 'remote', 300, 300));
+        }
+        return ferret;
+      };
 
-    // Cannot pick up items while doing war dance
-    expect(ferret.canPickUp()).toBe(false);
+      const regularFerret = createFerret();
+      regularFerret.update({ ArrowRight: true }, 1);
+      const regularSpeed = Math.hypot(regularFerret.vx, regularFerret.vy);
 
-    // Update with dt to drain meter
-    ferret.update({}, 10);
-    expect(ferret.danceMeter).toBeLessThan(FERRET_CONFIG.maxDanceMeter);
+      const dancingFerret = createFerret();
+      expect(dancingFerret.triggerWarDance()).toBe(true);
+      expect(dancingFerret.isDancing).toBe(true);
+      expect(dancingFerret.getEffectiveSpeed()).toBe(
+        regularFerret.getEffectiveSpeed()
+      );
+      expect(dancingFerret.canPickUp()).toBe(false);
 
-    // Stop war dance
-    ferret.stopWarDance();
-    expect(ferret.isDancing).toBe(false);
-  });
+      dancingFerret.update({ ArrowRight: true }, 1);
+      expect(Math.hypot(dancingFerret.vx, dancingFerret.vy)).toBeCloseTo(
+        regularSpeed
+      );
+      expect(dancingFerret.danceMeter).toBeLessThan(
+        FERRET_CONFIG.maxDanceMeter
+      );
+
+      dancingFerret.stopWarDance();
+      expect(dancingFerret.isDancing).toBe(false);
+    }
+  );
 
   it('detects hiding under the couch and inside cardboard boxes', () => {
     const ferret = new Ferret(100, 500); // Couch is at (40, 450, 220, 120)
