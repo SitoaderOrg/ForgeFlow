@@ -20,8 +20,6 @@ delegation:
     - infrastructure
     - database-migrations
     - customer-data
-    - security
-    - factory
 labels:
   clarification: needs-clarification
   planning: needs-planning
