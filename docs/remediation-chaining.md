@@ -53,7 +53,7 @@ flowchart LR
    gate without it). When there is nothing to fix, five engineering gates
    — Metadata, Lint, Build, Tests, Docs — run **in parallel**.
    Each gate records its result as a `gate/<id>` commit status on the head SHA
-   (mirrored by [PR result labels](../readme.md#what-to-review)), and the verdict job derives `pr-quality` from them. A
+   (mirrored by [PR result labels](how-it-works.md#what-to-review)), and the verdict job derives `pr-quality` from them. A
    revision that already has a final verdict is not checked again (re-check it with `-f force=true`
    or *Re-run all jobs*).
 2. **Repair** — a failing gate labels the PR and dispatches its agent with the concrete findings,
