@@ -42,7 +42,7 @@ export const LOOT_TYPES = {
     type: 'sock',
     name: 'Fuzzy Sock',
     emoji: '🧦',
-    points: 15,
+    points: 20,
     weight: 0.1,
     speedMultiplier: 0.95,
     noise: 0
