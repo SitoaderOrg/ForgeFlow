@@ -220,7 +220,8 @@ async function publish({ github, context, core, result }) {
   }
   if (labels[next] && !has(issue, labels[next])) add.push(labels[next]);
   if (add.length) await github.rest.issues.addLabels({ ...params, labels: add });
-  const summary = report.summary.replace(/[\r\n<>@`]/g, ' ').replace(/([[\]()!*_\\])/g, '\\$1');
+  const summary = report.summary.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replace(/[\r\n@`]/g, ' ').replace(/([[\]()!*_\\])/g, '\\$1');
   const heading = { stop: 'No new implementation', planning: 'Planning needed', clarification: 'Waiting for the issue author',
     approval: 'Waiting for a maintainer — Copilot has not been assigned', automatic: 'Eligible for automatic authorization' }[next];
   const guidance = {

@@ -291,6 +291,18 @@ ${body}`;
     }
   );
 
+  it('preserves comparison operators in a published answer without interpreting markup', async () => {
+    const env = request();
+    await triage.route(env);
+    await env.publish({
+      type: 'question',
+      summary: 'Inside when x >= left && x <= right. Treat <b> as text.'
+    });
+    expect(env.github.comments(12)[0]).toContain(
+      'Inside when x &gt;= left &amp;&amp; x &lt;= right. Treat &lt;b&gt; as text.'
+    );
+  });
+
   it('requires a label before authorization with automatic classification off', () => {
     const { issue } = request();
     const config = structuredClone(policy);
