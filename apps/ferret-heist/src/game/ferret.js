@@ -49,9 +49,7 @@ export class Ferret {
   }
 
   getEffectiveSpeed() {
-    let speed = this.isDancing
-      ? FERRET_CONFIG.danceSpeed
-      : FERRET_CONFIG.baseSpeed;
+    let speed = FERRET_CONFIG.baseSpeed;
 
     if (this.carriedItem) {
       speed *= this.carriedItem.speedMultiplier || 0.9;
@@ -148,6 +146,9 @@ export class Ferret {
         const normalY = dx;
         dx += normalX * this.danceZigZagOffset;
         dy += normalY * this.danceZigZagOffset;
+        const dancedLength = Math.hypot(dx, dy);
+        dx /= dancedLength;
+        dy /= dancedLength;
       }
 
       this.vx = dx * currentSpeed;

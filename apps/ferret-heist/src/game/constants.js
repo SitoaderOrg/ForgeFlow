@@ -29,7 +29,6 @@ export const RUG = {
 
 export const FERRET_CONFIG = {
   baseSpeed: 4.5,
-  danceSpeed: 7.5,
   size: 16,
   bodySegments: 6,
   maxDanceMeter: 100,
