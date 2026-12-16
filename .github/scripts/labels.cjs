@@ -20,18 +20,17 @@ const reviewLabels = ['review-completed', 'review-action-required'];
 const alerts = ['codeql-alert', 'dependency-alert'];
 const blocked = 'remediation-blocked';
 const superseded = 'remediation-superseded';
-const docsExemption = 'docs-not-required';
 const legacyFailures = { metadata: 'needs-metadata', tests: 'test-required', docs: 'docs-required' };
 const outcomes = id => [passedLabel(id), failedLabel(id), legacyFailures[id]].filter(Boolean);
 const securityResults = outcomes('security');
 const lateResults = [...reviewLabels, ...outcomes('acceptance'), ...securityResults, ...alerts];
 const allResults = [...GATES.flatMap(gate => outcomes(gate.id)), ...lateResults];
 
-// Definitions live in factory/labels.yml; lifecycle names come from the policy.
+// Definitions live in factory/labels.yml; issue status names come from the policy.
 function catalog() {
-  const { lifecycle, ...groups } = labelCatalog;
+  const { 'issue-status': status, ...groups } = labelCatalog;
   const entries = [
-    ...Object.entries(lifecycle).map(([role, entry]) => ({ name: policy.labels[role], ...entry })),
+    ...Object.entries(status).map(([role, entry]) => ({ name: policy.labels[role], ...entry })),
     ...Object.values(groups).flat()
   ];
   return entries.map(({ name, color, description, 'renamed-from': renamedFrom = [] }) =>
@@ -73,5 +72,5 @@ if (require.main === module) {
 
 module.exports = {
   GATES, repairs, repairLabels, canonicalRepair, passedLabel, failedLabel, reviewLabels, blocked, superseded,
-  docsExemption, outcomes, securityResults, lateResults, allResults, catalog, changes, workType
+  outcomes, securityResults, lateResults, allResults, catalog, changes, workType
 };

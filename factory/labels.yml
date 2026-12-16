@@ -40,16 +40,18 @@ types:
     description: Other maintenance
   - name: investigation
     color: 1D76DB
-    description: 'Research or a decision, not implementation'
+    description: Research or a decision, not implementation
   - name: question
     color: 1D76DB
-    description: 'A request for information, not implementation'
+    description: A request for information, not implementation
 
-# Lifecycle labels, keyed by their role in `labels` in FACTORY.md, which sets the names.
-lifecycle:
+# Where an issue stands before an agent takes it. Keys are the roles under `labels`
+# in FACTORY.md, which sets the names.
+issue-status:
   clarification:
     color: D97706
     description: Update the issue body with missing requirements or answers
+    renamed-from: [needs-info]
   planning:
     color: D97706
     description: Resolve a design decision or split the work
@@ -58,37 +60,48 @@ lifecycle:
     description: Waiting for a maintainer decision
   authorized:
     color: 0E8A16
-    description: Implementation authorization requested; check the current approval record
+    description: Approved for an agent; check the current approval record
+    renamed-from: [ready-for-agent]
 
-# A maintainer's decision not to implement an issue. Triage explains it and never assigns.
-dispositions:
-  - name: duplicate
-    color: CFD3D7
-    description: This issue or pull request already exists
-  - name: invalid
-    color: E4E669
-    description: "This doesn't seem right"
-  - name: wontfix
-    color: FFFFFF
-    description: This will not be worked on
-
-# Descriptive labels. They never change routing.
+# Which part of the system the work touches; the type says what kind of change it is.
+# Triage picks areas for issues and PRs inherit them from the issue they close.
+# .github/labeler.yml also adds some by changed path. Edit this list per project.
+# security and factory are also protected topics, so they block automatic approval.
 areas:
+  - name: frontend
+    color: 1D76DB
+    description: Client-side code and assets
+  - name: backend
+    color: 1D76DB
+    description: Server-side logic and services
+  - name: api
+    color: 1D76DB
+    description: Public or internal API contracts
+  - name: db
+    color: 1D76DB
+    description: Database schema, queries or migrations
+  - name: infra
+    color: 1D76DB
+    description: Hosting, deployment or cloud resources
+  - name: security
+    color: 1D76DB
+    description: Security-sensitive change; requires human approval
+  - name: accessibility
+    color: 1D76DB
+    description: Use with assistive technology, keyboard or screen readers
   - name: ui
     color: 1D76DB
     description: User interface or user experience
-  - name: agentic-workflows
+  - name: i18n
     color: 1D76DB
-    description: 'Changes to ForgeFlow workflows, scripts or tests'
+    description: Translation, localization or locale formatting
   - name: dependencies
     color: 1D76DB
     description: Dependency manifest or lockfile changes
-  - name: docs-changed
+  - name: factory
     color: 1D76DB
-    description: PR changes Markdown files
-  - name: javascript
-    color: 1D76DB
-    description: JavaScript or TypeScript application changes
+    description: ForgeFlow workflows, scripts, policy or tests; requires human approval
+    renamed-from: [agentic-workflows]
 
 # Pull request gate results on the current revision.
 results:
@@ -149,9 +162,6 @@ results:
   - name: dependency-alert
     color: D73A4A
     description: Dependency Review reported findings on this PR
-  - name: docs-not-required
-    color: 1D76DB
-    description: Legacy documentation decision; does not bypass the Docs gate
 
 # Stacked repair PRs handled by the ForgeFlow relay.
 repairs:

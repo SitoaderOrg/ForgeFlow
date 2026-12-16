@@ -21,5 +21,4 @@ base, head and affected apps. Its Actions summary shows the reason for each app.
 
 Every affected app must be accounted for. If any app is unverified, the gate
 does not dispatch repairs for a partial report. Framework-only changes are not
-app assessments. Legacy `docs-not-required` labels and comments do not bypass
-verification. See [repair budgets and rechecks](remediation-chaining.md).
+app assessments. No label or comment bypasses verification. See [repair budgets and rechecks](remediation-chaining.md).

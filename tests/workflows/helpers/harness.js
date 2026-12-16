@@ -41,7 +41,7 @@ delegation:
     - customer-data
     - security
     - factory
-labels: { clarification: needs-info, planning: needs-planning, approval: needs-approval, authorized: ready-for-agent }
+labels: { clarification: needs-clarification, planning: needs-planning, approval: needs-approval, authorized: agent-approved }
 contracts:
   issues:
     non-implementation: [investigation, question]

@@ -197,7 +197,12 @@ describe('pull request auto-labeling', () => {
   });
 
   it.each([
-    [[], 'test: cover scoring', [{ labels: ['perf', 'ui'] }], ['perf', 'ui']],
+    [
+      [],
+      'test: cover scoring',
+      [{ labels: ['perf', 'ui', 'db', 'gameplay'] }],
+      ['perf', 'db', 'ui']
+    ],
     [[], 'test: cover scoring', [], ['test']],
     [[], 'fix(app): stop crash', [], ['bug']],
     [
@@ -243,7 +248,7 @@ describe('pull request auto-labeling', () => {
 
   it('only uses existing labels and maps each to specific path patterns', () => {
     expect(Object.keys(labeler).sort()).toEqual(
-      ['agentic-workflows', 'dependencies', 'docs-changed', 'javascript'].sort()
+      ['dependencies', 'factory'].sort()
     );
     for (const [label, rules] of Object.entries(labeler)) {
       expect(existingLabels.has(label), `${label} exists`).toBe(true);

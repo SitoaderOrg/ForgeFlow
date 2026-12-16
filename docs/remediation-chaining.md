@@ -43,7 +43,7 @@ flowchart LR
 ## Check → Repair → Re-check one gate → Final check → Review & merge
 
 1. **Check** — `pr-pipeline.yml` runs once per PR *revision*: the head SHA plus a hash of the PR
-   title, body and gate decision labels (`docs-not-required`). An **autofix** job first applies
+   branch, title and body. An **autofix** job first applies
    `eslint --fix` and `prettier --write` to the changed files, so formatting never needs an agent.
    Like every automated change, the fix does not land on the feature branch directly: it is
    committed to `lint-autofix/pr-<number>`, opened as a stacked PR (`lint-remediation`) and handed
@@ -186,7 +186,7 @@ from the findings, never by adding a result label.
   A pipeline run whose commit is no longer the PR head (e.g. a queued dispatch) checks nothing:
   it skips, and a dispatched run re-dispatches itself on the new head.
 - **Metadata repairs**: a verdict cannot reuse green Metadata and Docs results for
-  a different branch, title, body or decision label. They are re-checked by the next relay
+  a different branch, title or body. They are re-checked by the next relay
   or watchdog, so a PR metadata repair is not lost when its relay run is
   replaced in the relay's concurrency queue.
 - **Repair scope**: before marking a draft ready, the relay checks the live contract

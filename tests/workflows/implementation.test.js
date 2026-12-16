@@ -20,7 +20,7 @@ const readiness = require('../../.github/scripts/readiness.cjs');
 const triage = require('../../.github/scripts/triage.cjs');
 const { policy } = require('../../.github/scripts/factory.cjs');
 const bot = { login: 'copilot-swe-agent[bot]' };
-const label = { name: 'ready-for-agent' };
+const label = { name: 'agent-approved' };
 const assignment = 'issue-intake.yml';
 const gate = 'gate-acceptance.lock.yml';
 const repository = { nameWithOwner: 'octo/demo' };
@@ -280,7 +280,7 @@ ${body}`;
       env.issue.body += `\n## ${field}\n_No response_`;
       await triage.route(env);
       await env.publish({ type });
-      expect(contract.blockers(env.issue)).toEqual(['needs-info']);
+      expect(contract.blockers(env.issue)).toEqual(['needs-clarification']);
       expect(env.github.comments(12)[0]).toContain(field);
       env.issue.body = env.issue.body.replace('_No response_', value);
       await triage.route(env);
@@ -347,7 +347,7 @@ ${body}`;
     expect(github.state.dispatches).toEqual([]);
     expect(github.comments(12)).toHaveLength(1);
     expect(github.comments(12)[0]).toContain('Behavior to preserve');
-    expect(contract.blockers(issue)).toEqual(['needs-info']);
+    expect(contract.blockers(issue)).toEqual(['needs-clarification']);
     Object.assign(context.payload, {
       action: 'edited',
       changes: { body: { from: issue.body } }
@@ -365,39 +365,33 @@ ${body}`;
     const env = request();
     env.issue.body = `${env.issue.body}\n### Kind\nperf\n### Behavior to preserve\nScoring.`;
     await triage.route(env);
-    expect(env.issue.labels.map((l) => l.name)).toEqual(['perf', 'needs-info']);
+    expect(env.issue.labels.map((l) => l.name)).toEqual([
+      'perf',
+      'needs-clarification'
+    ]);
     expect(env.github.comments(12)[0]).toContain('Current measurement');
     expect(env.github.state.dispatches).toEqual([]);
   });
 
-  it('adds a descriptive ui label without blocking authorization', async () => {
+  it('adds catalog area labels without blocking authorization', async () => {
     const env = request();
     await triage.route(env);
-    await env.publish({ areas: ['ui', 'gameplay'] });
-    expect(env.issue.labels.map((l) => l.name)).toContain('ui');
+    expect(
+      JSON.parse(env.github.state.dispatches[0].inputs.area_labels)
+    ).toContain('frontend');
+    await env.publish({ areas: ['ui', 'frontend', 'gameplay'] });
+    const names = env.issue.labels.map((l) => l.name);
+    expect(names).toEqual(expect.arrayContaining(['ui', 'frontend']));
+    expect(names).not.toContain('gameplay');
     expect(contract.isReady(env.issue)).toBe(true);
   });
-
-  it.each(['duplicate', 'invalid', 'wontfix'])(
-    'honors the explicit %s disposition without dispatching a triage agent',
-    async (disposition) => {
-      const env = request();
-      env.issue.labels.push({ name: disposition });
-      await triage.route(env);
-      await triage.route(env);
-      expect(env.github.state.dispatches).toEqual([]);
-      expect(env.github.comments(12)).toHaveLength(1);
-      expect(env.github.comments(12)[0]).toContain(`\`${disposition}\``);
-      expect(env.issue.labels).toEqual([{ name: disposition }]);
-    }
-  );
 
   it('does not grant automatic approval from quoted criteria in a code example', async () => {
     const env = request();
     env.issue.body = `In apps/demo, discuss this example:\n\`\`\`md\n${body}\n\`\`\``;
     await triage.route(env);
     await env.publish();
-    expect(contract.blockers(env.issue)).toEqual(['needs-info']);
+    expect(contract.blockers(env.issue)).toEqual(['needs-clarification']);
     expect(env.github.state.dispatches).toHaveLength(1);
   });
 
@@ -412,7 +406,7 @@ ${body}`;
       policy.intake['auto-classify'] = false;
       await triage.route(env);
       await env.publish({ complete: false });
-      expect(env.issue.labels).toEqual([{ name: 'needs-info' }]);
+      expect(env.issue.labels).toEqual([{ name: 'needs-clarification' }]);
       policy.intake['conversational-clarification'] = false;
       env.context.eventName = 'issue_comment';
       env.context.payload.action = 'created';
@@ -480,7 +474,7 @@ ${body}`;
     const { context, issue, github } = env;
     await triage.route(env);
     await env.publish({ complete: false });
-    expect(contract.blockers(issue)).toEqual(['needs-info']);
+    expect(contract.blockers(issue)).toEqual(['needs-clarification']);
     context.eventName = 'issue_comment';
     Object.assign(context.payload, {
       action: 'created',
@@ -582,7 +576,7 @@ ${body}`;
   });
 });
 
-describe('ready-for-agent handoff', () => {
+describe('agent-approved handoff', () => {
   it.each([
     [['bug'], body, 'Steps to reproduce, Actual behavior'],
     [['feat'], body.replace('The clock stops.', 'TODO'), 'Acceptance criteria'],
@@ -838,8 +832,8 @@ describe('ready-for-agent handoff', () => {
 
   it('rejects unresolved blockers, duplicate IDs and mixed untracked criteria', async () => {
     const env = intake();
-    env.issue.labels.push({ name: 'needs-info' });
-    await expect(contract.approve(env)).rejects.toThrow('needs-info');
+    env.issue.labels.push({ name: 'needs-clarification' });
+    await expect(contract.approve(env)).rejects.toThrow('needs-clarification');
     expect(contract.criteria(body.replace('AC2:', 'AC1:'))).toEqual([]);
     expect(contract.criteria(body.replace('AC1:', ''))).toEqual([]);
     expect(contract.criteria(body.replaceAll('###', '##'))).toEqual([

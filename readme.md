@@ -12,10 +12,10 @@ Use `/forge` to turn a request into an issue, or open one with a [GitHub issue f
 
 | Label | Next step |
 | --- | --- |
-| `needs-info` | Author: update the issue body with the missing details. |
+| `needs-clarification` | Author: update the issue body with the missing details. |
 | `needs-planning` | Author and maintainers: resolve the design or split the work. |
 | `needs-approval` | Maintainer: review the issue, clear blockers and authorize it if appropriate. |
-| `ready-for-agent` | ForgeFlow verifies approval and waits for prerequisites, then assigns Copilot. No manual assignment is needed. |
+| `agent-approved` | ForgeFlow verifies approval and waits for prerequisites, then assigns Copilot. No manual assignment is needed. |
 
 The current [factory policy](factory/FACTORY.md) allows eligible work to start without manual approval. Questions and investigations don't start coding. See [supported work types and how to extend them](docs/intent-to-acceptance.md#issue-work-types).
 

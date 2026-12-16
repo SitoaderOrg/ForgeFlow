@@ -1,4 +1,4 @@
-const { policy } = require('./factory.cjs');
+const { policy, labelCatalog } = require('./factory.cjs');
 const { sections } = require('./sections.cjs');
 const { links } = require('./delivery.cjs');
 const { workType } = require('./labels.cjs');
@@ -100,7 +100,8 @@ async function labelWorkType({ github, context, core, pr }) {
     const issueTypes = inherited.filter(name => kinds.includes(name));
     const titleType = workType(conventional.exec(pr.title.trim())?.[1]);
     const type = issueTypes.length === 1 ? issueTypes[0] : kinds.includes(titleType) ? titleType : null;
-    const add = [!present.some(name => kinds.includes(name)) && type, inherited.includes('ui') && 'ui']
+    const areas = labelCatalog.areas.map(({ name }) => name).filter(name => inherited.includes(name));
+    const add = [!present.some(name => kinds.includes(name)) && type, ...areas]
       .filter(name => name && !present.includes(name));
     if (add.length) await github.rest.issues.addLabels({ ...context.repo, issue_number: pr.number, labels: add });
   } catch (error) {

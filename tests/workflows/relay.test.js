@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   createContext,
-  createCore,
   createGitHub,
   getScript,
   loadWorkflow,
@@ -474,20 +473,6 @@ describe('relay.yml relay: repairs without a new commit', () => {
     );
   });
 
-  it('re-checks both metadata-dependent gates after a docs-not-required decision', async () => {
-    const { github, parent } = world({ parentLabels: ['docs-required'] });
-    await seedGates(github, parent.head.sha, {
-      ...ALL_PASSED,
-      docs: 'failure'
-    });
-    parent.labels.push({ name: 'docs-not-required' });
-    await relay(github, { SOURCE: 'Fix: Docs (run 7)' });
-    expect(gateDispatches(github)).toEqual([
-      'gate-metadata.yml',
-      'gate-docs.yml'
-    ]);
-  });
-
   it('keeps a gate that is already being re-checked on the head commit', async () => {
     const { github, parent } = world({
       runs: [
@@ -714,43 +699,6 @@ describe('relay.yml relay: lost hand-offs', () => {
       expect(github.state.dispatches).toEqual([]);
     }
   );
-
-  it('re-checks a docs-not-required decision whose own relay never ran', async () => {
-    const { github, parent } = world({
-      parentLabels: ['docs-required'],
-      stacked: [stackedPR(31)]
-    });
-    const before = parent.head.sha;
-    for (const [gate, result] of Object.entries({
-      metadata: 'success',
-      lint: 'failure',
-      build: 'success',
-      tests: 'success',
-      docs: 'failure'
-    })) {
-      await quality.recordGate({
-        github,
-        context: createContext(),
-        core: createCore(),
-        prNumber: 20,
-        sha: before,
-        gate,
-        result
-      });
-    }
-    // The doc agent recorded its decision, but its relay was replaced in the queue.
-    github.pr(20).labels.push({ name: 'docs-not-required' });
-
-    await relay(github);
-
-    expect(gateDispatches(github).sort()).toEqual([
-      'gate-docs.yml',
-      'gate-lint.yml',
-      'gate-metadata.yml'
-    ]);
-    const gates = await gatesOn(github, github.pr(20).head.sha);
-    expect(gates.build.carriedFrom).toBe(before.slice(0, 7));
-  });
 });
 
 describe('relay.yml relay: GitHub App token', () => {

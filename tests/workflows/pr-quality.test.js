@@ -37,28 +37,10 @@ describe('pr-quality.cjs revision', () => {
     ).not.toBe(rev);
   });
 
-  it('changes when a decision label is added, but not for other labels', () => {
-    const rev = quality.revision(base);
+  it('ignores labels', () => {
     expect(
-      quality.revision({
-        ...base,
-        labels: [{ name: 'lint-failed' }, { name: 'docs-required' }]
-      })
-    ).toBe(rev);
-    expect(
-      quality.revision({ ...base, labels: [{ name: 'docs-not-required' }] })
-    ).not.toBe(rev);
-  });
-
-  it('accepts string labels and ignores label order', () => {
-    expect(
-      quality.revision({ ...base, labels: ['docs-not-required', 'x'] })
-    ).toBe(
-      quality.revision({
-        ...base,
-        labels: [{ name: 'x' }, { name: 'docs-not-required' }]
-      })
-    );
+      quality.revision({ ...base, labels: [{ name: 'lint-failed' }, 'x'] })
+    ).toBe(quality.revision(base));
   });
 
   it('treats missing title/body as empty strings', () => {
@@ -245,7 +227,6 @@ describe('pr-quality.cjs pendingRemediationRuns', () => {
 
   it('lists every remediation agent workflow', () => {
     expect(quality.REMEDIATION_WORKFLOWS).toHaveLength(8);
-    expect(quality.DECISION_LABELS).toEqual(['docs-not-required']);
   });
 });
 
@@ -976,16 +957,6 @@ describe('pr-quality.cjs gate revisions', () => {
       'gate-metadata.yml',
       'gate-docs.yml'
     ]);
-  });
-
-  it('re-checks Docs after a docs-not-required decision even without a relay source', async () => {
-    const w = gateWorld({ labels: ['docs-required'] });
-    const before = 'c'.repeat(40);
-    await recordAll(w, before, w.pr, { ...ALL_PASSED, docs: 'failure' });
-    w.github.pr(20).labels.push({ name: 'docs-not-required' });
-    const plan = await recheck(w, { before, repaired: ['lint'] });
-    expect(plan.recheck).toEqual(['metadata', 'lint', 'docs']);
-    expect(plan.carried).toEqual(['build', 'tests']);
   });
 
   it('carries results with the revision they were recorded for', async () => {

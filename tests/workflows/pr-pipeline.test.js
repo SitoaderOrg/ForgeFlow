@@ -325,8 +325,7 @@ describe('pr-pipeline.yml context job (Check entry point)', () => {
 
   it.each([
     ['title', { title: 'fix(app): corrected title' }],
-    ['body', { body: 'Rewritten description by fix-metadata.' }],
-    ['decision label', { labels: [{ name: 'docs-not-required' }] }]
+    ['body', { body: 'Rewritten description by fix-metadata.' }]
   ])('re-checks the same commit when the %s changed', async (_, change) => {
     const pr = makePR({ number: 28 });
     const { github, context } = setupContext({ pr });
@@ -341,7 +340,7 @@ describe('pr-pipeline.yml context job (Check entry point)', () => {
     expect(core.outputs.revision).not.toBe(quality.revision(pr));
   });
 
-  it('does not re-check when only a non-decision label changed', async () => {
+  it('does not re-check when only a label changed', async () => {
     const pr = makePR({ number: 29 });
     const { github, context } = setupContext({ pr });
     await seedQualityStatus(github, pr, 'failure');

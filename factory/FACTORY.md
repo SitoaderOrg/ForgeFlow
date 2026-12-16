@@ -23,10 +23,10 @@ delegation:
     - security
     - factory
 labels:
-  clarification: needs-info
+  clarification: needs-clarification
   planning: needs-planning
   approval: needs-approval
-  authorized: ready-for-agent
+  authorized: agent-approved
 contracts:
   issues:
     non-implementation: [investigation, question]
@@ -102,16 +102,16 @@ remediation:
 | `intake.auto-classify` | `true` / `false` | Triage adds a work-type label when confident and no type is present. It doesn't overwrite a person's choice. When off, an implementation type must already be supplied, for example by an issue form, for automatic authorization. |
 | `intake.conversational-clarification` | `true` / `false` | With auto-triage on, the issue author's reply on a clarification request can trigger another assessment. Put the agreed answer **in the issue body**; a reply cannot authorize coding. |
 
-**A type label describes the work; a lifecycle label tells you whose turn it is.** `bug` plus `needs-info` means “this is a bug fix; the author needs to act,” not “assign Copilot.”
+**A type label describes the work; an issue status label tells you whose turn it is.** `bug` plus `needs-clarification` means “this is a bug fix; the author needs to act,” not “assign Copilot.”
 
 | Field | Configured label above | Who acts next |
 | --- | --- | --- |
-| `labels.clarification` | `needs-info` | Author: answer the questions and update the issue body. |
+| `labels.clarification` | `needs-clarification` | Author: answer the questions and update the issue body. |
 | `labels.planning` | `needs-planning` | Author and maintainers: resolve the design or split the work into independently deliverable issues. |
 | `labels.approval` | `needs-approval` | Maintainer with write access: review the contract, resolve and clear blockers, then apply the authorization label if appropriate. |
-| `labels.authorized` | `ready-for-agent` | ForgeFlow verifies who authorized this exact issue and waits for prerequisite PRs to merge into the default branch before assigning Copilot. The label alone is not proof of approval; removing it withdraws authorization. |
+| `labels.authorized` | `agent-approved` | ForgeFlow verifies who authorized this exact issue and waits for prerequisite PRs to merge into the default branch before assigning Copilot. The label alone is not proof of approval; removing it withdraws authorization. |
 
-To rename a lifecycle label, change its **value**, not the field name. Label names and protected area names use 1-50 characters: start with a lowercase ASCII letter, then use lowercase letters, digits, `:`, `_` or `-`. The four lifecycle labels must be distinct and cannot use reserved classification, protected-area or gate names. [Provision new labels and reconcile open issues](../docs/intent-to-acceptance.md#repository-labels); editing YAML does not rename labels in GitHub.
+To rename an issue status label, change its **value**, not the field name. Label names and protected area names use 1-50 characters: start with a lowercase ASCII letter, then use lowercase letters, digits, `:`, `_` or `-`. The four issue status labels must be distinct and cannot use classification, area, protected-area, gate or GitHub's default label names. Add the old name under `renamed-from` in [labels.yml](labels.yml) to rename the existing label in place. [Provision new labels and reconcile open issues](../docs/intent-to-acceptance.md#repository-labels); editing YAML does not rename labels in GitHub.
 
 ## Which issues can start automatically?
 

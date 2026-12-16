@@ -9,7 +9,7 @@
 //   earlier commit (when a stacked fix for another gate landed) trigger one final re-check of
 //   all gates together before the PR is handed to human review.
 // The `pr-quality` description carries a revision fingerprint (head SHA + PR metadata +
-// gate decision labels + factory policy) so the pipeline never re-checks an unchanged revision.
+// factory policy) so the pipeline never re-checks an unchanged revision.
 
 const crypto = require('crypto');
 const path = require('path');
@@ -43,7 +43,7 @@ const REMEDIATION_LABELS = labels.repairLabels;
 const BLOCKED_LABEL = labels.blocked;
 // Set by the relay on a stacked PR it closed after a merge conflict (defined with the retry budget).
 const { SUPERSEDED_LABEL } = require(path.join(__dirname, 'remediation.cjs'));
-// Gates whose result depends on PR metadata / decision labels, not only on the commit.
+// Gates whose result depends on PR metadata, not only on the commit.
 const METADATA_GATES = ['metadata', 'docs'];
 function outdated(id, status, rev) {
   const [, metadata, policy] = status.revision?.split('.') || [];
@@ -54,9 +54,6 @@ const RELAY_WORKFLOW = 'relay.yml';
 const PIPELINE_WORKFLOW = 'pr-pipeline.yml';
 const REVIEW_WORKFLOW = 'review-request.yml';
 const CARRIED = /^carried from ([0-9a-f]{7}): /;
-
-// Labels written by agents that record a gate decision (and therefore change the outcome).
-const DECISION_LABELS = [labels.docsExemption];
 
 const REMEDIATION_WORKFLOWS = [
   'fix-metadata.lock.yml',
@@ -72,15 +69,11 @@ const REMEDIATION_WORKFLOWS = [
 const ACTIVE_STATUSES = new Set(['queued', 'in_progress', 'waiting', 'pending', 'requested']);
 const FINAL_STATES = new Set(['success', 'failure', 'error']);
 
-/** Fingerprint of everything the gates evaluate: code, PR metadata and decision labels. */
+/** Fingerprint of everything the gates evaluate: code and PR metadata. */
 function revision(pr) {
-  const labels = (pr.labels || [])
-    .map((l) => (typeof l === 'string' ? l : l.name))
-    .filter((name) => DECISION_LABELS.includes(name))
-    .sort();
   const metadata = crypto
     .createHash('sha256')
-    .update([pr.head.ref, pr.title || '', pr.body || '', labels.join(',')].join('\u0000'))
+    .update([pr.head.ref, pr.title || '', pr.body || ''].join('\u0000'))
     .digest('hex')
     .slice(0, 8);
   return `${pr.head.sha.slice(0, 7)}.${metadata}.${policyRevision}`;
@@ -363,8 +356,8 @@ async function fullCheckAfterRepair({ github, context, branch, before, sha, repa
  * - `repaired` gates are re-checked alone on the new commit;
  * - other gates keep their result from the commit before the repair (`before`), marked as
  *   carried; gates with no final result anywhere are re-checked too;
- * - Metadata and Docs results recorded for different PR metadata (title, body, decision
- *   labels) are re-checked, so a metadata repair is never missed even without `repaired`.
+ * - Metadata and Docs results recorded for different PR metadata (branch, title or body)
+ *   are re-checked, so a metadata repair is never missed even without `repaired`.
  * @returns {Promise<{recheck: string[], carried: string[], kept: string[]}>}
  */
 async function recheckGates({ github, context, core, prNumber, branch, before, sha, repaired = [], reason = 'remediation' }) {
@@ -733,7 +726,6 @@ const isBaseConflict = (status) => Boolean(status) && status.state === 'failure'
 
 module.exports = {
   STATUS_CONTEXT,
-  DECISION_LABELS,
   REMEDIATION_WORKFLOWS,
   REMEDIATION_LABELS,
   BLOCKED_LABEL,

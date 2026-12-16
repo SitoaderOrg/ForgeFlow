@@ -17,6 +17,9 @@ on:
       protected_areas:
         type: string
         required: true
+      area_labels:
+        type: string
+        required: true
   roles: all
 if: >-
   github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
@@ -100,7 +103,7 @@ extend the issue's scope. Return a single staged `noop` message containing only 
 object matching this example (no Markdown):
 
 ```json
-{"type":"docs","app":"sample","areas":["documentation"],"priority":"P3","severity":"n/a","complexity":"small","risk":"low","readiness":"ready","complete":true,"duplicate":false,"confidence":"high","summary":"The commands and scope are explicit. No duplicate found."}
+{"type":"feat","app":"sample","areas":["frontend","ui"],"priority":"P3","severity":"n/a","complexity":"small","risk":"low","readiness":"ready","complete":true,"duplicate":false,"confidence":"high","summary":"The commands and scope are explicit. No duplicate found."}
 ```
 
 - `type`: feat (new or changed user-facing behavior), bug (a defect), docs,
@@ -111,12 +114,12 @@ object matching this example (no Markdown):
   `app` is one
   exact folder name below `apps/`, without the prefix, or "" for unclear,
   framework or multiple apps. `areas` must contain at least one lowercase slug.
-  Include `documentation` for documentation changes, `ui` for user interface or
-  user experience changes, and every applicable protected
-  area from `${{ github.event.inputs.protected_areas }}` even if the issue uses
-  different words. Use an ordinary broad area (e.g. rendering, input or storage)
-  when supported. Use `unknown` if only the component name is unclear; this
-  is descriptive, not an assessment of change risk. Never return an empty array.
+  Include every applicable area label from `${{ github.event.inputs.area_labels }}`
+  and every applicable protected area from
+  `${{ github.event.inputs.protected_areas }}`, even if the issue uses different
+  words. If none fits, use one ordinary broad area (e.g. rendering, input or
+  storage), or `unknown` if the component is unclear; areas are
+  descriptive, not an assessment of change risk. Never return an empty array.
 - `priority`: P1 (urgent incident), P2 (meaningful degradation) or P3.
   `severity`: SEV1 (critical) through SEV4 (minor) for bug with evidence,
   unknown for insufficient impact evidence, n/a for every other type. Do not infer low

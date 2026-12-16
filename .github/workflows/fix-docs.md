@@ -130,7 +130,7 @@ Use the PR diff and the app's guides to verify the specific mismatches reported 
 2. Check documentation changes separately for each affected app:
    - If appropriate documentation is already included for all affected apps, call `noop` explaining which files document the change and conclude gracefully.
 3. Compare the cited findings against the **Documentation Decision Criteria** and approved scope:
-   - If no finding is justified (for example, all match the **❌ Skip** list), call `noop` with the reason and stop. Do not apply `docs-not-required`.
+   - If no finding is justified (for example, all match the **❌ Skip** list), call `noop` with the reason and stop.
    - Proceed to Step 2 only for confirmed, in-scope findings with missing or stale documentation.
 
 ## Step 2: Discover Existing Documentation Conventions

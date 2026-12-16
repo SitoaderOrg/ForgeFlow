@@ -43,7 +43,7 @@ describe('factory definition', () => {
   });
 
   it('defines every label once and keeps forms, labeler and triage on catalog names', () => {
-    const { allResults, repairs, blocked, superseded, docsExemption } = labels;
+    const { allResults, repairs, blocked, superseded } = labels;
     const names = catalog().map((l) => l.name);
     expect(new Set(names).size).toBe(names.length);
     for (const { name, color, description, renamedFrom } of catalog()) {
@@ -55,7 +55,7 @@ describe('factory definition', () => {
     expect(labelCatalog.types.map((t) => t.name).sort()).toEqual(
       [...types].sort()
     );
-    expect(Object.keys(labelCatalog.lifecycle).sort()).toEqual(
+    expect(Object.keys(labelCatalog['issue-status']).sort()).toEqual(
       Object.keys(policy.labels).sort()
     );
     const legacy = /^(needs-metadata|test-required|docs-required)$/;
@@ -64,8 +64,6 @@ describe('factory definition', () => {
       ...repairs,
       blocked,
       superseded,
-      docsExemption,
-      'ui',
       'human-review-needed',
       ...Object.keys(
         parse(readFileSync(join(ROOT, '.github/labeler.yml'), 'utf8'))
@@ -181,9 +179,11 @@ describe('factory definition', () => {
     ['version: 1', 'version: 1\nextra: false'],
     ['autonomy: autonomous', 'autonomy: unchecked'],
     ['auto-classify: true', 'auto-classify: "false"'],
-    ['needs-info', 'needs-planning'],
-    ['ready-for-agent', 'docs'],
-    ['ready-for-agent', 'review-completed'],
+    ['needs-clarification', 'needs-planning'],
+    ['agent-approved', 'docs'],
+    ['agent-approved', 'review-completed'],
+    ['agent-approved', 'frontend'],
+    ['agent-approved', 'duplicate'],
     ['sample, copilot]', 'sample, fix]'],
     ['sample, copilot]', 'sample, a.*]'],
     ['conventional: true', 'conventional: "true"'],

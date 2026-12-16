@@ -55,12 +55,14 @@ Every managed label's name, color and description is defined once in
 [factory/labels.yml](../factory/labels.yml). To rename a label, change its
 `name` and list the old name under `renamed-from`: the next apply renames
 the existing label in place, so issues and PRs keep it. This is how the earlier
-`enhancement` and `documentation` labels become `feat` and `docs`.
+`enhancement`, `documentation`, `needs-info`, `ready-for-agent` and
+`agentic-workflows` labels become `feat`, `docs`, `needs-clarification`,
+`agent-approved` and `factory`.
 Apply after the renamed names are deployed to the default branch, because
 running workflows still use the names they were built with. Retype
 `engineering` issues by hand.
 [Factory policy](../factory/FACTORY.md) still owns issue classifications and
-lifecycle names; the catalog supplies their colors and descriptions, and
+issue status names; the catalog supplies their colors and descriptions, and
 workflow tests fail if policy, issue forms, `.github/labeler.yml` or triage
 use a label the catalog does not define. It uses blue for classification,
 green for positive results, red for failures, orange for attention and purple
@@ -83,7 +85,7 @@ recheck existing approvals against the deployed definition.
 | `contracts.issues.non-implementation` | `investigation` and `question`: request findings or an answer, not a coding assignment. |
 | `delegation.types` | Which implementation types can start automatically when all other checks pass. Remove a type here to require a maintainer's decision without losing its classification. |
 
-Pull requests reuse the same labels: the auto-label workflow copies the type and `ui` labels from the single issue a PR closes, otherwise it uses the PR title's Conventional prefix. It never replaces an existing type label, and a title edit is relabeled on the next push. `ui` is an area label that triage adds for user-facing changes; it does not change routing. For an extra tag such as `security`, use an ordinary GitHub label alongside the work type. That does not change routing either. For a **new work type** with different required fields or routing, the [v1 schema](../factory/factory.schema.json) must support it first. Deploy compatible schema support before using the name in policy. Update the [triage instructions](../.github/workflows/issue-triage.md), the [label catalog](../factory/labels.yml), authoring guidance and workflow tests together. Add an [issue form](../.github/ISSUE_TEMPLATE) if people should be able to select it in GitHub. Include the type in `delegation.types` only if automatic implementation is intended.
+Pull requests reuse the same labels: the auto-label workflow copies the type and area labels from the single issue a PR closes, otherwise it uses the PR title's Conventional prefix. It never replaces an existing type label, and a title edit is relabeled on the next push. Area labels such as `frontend`, `db` or `accessibility` say which part of the system the work touches, independent of its type. Triage picks them from the `areas` list in the [label catalog](../factory/labels.yml), and `.github/labeler.yml` adds `factory` and `dependencies` to PRs by changed path. Each project edits that list to match its architecture. Areas are descriptive, except that an area named like a protected topic in `delegation.require-human-approval`, such as `security` or `factory`, blocks automatic authorization. For a **new work type** with different required fields or routing, the [v1 schema](../factory/factory.schema.json) must support it first. Deploy compatible schema support before using the name in policy. Update the [triage instructions](../.github/workflows/issue-triage.md), the [label catalog](../factory/labels.yml), authoring guidance and workflow tests together. Add an [issue form](../.github/ISSUE_TEMPLATE) if people should be able to select it in GitHub. Include the type in `delegation.types` only if automatic implementation is intended.
 
 ## Changing the factory
 
@@ -211,17 +213,17 @@ include observed behavior, steps and expected result. For large changes use a
 tracking parent and independently approved child issues.
 
 With `intake.auto-triage`, a human opening or editing unassigned work with
-one implementation label and missing fields normally gets a `needs-info`
-comment without an AI run. An explicit `duplicate`, `invalid` or `wontfix`
-disposition also gets a deterministic explanation, not a model assessment or
-assignment. Questions and investigations can still receive an assessment.
+one implementation label and missing fields normally gets a `needs-clarification`
+comment without an AI run. Close duplicates and rejected requests with
+GitHub's **duplicate** or **not planned** reason; triage ignores closed issues.
+Questions and investigations can still receive an assessment.
 Complete drafts, unclassified requests and
 eligible clarification replies go to one read-only assessment. A trusted publisher checks
 the staged result and the current issue, updates one triage comment and routes
 work using the configured labels. `auto-classify` adds a confident type only
 when no type is present. It does not replace a form or maintainer label.
 A conflicting classification requires a maintainer decision, not automatic assignment.
-`conversational-clarification` allows the author's replies on `needs-info` to
+`conversational-clarification` allows the author's replies on `needs-clarification` to
 refine the questions. Put the answers in the **body**: a reply cannot authorize
 implementation. Triage can clear its own clarification or planning label, not a
 human blocker or `needs-approval`.
@@ -241,8 +243,8 @@ for one existing `apps/<app>` can qualify. The publisher checks the author's
 repository role, type, size and risk allowlists, blocked areas and concurrent
 work. P1 or severe incidents escalate; urgency never grants permission.
 Large work needs planning. High or unknown change risk, protected areas and untrusted
-authors require a maintainer. Resolve decisions, clear lifecycle blockers,
-then have a person with write access apply `ready-for-agent` (or its mapped
+authors require a maintainer. Resolve decisions, clear status blockers,
+then have a person with write access apply `agent-approved` (or its mapped
 replacement). Manual authorization remains available with auto-triage off.
 
 The publisher records the authorization source and explicitly dispatches
@@ -356,7 +358,7 @@ check** selected, for example:
 gh workflow run review-request.yml -f pr_number=42 -f retry_acceptance=true
 ```
 
-Issue edits, approval removal, lifecycle blockers and closure trigger a check
+Issue edits, approval removal, status blockers and closure trigger a check
 of linked open PRs. The hourly sweep compares successful evidence with the
 live approval, dependencies, closing link and PR revision. These checks are
 asynchronous, not an atomic merge lock. After a contract change, reapprove

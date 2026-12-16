@@ -4,8 +4,7 @@ const delivery = require('./delivery.cjs');
 const { sections } = require('./sections.cjs');
 const { labels, intake } = policy;
 const marker = '<!-- forgeflow:triage -->';
-const dispositions = labelCatalog.dispositions.map(({ name }) => name);
-const stopLabels = [...dispositions, ...nonImplementation];
+const areaLabels = labelCatalog.areas.map(({ name }) => name);
 const fingerprint = (issue, ids) => contract.digest(issue, issue.updated_at, ids, policy.hash);
 const has = (issue, label) => issue.labels.some(l => l.name.toLowerCase() === label);
 
@@ -44,12 +43,6 @@ async function route({ github, context, core }) {
   if (current.state !== 'open' || contract.isReady(current) || contract.digest(current) !== contract.digest(issue)) return [];
   const graph = await contract.relationships({ github, context, issue: current });
   if (graph.subIssuesSummary.total || graph.closedByPullRequestsReferences.nodes.length || current.assignees.length) return [];
-  const disposition = dispositions.find(name => has(current, name));
-  if (disposition) {
-    const { write } = await triageComment({ github, context, issue: current });
-    await write(`**No new implementation**\n\n**Why:** The issue is marked \`${disposition}\`.\n\n**Next:** Follow the existing disposition; ForgeFlow will not start a new assignment.`);
-    return [];
-  }
   // The engineering form asks for a Kind instead of carrying a static type label.
   const kind = sections(current.body, { issue: true }).field('Kind').toLowerCase();
   if (!contract.classification(current).length && Object.hasOwn(policy.contracts.issues.types, kind)) {
@@ -76,6 +69,7 @@ async function route({ github, context, core }) {
     inputs: {
       issue_number: String(issue.number), snapshot: fingerprint(current, contract.dependencyIds(graph)),
       protected_areas: JSON.stringify(policy.delegation['require-human-approval']),
+      area_labels: JSON.stringify(areaLabels),
       author_edit: !reply && sender.type === 'User' && sender.login === current.user.login ? 'true' : 'false'
     }
   });
@@ -114,7 +108,7 @@ const appNames = text => new Set(Array.from(text.matchAll(/\bapps\/([\w.-]+)/g),
 
 function decision(issue, report, config = policy) {
   const { factory, delegation } = config;
-  const stopped = stopLabels.filter(name => has(issue, name));
+  const stopped = nonImplementation.filter(name => has(issue, name));
   if (report.duplicate || report.readiness === 'duplicate') return outcome('stop', 'Triage identified a duplicate.');
   if (report.readiness === 'non-implementation' || report.type === 'other' || nonImplementation.includes(report.type)) {
     return outcome('stop', 'Triage did not identify work for an implementation agent.');
@@ -224,7 +218,7 @@ async function publish({ github, context, core, result }) {
     add.push(report.type);
     classified.push(report.type);
   }
-  if (report.areas.includes('ui') && !has(issue, 'ui')) add.push('ui');
+  add.push(...areaLabels.filter(name => report.areas.includes(name) && !has(issue, name)));
   if (labels[next] && !has(issue, labels[next])) add.push(labels[next]);
   if (add.length) await github.rest.issues.addLabels({ ...params, labels: add });
   const summary = report.summary.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -232,7 +226,7 @@ async function publish({ github, context, core, result }) {
   const heading = { stop: 'No new implementation', planning: 'Planning needed', clarification: 'Waiting for the issue author',
     approval: 'Waiting for a maintainer — Copilot has not been assigned', automatic: 'Eligible for automatic authorization' }[next];
   const guidance = {
-    stop: 'Follow the existing work or disposition; ForgeFlow will not start a new assignment.',
+    stop: 'Follow the existing work; ForgeFlow will not start a new assignment.',
     clarification: 'Author: edit the issue body with the missing details. ForgeFlow will reassess the edit.',
     planning: 'Author and maintainer: resolve the design or split the work, then update the issue for reassessment.',
     automatic: 'No action needed now. ForgeFlow will check prerequisites before assignment.'

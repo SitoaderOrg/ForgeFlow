@@ -20,7 +20,7 @@ import {
 const AGENTS = listWorkflowFiles(
   (f) => f.startsWith('fix-') && f.endsWith('.md')
 );
-const { repairs, docsExemption } = createRequire(import.meta.url)(
+const { repairs } = createRequire(import.meta.url)(
   '../../.github/scripts/labels.cjs'
 );
 
@@ -78,11 +78,9 @@ describe.each(AGENTS)('%s', (md) => {
     expect(fm.permissions.contents).toBe('read');
   });
 
-  it('cannot clear gate labels (only a passing gate can)', () => {
+  it('cannot change gate labels (only a gate can)', () => {
     expect(safe['remove-labels']).toBeUndefined();
-    for (const label of safe['add-labels']?.allowed || []) {
-      expect(label).toBe(docsExemption);
-    }
+    expect(safe['add-labels']).toBeUndefined();
   });
 
   it('opens stacked PRs with a remediation label the relay merges', () => {

@@ -1,15 +1,10 @@
-agentic-workflows:
+factory:
   - changed-files:
       - any-glob-to-any-file:
           - .github/workflows/**
           - .github/scripts/**
           - .github/aw/**
           - tests/workflows/**
-
-docs-changed:
-  - changed-files:
-      - any-glob-to-any-file:
-          - '**/*.md'
 
 dependencies:
   - changed-files:
@@ -29,11 +24,3 @@ dependencies:
           - '**/pom.xml'
           - '**/build.gradle'
           - '**/build.gradle.kts'
-
-javascript:
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'apps/**/*.js'
-          - 'apps/**/*.jsx'
-          - 'apps/**/*.ts'
-          - 'apps/**/*.tsx'
