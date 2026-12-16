@@ -52,6 +52,7 @@ reviewability:
 remediation:
   enabled: true
   max-attempts: 3
+  review-rounds: 2
 ---
 
 # What these settings mean
@@ -142,7 +143,8 @@ An implementation PR closes its approved issue, e.g. `Closes #42`. The [PR metad
 | `reviewability.justification-above` | Integer `1`-`100000` | Above this size, split the PR or explain under `Size justification` why it must ship together. With `400`, the requirement starts at **401**, not 400. |
 | `reviewability.approval-above` | Integer `1`-`100000` | Above this size (`800` today), justification alone is not enough. Split the PR or obtain an independent write-level human exception on the current commit. |
 | `remediation.enabled` | `true` / `false` | Allow eligible automated repairs. Set `false` to leave fixes to people; failed checks still fail. |
-| `remediation.max-attempts` | Integer `1`-`10` | With `3`, each eligible fixer can run once plus up to two follow-ups per PR branch. One run can address multiple findings; pushing another commit does not reset the count. Review and acceptance fixes remain capped at one round each. Use `enabled: false`, not `0`, to turn repairs off. |
+| `remediation.max-attempts` | Integer `1`-`10` | With `3`, each eligible fixer can run once plus up to two follow-ups per PR branch. One run can address multiple findings; pushing another commit does not reset the count. Acceptance corrections remain capped at one. Use `enabled: false`, not `0`, to turn repairs off. |
+| `remediation.review-rounds` | Integer `1`-`3`, optional (default `2`) | How many times the review fixer may address Copilot review comments on one PR, never more than `max-attempts`. After each applied fix, Copilot reviews the result again; once the rounds are used up, that last review's comments are left to the author. With `2`, the confirmation review's comments get one more automatic fix. Each round costs another agent run, a full re-check of the gates and a review. |
 
 PR size counts handwritten **additions plus deletions**, including tests and docs, excluding recognized generated files. The thresholds must increase strictly: `preferred-lines` < `justification-above` < `approval-above`. See [size exceptions](../docs/metadata.md#reviewability) and [repair budgets](../docs/remediation-chaining.md).
 

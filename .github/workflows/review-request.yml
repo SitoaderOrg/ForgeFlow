@@ -129,9 +129,9 @@ jobs:
             STACKED_SUMMARY="*No automated remediations were required; clean pass on first run!*\n\n"
           fi
 
-          # Request a Copilot review when the "Decide on a Copilot review" step says so: the first
-          #    review (its comments get one automatic fix round) or one confirmation review after
-          #    the review fixes passed the gates (its comments are left to the author).
+          # Request a Copilot code review when the "Decide on a Copilot review" step says so: the first
+          #    review, or a confirmation review after the review fixes passed the gates. Comments
+          #    get an automatic fix while `remediation.review-rounds` allows; then the author's.
           if [ -n "$COPILOT_REQUEST" ]; then
             echo "🚀 Requesting GitHub Copilot Code Review ($COPILOT_REQUEST): $COPILOT_REASON"
             if gh api -X POST "repos/${{ github.repository }}/pulls/$PR_NUM/requested_reviewers" \
@@ -154,7 +154,7 @@ jobs:
             initial)
               COPILOT_STEPS="1. **GitHub Copilot Code Review** has been requested for deep semantic and architectural analysis.\n2. Copilot's inline comments are addressed automatically, **all at once in one stacked PR** (\`fix(review): …\`) that is merged here and re-checked by every gate. Each comment gets a reply: applied ones are resolved, skipped ones say why and are left to you. If every comment was applied, Copilot then reviews the result once more (and can approve it)." ;;
             confirmation)
-              COPILOT_STEPS="1. Every Copilot review comment was applied in the review fix above. **GitHub Copilot** has been asked for a **confirmation review** of this commit (it can approve it).\n2. Comments from the confirmation review are left to you: there is no second automatic fix round." ;;
+              COPILOT_STEPS="1. Every Copilot review comment was applied in the review fix above. **GitHub Copilot** has been asked for a **confirmation review** of this commit (it can approve it).\n2. Its comments get another automatic fix if \`remediation.review-rounds\` in FACTORY.md allows one; otherwise they are left to you." ;;
             *)
               COPILOT_STEPS="1. **GitHub Copilot Code Review**: $COPILOT_REASON\n2. Open Copilot comments are left to you (one-click **\"Commit suggestion\"**)." ;;
           esac
@@ -198,8 +198,8 @@ jobs:
             await review.addressCopilotReview({ github, context, core, prNumber: Number(process.env.PR_NUMBER) });
 
       # The review-intake run that Copilot's review starts is held for approval (its actor is
-      # Copilot), so wait here for the requested review: the first one's comments go to the fixer at
-      # once; a later review's are left to the author (the round is used up), and the next step
+      # Copilot), so wait here for the requested review and hand its comments to the fixer at once
+      # while a review fix round is left. Otherwise they are left to the author and the next step
       # schedules acceptance. Stops on a closed PR or a new head commit; without a review in time
       # the watchdog takes over.
       - name: Wait for the Copilot review

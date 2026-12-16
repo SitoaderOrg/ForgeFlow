@@ -171,12 +171,77 @@ describe('review.cjs addressCopilotReview', () => {
     expect(github.state.dispatches).toEqual([]);
   });
 
-  it('runs one automatic round per PR', async () => {
+  it('stops after one round when the repair budget allows only one', async () => {
     const { github } = await world({
       runs: [makeRun({ id: 1, workflow: review.REVIEW_FIXER, branch: BRANCH })]
     });
     expect((await address(github)).result).toBe('already-addressed');
     expect(github.state.dispatches).toEqual([]);
+  });
+
+  describe('with two review rounds', () => {
+    const { policy } = createRequire(import.meta.url)(
+      path.join(SCRIPTS_DIR, 'factory.cjs')
+    );
+    const twoRounds = async (fn) => {
+      const saved = policy.remediation;
+      policy.remediation = {
+        enabled: true,
+        'max-attempts': 3,
+        'review-rounds': 2
+      };
+      try {
+        await fn();
+      } finally {
+        policy.remediation = saved;
+      }
+    };
+    const fixerRun = (id, head_sha) =>
+      makeRun({ id, workflow: review.REVIEW_FIXER, branch: BRANCH, head_sha });
+    const reviewed = (github, sha) => {
+      github.state.reviews = {
+        20: [{ user: { login: COPILOT }, commit_id: sha, state: 'COMMENTED' }]
+      };
+    };
+
+    it('addresses the confirmation review of the merged fix, then stops', () =>
+      twoRounds(async () => {
+        const { github, pr } = await world({
+          runs: [fixerRun(1, 'a'.repeat(40))]
+        });
+        reviewed(github, pr.head.sha);
+        expect(await address(github)).toEqual({
+          result: 'dispatched',
+          comments: 2
+        });
+
+        github.state.runs.push(fixerRun(2, pr.head.sha));
+        pr.head.sha = 'c'.repeat(40);
+        await seedQualityStatus(github, pr, 'success');
+        reviewed(github, pr.head.sha);
+        expect((await address(github)).result).toBe('already-addressed');
+        expect(fixerDispatches(github)).toHaveLength(1);
+      }));
+
+    it('does not repeat a round on a commit it already started from', () =>
+      // Every comment was skipped: no fix merged, so the head and its review are unchanged.
+      twoRounds(async () => {
+        const { github, pr } = await world();
+        github.state.runs = [fixerRun(1, pr.head.sha)];
+        reviewed(github, pr.head.sha);
+        expect((await address(github)).result).toBe('already-addressed');
+        expect(fixerDispatches(github)).toHaveLength(0);
+      }));
+
+    it('waits for Copilot to review the merged fix', () =>
+      twoRounds(async () => {
+        const { github } = await world({ runs: [fixerRun(1, 'a'.repeat(40))] });
+        reviewed(github, 'a'.repeat(40));
+        expect((await address(github)).result).toBe('already-addressed');
+        github.state.requestedReviewers = { 20: [COPILOT] };
+        expect((await address(github)).result).toBe('already-addressed');
+        expect(fixerDispatches(github)).toHaveLength(0);
+      }));
   });
 
   it('addresses the review again once after its stacked PR was superseded', async () => {

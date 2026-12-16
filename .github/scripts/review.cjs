@@ -4,9 +4,10 @@
 // comments are handed to the review-comments fixer in one batch, which addresses them all in a
 // single stacked PR (`review-remediation`). The relay merges it like any other repair, re-checks
 // every gate (a review fix can touch anything) and answers each Copilot thread: applied comments
-// are resolved, skipped ones get the agent's reason. One automatic round per PR: once the fixes
-// passed the gates and every comment was applied, Copilot gets one confirmation review (which can
-// approve the final commit); its comments, like those of any later review, are left to the author.
+// are resolved, skipped ones get the agent's reason. Once the fixes passed the gates and every
+// comment was applied, Copilot reviews the result again (and can approve the final commit). Its
+// comments get another fix round while `remediation.review-rounds` allows; after the last round
+// they are left to the author.
 
 const path = require('path');
 const { reviewLabels, lateResults } = require('./labels.cjs');
@@ -21,6 +22,12 @@ const MAX_REASON_LENGTH = 500;
 
 // REST reports the reviewer as `copilot-pull-request-reviewer[bot]`, GraphQL without `[bot]`.
 const isCopilot = (login) => /^copilot(-pull-request-reviewer)?(\[bot\])?$/i.test(String(login || ''));
+
+/** Automatic review fix rounds per PR, never more than the per-fixer repair budget. */
+function reviewRounds() {
+  const { remediation: policy } = require('./factory.cjs').policy;
+  return Math.min(policy['review-rounds'] ?? 2, policy['max-attempts']);
+}
 
 const THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $repo) {
@@ -77,9 +84,10 @@ function reviewFindings(threads) {
 
 /**
  * Hand the open Copilot review comments of a PR to the review-comments fixer, all in one batch.
- * Only once every gate passed on the head commit (so it never races the gate agents), and
- * only once per PR: any earlier review-comments fixer run on the branch means the round happened,
- * unless the relay superseded its stacked PR after a merge conflict.
+ * Only once every gate passed on the head commit (so it never races the gate agents), and at
+ * most `remediation.review-rounds` times per PR. A further round needs Copilot's review of a
+ * commit no earlier fixer run started from (the confirmation review of a merged fix). A stacked
+ * PR the relay superseded after a merge conflict gives its round back.
  * @returns {Promise<{result: string, comments: number}>}
  */
 async function addressCopilotReview({ github, context, core, prNumber }) {
@@ -143,12 +151,18 @@ async function addressCopilotReview({ github, context, core, prNumber }) {
   // Active runs have no conclusion yet and count too; cancelled/skipped ones never reached the agent.
   // A review fix the relay superseded after a merge conflict gives its round back (once: a
   // second conflict is blocked by the relay).
-  const attempts = runs.filter((r) => !['cancelled', 'skipped'].includes(r.conclusion)).length;
-  if (attempts) {
+  const counted = runs.filter((r) => !['cancelled', 'skipped'].includes(r.conclusion));
+  const rounds = reviewRounds();
+  if (counted.length) {
     const superseded = (
       await github.paginate(github.rest.pulls.list, { owner, repo, state: 'closed', base: pr.head.ref, per_page: 100 })
     ).filter((p) => [REVIEW_LABEL, remediation().SUPERSEDED_LABEL].every((name) => p.labels.some((l) => l.name === name)));
-    if (attempts - superseded.length >= 1) {
+    const used = counted.length - superseded.length;
+    // Not the review an earlier round already handled (its comments were all skipped, or the
+    // fix has not been reviewed yet).
+    const another = used < rounds && !counted.some((r) => r.head_sha === pr.head.sha) &&
+      (await reviewState(args)) === 'reviewed';
+    if (used >= 1 && !another) {
       await showReview(undefined, runs.some(r => !r.conclusion));
       return skip('already-addressed');
     }
@@ -169,7 +183,7 @@ async function addressCopilotReview({ github, context, core, prNumber }) {
     workflow: REVIEW_FIXER,
     findings: reviewFindings(threads),
     stackedLabel: REVIEW_LABEL,
-    maxAttempts: 1
+    maxAttempts: rounds
   });
   if (result === 'dispatched') {
     // Keep the PR out of human review until the fixes landed and every gate re-checked them.
@@ -274,7 +288,7 @@ async function copilotReviewRequest({ github, context, prNumber }) {
 
 /**
  * Right after requesting a Copilot review: wait for Copilot's review of `headSha` and hand its
- * comments to the review-comments fixer at once (only in the PR's one automatic round). The
+ * comments to the review-comments fixer at once (while a review fix round is left). The
  * `pull_request_review` run that Copilot's review starts is held for approval (its actor is
  * Copilot), so without this the hand-over and acceptance wait for the watchdog. Bounded: stops when the PR is closed or gets a new head commit (a new pipeline
  * run takes over), and after `timeoutMs` without a review (the watchdog takes over).

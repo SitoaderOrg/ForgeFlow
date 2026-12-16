@@ -90,7 +90,7 @@ descriptor alone is not a failure.
 | ID | Change the input | Expected outcome | Evidence |
 | --- | --- | --- | --- |
 | V01 | Mix open, outdated, resolved and human review threads | Batch only current open Copilot comments. Explain skipped work; do not resolve it as fixed. | `review`, `relay` |
-| V02 | Apply all review fixes, then receive new comments on confirmation | Recheck all gates. At most one confirmation review; further decisions belong to a human. | `review` |
+| V02 | Apply all review fixes, then receive new comments on confirmation | Recheck all gates. Fix again only while `remediation.review-rounds` allows; the last confirmation review's comments belong to a human. | `review` |
 | V03 | Lose a review handoff, deliver a late review or interrupt verification twice | Recover eligible work once. Surface persistent failure; never turn missing evidence into a code correction. | `implementation`, `pr-quality` |
 | V04 | Pass engineering but fail AC2, then repeat; separately return unverified proof | A demonstrated mismatch may trigger one correction. Unverified or malformed evidence blocks without a correction. | `implementation` |
 | V05 | Pass both ACs but introduce unrelated or protected behavior, then alter the approved issue after success | Scope fails independently. A protected diff without human authorization blocks acceptance and automatic repair. Approval, dependencies, current head and PR revision must still match. | `implementation` |

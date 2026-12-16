@@ -101,7 +101,7 @@ Confirm with `gh pr view ${{ github.event.inputs.pr_number }} --json state,headR
 - Focus on the files the comments point at and their tests. In each affected `apps/<app>/`, check AGENTS.md against the manifest and lockfile for setup and test commands. Run `npm ci && npm run lint` at the repository root for shared lint only. Finish in fewer than 25 tool calls.
 
 ## Objective
-Every quality gate already passed on this pull request; GitHub Copilot then reviewed it. Address **all** of its comments in **one** stacked pull request, so the author reviews a single consolidated change instead of clicking through suggestions one by one. You are the only automatic round: comments you skip go to the author, so decide each one carefully.
+Every quality gate already passed on this pull request; GitHub Copilot then reviewed it. Address **all** of its comments in **one** stacked pull request, so the author reviews a single consolidated change instead of clicking through suggestions one by one. Comments you skip go to the author, so decide each one carefully.
 
 ## Step 1: Decide Each Comment
 For every `[comment <id>]`, decide whether to apply it:

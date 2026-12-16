@@ -109,7 +109,7 @@ of one full pipeline per repair round.
 | Reusable gates | Called by the pipeline via `workflow_call` (`from_pipeline: true`, `head_sha`). Each also has a `workflow_dispatch` that takes only `pr_number`; head/base refs and head SHA are resolved from the PR, and the run fails if it was not dispatched on the PR head branch. Every gate ends with a *Record gate result* step, and when run alone, a `verdict` job. They do not declare workflow-level concurrency. Gates are the only writers of their labels and `gate/<id>` statuses. |
 | gh-aw agents (`fix-*.md`) | Triggered only by `workflow_dispatch` with `pr_number` and `findings` inputs (the gate's concrete failure output — linter messages, failing tests and coverage, CodeQL rule/file/line). Safe outputs target the PR explicitly and cannot remove gate labels. They are declarative — a natural-language prompt plus gh-aw frontmatter (no `steps:`/`jobs:` scripts of their own) — and cannot dispatch workflows. Each imports `shared/remediation-handoff.md`, whose deterministic *Hand off to the remediation relay* step in the generated `conclusion` job (which runs after the agent and its safe outputs, whatever their result) dispatches the relay with `agent_result`: `success` when a repair was applied (stacked PR, PR metadata edit or decision label), `no-changes`, the agent job's result (`failure`, `cancelled`, `skipped`) or `safe-outputs-<result>`. |
 | `relay.yml` | Verifies scope before marking eligible stacked drafts ready and squash-merging into the parent branch. Posts an audit comment and rechecks repaired gates, or all gates for a review fix or final check. With the GitHub App, the resulting pipeline reads the `Recheck-Gates` trailer. Otherwise the relay dispatches rechecks directly. See [Merge conflicts](#merge-conflicts) for regeneration rules. |
-| `review-intake.yml` + `.github/scripts/review.cjs` | Runs when Copilot submits a review (`pull_request_review`, also `workflow_dispatch(pr_number)`). Hands every open Copilot comment to `fix-review-comments.lock.yml` in one dispatch — once per PR, and only while `pr-quality` is green ([Copilot review comments](#copilot-review-comments)). |
+| `review-intake.yml` + `.github/scripts/review.cjs` | Runs when Copilot submits a review (`pull_request_review`, also `workflow_dispatch(pr_number)`). Hands every open Copilot comment to `fix-review-comments.lock.yml` in one dispatch — at most `remediation.review-rounds` times per PR, and only while `pr-quality` is green ([Copilot review comments](#copilot-review-comments)). |
 
 ## Gate → agent mapping
 
@@ -140,8 +140,9 @@ from the findings, never by adding a result label.
 - **Repair switch**: `remediation.enabled: false` in [FACTORY.md](../factory/FACTORY.md)
   prevents new automatic lint fixes, repair agent dispatches, review fixes and
   acceptance corrections. Checks and review continue. This does not cancel work
-  already started or disable manual workflow dispatch. Review and acceptance
-  corrections remain capped at one each, even with a larger gate budget.
+  already started or disable manual workflow dispatch. Acceptance corrections
+  remain capped at one, even with a larger gate budget; review fixes are capped
+  by `remediation.review-rounds`.
 - **Retry budget**: [`remediation.max-attempts`](../factory/FACTORY.md#what-happens-during-verification)
   limits runs per fixer per PR branch, not per finding. With `3`, a fixer gets one initial run
   and up to two follow-ups if rechecks still find repairable issues. If a recheck needs the same
@@ -313,15 +314,20 @@ Its inline comments are not left for the author to click through one by one:
 4. **Confirmation review** — once the review fix passed every gate **and every Copilot comment was
    applied** (all Copilot threads resolved), the review-request workflow requests Copilot **once more** on
    the final commit. The fix commit dismissed any earlier Copilot approval; this review can approve
-   the commit the human merges. Its comments are left to the author: there is no second fix round.
-   `review-request.yml` waits for it the same way and then schedules acceptance.
+   the commit the human merges. `review-request.yml` waits for it the same way. While
+   [`remediation.review-rounds`](../factory/FACTORY.md#what-happens-during-verification) (default 2)
+   leaves a round, its comments go back to step 1; once the rounds are used up they are left to the
+   author and acceptance is scheduled. With `2`: review → fix → confirmation review → fix →
+   final confirmation review, whose comments are the author's.
    If a comment was skipped (its thread is still open), there is no confirmation review: Copilot
    does not remember earlier rounds and
    [may repeat comments](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-code-review#requesting-a-re-review-from-copilot)
    even after they were resolved or downvoted, so it would raise the skipped point again rather than
    approve. The open comments and the final approval are the author's.
 
-Guard rails: one automatic fix round per PR. A new head needs a fresh review,
+Guard rails: at most `remediation.review-rounds` automatic fix rounds per PR, never more than
+`remediation.max-attempts`. A further round only starts from Copilot's review of a commit no earlier
+round started from, so a round whose comments were all skipped is not repeated. A new head needs a fresh review,
 including after an acceptance correction or security fix. A pending request
 or a completed review on this commit does not trigger another request.
 If a skipped comment prevents confirmation, resolve it and request review manually.
@@ -412,7 +418,7 @@ so the tests run the exact code that runs in Actions.
 | `pr-quality.test.js` | Revision fingerprint, `pr-quality` status round-trip and 140-char limit, pending agent detection, gate statuses and `<id>-passed` labels, `remediationInProgress` (incl. blocked stacked PRs), `recheckGates` (incl. metadata revisions), every `evaluateVerdict` outcome (incl. base-conflict guards and deduplicated resolution instructions), the `sweepStalled` watchdog, `mergeability` polling and `stackedBase` (base from the marker or the agent run; intact, rebased, unknown) |
 | `pr-pipeline.test.js` | Triggers/concurrency/job graph (autofix, parallel gates), context job (new revision, stale/fork runs, duplicate verdict skip, metadata/decision-label changes, `force`, re-run attempts, closed/stacked PRs, wrong ref, merged autofix gets the full check, conflicts with `main`), autofix stacked PR and relay hand-off, verdict job |
 | `relay.test.js` | Stacked PR merge (drafts, failures, branch cleanup), per-gate re-check with carried results, one full check after the last repair on passing gates, parallel repairs, repairs without a new commit, waiting for the pipeline, final failure, the autofix stacked PR, conflicting stacked PRs (superseded and regenerated once, then blocked; App path), stacked PRs built before a rebase or force-push (base from the agent run or the auto-fix marker; superseded once, then blocked; unknown base merged), Copilot review fixes (every gate re-checked, threads answered and resolved, conflicts superseded once, then blocked) |
-| `review.test.js` | Copilot review handling: `addressCopilotReview` (one batched dispatch, thread filtering, gates must be green, one round per PR, skipped PRs), decision parsing, `copilotReviewRequest` (first review, one confirmation after a merged review fix, never a third; its comments left to the author), `review-intake.yml`, dispatcher and watchdog hand-over, `awaitCopilotReview` (bounded wait after the request: review of the head commit, new commit, closed PR, timeout), `pr-quality` held pending while the fixer runs |
+| `review.test.js` | Copilot review handling: `addressCopilotReview` (one batched dispatch, thread filtering, gates must be green, review rounds per PR, a further round only for a new reviewed commit, skipped PRs), decision parsing, `copilotReviewRequest` (first review, a confirmation after each merged review fix, never twice for one commit; comments after the last round left to the author), `review-intake.yml`, dispatcher and watchdog hand-over, `awaitCopilotReview` (bounded wait after the request: review of the head commit, new commit, closed PR, timeout), `pr-quality` held pending while the fixer runs |
 | `gates.test.js` | Every gate's handlers (metadata, lint, build, tests, docs, security, review-request workflow), *Record gate result* steps, standalone `verdict` jobs, `verdict.yml` |
 | `agents.test.js` | gh-aw agent contracts: declarative (no scripted steps/jobs), skipped on the default branch, dispatch-only, no direct pushes or gate-label removal, stacked labels match gates, lock files in sync, the shared relay hand-off compiled into every `conclusion` job (`agent_result` for repairs, no changes, crashes and failed safe outputs) |
 
