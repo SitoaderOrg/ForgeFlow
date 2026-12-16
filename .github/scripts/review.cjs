@@ -273,10 +273,10 @@ async function copilotReviewRequest({ github, context, prNumber }) {
 }
 
 /**
- * Right after requesting the first Copilot review: wait for Copilot's review of `headSha` and hand
- * its comments to the review-comments fixer at once. The `pull_request_review` run that Copilot's
- * review starts is held for approval (its actor is Copilot), so without this the hand-over waits
- * for the watchdog. Bounded: stops when the PR is closed or gets a new head commit (a new pipeline
+ * Right after requesting a Copilot review: wait for Copilot's review of `headSha` and hand its
+ * comments to the review-comments fixer at once (only in the PR's one automatic round). The
+ * `pull_request_review` run that Copilot's review starts is held for approval (its actor is
+ * Copilot), so without this the hand-over and acceptance wait for the watchdog. Bounded: stops when the PR is closed or gets a new head commit (a new pipeline
  * run takes over), and after `timeoutMs` without a review (the watchdog takes over).
  * @returns {Promise<{result: 'reviewed'|'not-open'|'head-changed'|'timeout', address?: string, comments?: number}>}
  */

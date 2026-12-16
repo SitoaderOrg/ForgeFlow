@@ -298,7 +298,7 @@ Its inline comments are not left for the author to click through one by one:
    comment id. It only acts while `pr-quality` is green on the head commit, so it never races the gate
    agents; a review that arrived earlier (e.g. automatic review on PR open) is handed over by the
    review-request workflow once the gates pass. Because Copilot is the actor of the review event, the
-   intake run is held for approval; so after requesting the first review, `review-request.yml` checks
+   intake run is held for approval; so after requesting a review, `review-request.yml` checks
    every 20 seconds, for up to `REVIEW_WAIT_MINUTES` (default 15, at most 30), for a Copilot review of the
    head commit and hands it over as soon as it arrives. It stops early on a new commit or a closed PR,
    and the `verdict.yml` watchdog hands over a review that arrives later. `pr-quality` goes back to **pending** (`Addressing N Copilot review
@@ -314,6 +314,7 @@ Its inline comments are not left for the author to click through one by one:
    applied** (all Copilot threads resolved), the review-request workflow requests Copilot **once more** on
    the final commit. The fix commit dismissed any earlier Copilot approval; this review can approve
    the commit the human merges. Its comments are left to the author: there is no second fix round.
+   `review-request.yml` waits for it the same way and then schedules acceptance.
    If a comment was skipped (its thread is still open), there is no confirmation review: Copilot
    does not remember earlier rounds and
    [may repeat comments](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-code-review#requesting-a-re-review-from-copilot)

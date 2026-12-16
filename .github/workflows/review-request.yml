@@ -198,11 +198,12 @@ jobs:
             await review.addressCopilotReview({ github, context, core, prNumber: Number(process.env.PR_NUMBER) });
 
       # The review-intake run that Copilot's review starts is held for approval (its actor is
-      # Copilot), so wait here for the first review and hand its comments to the fixer at once.
-      # Stops on a closed PR or a new head commit; without a review in time the watchdog takes over.
-      # Only the first review: comments of the confirmation review are left to the author.
+      # Copilot), so wait here for the requested review: the first one's comments go to the fixer at
+      # once; a later review's are left to the author (the round is used up), and the next step
+      # schedules acceptance. Stops on a closed PR or a new head commit; without a review in time
+      # the watchdog takes over.
       - name: Wait for the Copilot review
-        if: steps.copilot.outputs.request == 'initial' && steps.request.outputs.copilot_requested == 'true'
+        if: steps.request.outputs.copilot_requested == 'true'
         timeout-minutes: 35
         uses: actions/github-script@v7
         env:

@@ -579,7 +579,7 @@ describe('Copilot review wiring', () => {
     expect(fixerDispatches(github)).toHaveLength(1);
   });
 
-  it('the review-request workflow waits for the first Copilot review only', async () => {
+  it('the review-request workflow waits for the requested Copilot review', async () => {
     const wf = loadWorkflow('review-request.yml');
     const steps = wf.jobs['review-request'].steps;
     const request = steps.find(
@@ -597,7 +597,7 @@ describe('Copilot review wiring', () => {
       names.indexOf('Address an earlier Copilot review')
     );
     expect(waitStep.if).toBe(
-      "steps.copilot.outputs.request == 'initial' && steps.request.outputs.copilot_requested == 'true'"
+      "steps.request.outputs.copilot_requested == 'true'"
     );
     expect(waitStep['timeout-minutes']).toBeGreaterThan(10);
 
@@ -633,6 +633,42 @@ describe('Copilot review wiring', () => {
     expect(sleeps).toEqual([20000, 20000, 20000]);
     expect(fixerDispatches(github)).toHaveLength(1);
     expect(core.summaryText).toContain('hand-over: dispatched (2 comment(s))');
+  });
+
+  it('the review-request wait leaves a later review to the author', async () => {
+    // Confirmation review: the automatic round is used up, so nothing goes to the fixer and
+    // the next step schedules acceptance.
+    const { github, pr } = await world({
+      runs: [makeRun({ id: 1, workflow: review.REVIEW_FIXER, branch: BRANCH })]
+    });
+    github.state.reviews = {
+      20: [
+        {
+          user: { login: `${COPILOT}[bot]` },
+          state: 'COMMENTED',
+          submitted_at: '2025-01-01T10:00:00Z',
+          commit_id: pr.head.sha
+        }
+      ]
+    };
+    const { core, sleeps } = await runScript(
+      getScript(
+        'review-request.yml',
+        'review-request',
+        'Wait for the Copilot review'
+      ),
+      {
+        github,
+        env: {
+          PR_NUMBER: '20',
+          HEAD_SHA: pr.head.sha,
+          REVIEW_WAIT_MINUTES: '5'
+        }
+      }
+    );
+    expect(sleeps).toEqual([]);
+    expect(fixerDispatches(github)).toHaveLength(0);
+    expect(core.summaryText).toContain('hand-over: already-addressed');
   });
 
   it('the review-request wait hands over to the watchdog after the time limit', async () => {
