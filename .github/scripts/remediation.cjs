@@ -190,6 +190,7 @@ function withinScope(parentPaths, paths, source) {
     if (label === 'docs-remediation') return /\.md$/i.test(path) && (changed.has(path) || codeApps.has(prefix));
     if (label === 'tests-remediation') return codeApps.has(prefix) &&
       /(^|\/)(tests?|spec|__tests__)\/|\.(test|spec)\.|_test\.go$|(^|\/)test_[^/]+\.py$/i.test(path.slice(prefix.length));
+    if (label === 'review-remediation') return codeApps.has(prefix);
     return changed.has(path);
   });
 }

@@ -1157,6 +1157,22 @@ describe('relay.yml relay: Copilot review fixes', () => {
     expect(github.state.reviewReplies).toHaveLength(2);
   });
 
+  it.each([
+    ['merges', 'apps/demo/style.css', 'review-remediation'],
+    ['blocks', 'apps/other/style.css', 'review-remediation'],
+    ['blocks', 'apps/demo/style.css', 'lint-remediation']
+  ])('%s a fix that adds %s as %s', async (outcome, filename, label) => {
+    const pr = reviewPR({ labels: [label] });
+    const { github, parent } = world({ parentLabels: [], stacked: [pr] });
+    github.pr(50).files = [{ filename }];
+    await seedGates(github, parent.head.sha, ALL_PASSED);
+    await relay(github, { SOURCE });
+    expect(github.state.merges).toHaveLength(outcome === 'merges' ? 1 : 0);
+    expect(github.labels(50).includes(quality.BLOCKED_LABEL)).toBe(
+      outcome === 'blocks'
+    );
+  });
+
   it('supersedes a conflicting review fix like any other stacked PR and re-checks every gate', async () => {
     const pr = reviewPR();
     pr.mergeable = false;

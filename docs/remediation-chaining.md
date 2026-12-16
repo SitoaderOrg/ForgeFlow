@@ -192,9 +192,10 @@ from the findings, never by adding a result label.
 - **Repair scope**: before marking a draft ready, the relay checks the live contract
   when applicable, the complete parent and repair file lists (both sides of renames),
   and the repair's author, repository and label. Only same-repository Actions repairs
-  on files already changed under `apps/<app>/` qualify, with two narrower roles:
-  the docs fixer can only edit Markdown, and the tests fixer only recognized test
-  paths. They can add these files in an app with non-documentation changes.
+  on files already changed under `apps/<app>/` qualify, with three wider roles
+  that can also add files in an app with non-documentation changes: the docs fixer
+  (Markdown only), the tests fixer (recognized test paths only) and the review fixer
+  (any file, for example a stylesheet a review comment needs).
   A docs-only parent cannot acquire code changes. The merge pins the inspected
   repair SHA; independent acceptance still checks behavior and narrower issue constraints.
 - **Blocked stacked PRs**: a stacked PR the relay cannot merge gets `remediation-blocked` and a
