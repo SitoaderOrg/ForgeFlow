@@ -62,7 +62,17 @@
           "type": "array",
           "uniqueItems": true,
           "items": {
-            "enum": ["bug", "documentation", "enhancement", "engineering"]
+            "enum": [
+              "feat",
+              "bug",
+              "docs",
+              "refactor",
+              "perf",
+              "test",
+              "build",
+              "ci",
+              "chore"
+            ]
           }
         },
         "complexity": {
@@ -126,16 +136,26 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
+                "feat",
                 "bug",
-                "documentation",
-                "enhancement",
-                "engineering"
+                "docs",
+                "refactor",
+                "perf",
+                "test",
+                "build",
+                "ci",
+                "chore"
               ],
               "properties": {
+                "feat": { "$ref": "#/definitions/issueFields" },
                 "bug": { "$ref": "#/definitions/issueFields" },
-                "documentation": { "$ref": "#/definitions/issueFields" },
-                "enhancement": { "$ref": "#/definitions/issueFields" },
-                "engineering": { "$ref": "#/definitions/issueFields" }
+                "docs": { "$ref": "#/definitions/issueFields" },
+                "refactor": { "$ref": "#/definitions/issueFields" },
+                "perf": { "$ref": "#/definitions/issueFields" },
+                "test": { "$ref": "#/definitions/issueFields" },
+                "build": { "$ref": "#/definitions/issueFields" },
+                "ci": { "$ref": "#/definitions/issueFields" },
+                "chore": { "$ref": "#/definitions/issueFields" }
               }
             }
           }
@@ -240,7 +260,8 @@
           "Steps to reproduce",
           "Actual behavior",
           "Audience",
-          "Behavior to preserve"
+          "Behavior to preserve",
+          "Current measurement"
         ]
       }
     },

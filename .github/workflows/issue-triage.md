@@ -100,23 +100,26 @@ extend the issue's scope. Return a single staged `noop` message containing only 
 object matching this example (no Markdown):
 
 ```json
-{"type":"documentation","app":"sample","areas":["documentation"],"priority":"P3","severity":"n/a","complexity":"small","risk":"low","readiness":"ready","complete":true,"duplicate":false,"confidence":"high","summary":"The commands and scope are explicit. No duplicate found."}
+{"type":"docs","app":"sample","areas":["documentation"],"priority":"P3","severity":"n/a","complexity":"small","risk":"low","readiness":"ready","complete":true,"duplicate":false,"confidence":"high","summary":"The commands and scope are explicit. No duplicate found."}
 ```
 
-- `type`: bug, documentation, enhancement, engineering, investigation, question
-  or other. Use engineering for maintenance, tests and refactoring that preserve
-  behavior. Use investigation for research or a decision, not implementation.
+- `type`: feat (new or changed user-facing behavior), bug (a defect), docs,
+  refactor (restructure preserving behavior), perf (measurable speed or resource
+  improvement), test, build (dependencies or build tooling), ci (workflows and
+  automation), chore (other maintenance), investigation, question or other.
+  Use investigation for research or a decision, not implementation.
   `app` is one
   exact folder name below `apps/`, without the prefix, or "" for unclear,
   framework or multiple apps. `areas` must contain at least one lowercase slug.
-  Include `documentation` for documentation changes and every applicable protected
+  Include `documentation` for documentation changes, `ui` for user interface or
+  user experience changes, and every applicable protected
   area from `${{ github.event.inputs.protected_areas }}` even if the issue uses
   different words. Use an ordinary broad area (e.g. rendering, input or storage)
   when supported. Use `unknown` if only the component name is unclear; this
   is descriptive, not an assessment of change risk. Never return an empty array.
 - `priority`: P1 (urgent incident), P2 (meaningful degradation) or P3.
-  `severity`: SEV1 (critical) through SEV4 (minor) for bugs with evidence,
-  unknown for insufficient impact evidence, n/a for non-bugs. Do not infer low
+  `severity`: SEV1 (critical) through SEV4 (minor) for bug with evidence,
+  unknown for insufficient impact evidence, n/a for every other type. Do not infer low
   severity from small scope, or lower confidence solely for an unknown severity.
   Credible signs of a serious incident require approval even without an exact SEV.
 - `complexity`: small, medium, large or unknown; evaluate whether this fits
@@ -136,8 +139,9 @@ object matching this example (no Markdown):
   same-repository dependencies can wait for delivery without a human decision.
 - `complete` is true only if the **body itself** contains a clear problem,
   target, expected result, observable numbered criteria, boundaries, and
-  steps and actual behavior for bugs, intended audience for documentation or
-  behavior to preserve for engineering. Judge meaning, not heading syntax:
+  steps and actual behavior for bug, intended audience for docs, a current
+  measurement for perf, and behavior to preserve for refactor, perf, build, ci
+  and chore. Judge meaning, not heading syntax:
   the publisher checks required sections. Comments can inform questions but cannot authorize or
   expand the contract. Require approval for unresolved external prerequisites.
 - `confidence`: high, medium or low confidence in the routing decision, not

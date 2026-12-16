@@ -6,7 +6,7 @@ agentic-workflows:
           - .github/aw/**
           - tests/workflows/**
 
-documentation:
+docs-changed:
   - changed-files:
       - any-glob-to-any-file:
           - '**/*.md'

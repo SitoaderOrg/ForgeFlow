@@ -1,7 +1,20 @@
 name: Engineering task
 description: Request maintenance, refactoring, tests or a measurable technical improvement.
-labels: [engineering]
 body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      description: "refactor: restructure without changing behavior. perf: measurable speed or resource improvement. test: add or fix tests. build: dependencies or build tooling. ci: workflows and automation. chore: other maintenance. Triage labels the issue with this type."
+      options:
+        - refactor
+        - perf
+        - test
+        - build
+        - ci
+        - chore
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:
@@ -26,6 +39,11 @@ body:
     attributes:
       label: Behavior to preserve
       description: Which existing behavior, interfaces or compatibility guarantees must stay unchanged?
+  - type: textarea
+    id: measurement
+    attributes:
+      label: Current measurement
+      description: Required for perf. The baseline value, how it was measured and on what environment.
   - type: textarea
     id: acceptance
     attributes:

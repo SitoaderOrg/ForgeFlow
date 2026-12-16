@@ -50,6 +50,9 @@ Only after reviewing them, run `node .github/scripts/labels.cjs --apply`.
 It creates missing labels, updates managed colors and descriptions and reads
 them back. It never renames or deletes labels or assigns them to work.
 If an operation fails, preview again before applying the remaining changes.
+When moving from the earlier `enhancement` and `documentation` labels,
+rename them to `feat` and `docs` in GitHub first so existing issues keep
+their type, then apply. Retype `engineering` issues by hand.
 
 [Factory policy](../factory/FACTORY.md) defines issue classifications and configurable lifecycle names.
 The [shared catalog](../.github/scripts/labels.cjs) uses blue for classification,
@@ -69,11 +72,11 @@ recheck existing approvals against the deployed definition.
 
 | Policy key | What it controls |
 | --- | --- |
-| `contracts.issues.types` | The four implementation types (`bug`, `enhancement`, `documentation`, `engineering`) and the extra issue fields each requires. |
+| `contracts.issues.types` | The nine implementation types, named after Conventional Commit types except `bug`, which matches the `fix` commit type (`feat`, `bug`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`), and the extra issue fields each requires. |
 | `contracts.issues.non-implementation` | `investigation` and `question`: request findings or an answer, not a coding assignment. |
 | `delegation.types` | Which implementation types can start automatically when all other checks pass. Remove a type here to require a maintainer's decision without losing its classification. |
 
-For an extra tag such as `performance`, use an ordinary GitHub label alongside the work type. That does not change routing. For a **new work type** with different required fields or routing, the [v1 schema](../factory/factory.schema.json) must support it first. Deploy compatible schema support before using the name in policy. Update the [triage instructions](../.github/workflows/issue-triage.md), the [label description](../.github/scripts/labels.cjs), authoring guidance and workflow tests together. Add an [issue form](../.github/ISSUE_TEMPLATE) if people should be able to select it in GitHub. Include the type in `delegation.types` only if automatic implementation is intended.
+Pull requests reuse the same labels: the auto-label workflow copies the type and `ui` labels from the single issue a PR closes, otherwise it uses the PR title's Conventional prefix. It never replaces an existing type label, and a title edit is relabeled on the next push. `ui` is an area label that triage adds for user-facing changes; it does not change routing. For an extra tag such as `security`, use an ordinary GitHub label alongside the work type. That does not change routing either. For a **new work type** with different required fields or routing, the [v1 schema](../factory/factory.schema.json) must support it first. Deploy compatible schema support before using the name in policy. Update the [triage instructions](../.github/workflows/issue-triage.md), the [label description](../.github/scripts/labels.cjs), authoring guidance and workflow tests together. Add an [issue form](../.github/ISSUE_TEMPLATE) if people should be able to select it in GitHub. Include the type in `delegation.types` only if automatic implementation is intended.
 
 ## Changing the factory
 
@@ -155,10 +158,10 @@ criteria** and these additional fields:
 
 | Form | Classification label | Additional fields |
 | --- | --- | --- |
-| Feature | `enhancement` | Problem |
+| Feature | `feat` | Problem |
 | Bug | `bug` | Steps to reproduce, Actual behavior |
-| Documentation | `documentation` | Problem, Audience |
-| Engineering task | `engineering` | Problem, Behavior to preserve |
+| Documentation | `docs` | Problem, Audience |
+| Engineering task | The **Kind** chosen: `refactor`, `perf`, `test`, `build`, `ci` or `chore` | Problem; Behavior to preserve except for `test`; `perf` also needs Current measurement |
 | Investigation | `investigation` | Questions, Constraints and Expected findings **instead of** an implementation contract |
 
 Use a separate implementation issue for any resulting change. Investigations

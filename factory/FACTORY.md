@@ -10,7 +10,7 @@ intake:
   conversational-clarification: true
 delegation:
   trusted-authors: [write, maintain, admin]
-  types: [bug, documentation, enhancement, engineering]
+  types: [feat, bug, docs, refactor, perf, test, build, ci, chore]
   complexity: [small, medium]
   risk: [low, medium]
   require-human-approval:
@@ -32,15 +32,20 @@ contracts:
     non-implementation: [investigation, question]
     required: [Expected outcome, Scope, Acceptance criteria]
     types:
+      feat: [Problem]
       bug: [Steps to reproduce, Actual behavior]
-      documentation: [Problem, Audience]
-      enhancement: [Problem]
-      engineering: [Problem, Behavior to preserve]
+      docs: [Problem, Audience]
+      refactor: [Problem, Behavior to preserve]
+      perf: [Problem, Current measurement, Behavior to preserve]
+      test: [Problem]
+      build: [Problem, Behavior to preserve]
+      ci: [Problem, Behavior to preserve]
+      chore: [Problem, Behavior to preserve]
   pull-requests:
     required: [Summary, Verification]
 conventions:
   branches:
-    allowed-prefixes: [feat, fix, docs, test, refactor, chore, ci, sample, copilot]
+    allowed-prefixes: [feat, fix, docs, test, refactor, perf, build, chore, ci, sample, copilot]
   commits:
     conventional: true
   pull-requests:
@@ -97,7 +102,7 @@ remediation:
 | `intake.auto-classify` | `true` / `false` | Triage adds a work-type label when confident and no type is present. It doesn't overwrite a person's choice. When off, an implementation type must already be supplied, for example by an issue form, for automatic authorization. |
 | `intake.conversational-clarification` | `true` / `false` | With auto-triage on, the issue author's reply on a clarification request can trigger another assessment. Put the agreed answer **in the issue body**; a reply cannot authorize coding. |
 
-**A type label describes the work; a lifecycle label tells you whose turn it is.** `bug` plus `needs-info` means “this is a bug; the author needs to act,” not “assign Copilot.”
+**A type label describes the work; a lifecycle label tells you whose turn it is.** `bug` plus `needs-info` means “this is a bug fix; the author needs to act,” not “assign Copilot.”
 
 | Field | Configured label above | Who acts next |
 | --- | --- | --- |
@@ -115,7 +120,7 @@ To rename a lifecycle label, change its **value**, not the field name. Label nam
 | Field | Allowed values | Effect on assignment |
 | --- | --- | --- |
 | `delegation.trusted-authors` | Any subset of `write`, `maintain`, `admin` | GitHub repository **roles of human issue authors**, not usernames. For example, `[maintain, admin]` excludes authors who have only write access from automatic authorization. |
-| `delegation.types` | Any subset of `bug`, `documentation`, `enhancement`, `engineering` | Which implementation types may start automatically. Remove `bug` here to require a maintainer for bugs; valid bug reports can still be filed and triaged. |
+| `delegation.types` | Any subset of `feat`, `bug`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` | Which implementation types may start automatically. Remove `bug` here to require a maintainer for bug fixes; valid bug reports can still be filed and triaged. Protected topics such as `factory` and `infrastructure` still apply to `build` and `ci` work. |
 | `delegation.complexity` | Any subset of `small`, `medium` | How large a task may be for automatic assignment. `[small]` excludes medium work even in autonomous mode. Triage can report `large` and request planning; `large` is not a valid policy value here. |
 | `delegation.risk` | Any subset of `low`, `medium` | How much risk is eligible. `[low]` requires a decision for medium-risk work. `high` and `unknown` can be assessment results, not permissions you can add to this list. |
 | `delegation.require-human-approval` | All eight protected topics below, plus optional additional names using the label-name format above | A match blocks automatic authorization **even if every other condition passes**. These are topics, not file globs. Triage considers the affected areas, issue labels and issue wording. |
@@ -131,11 +136,11 @@ The **contract** is what the agent must deliver and what the independent accepta
 | Field | Allowed values | Meaning |
 | --- | --- | --- |
 | `contracts.issues.required` | Any subset of `Expected outcome`, `Scope`, `Acceptance criteria`, `Context` that includes `Acceptance criteria` | Headings shared by implementation issues. Describe the observable result, boundaries and exclusions. Give each criterion a distinct checkbox such as `- [ ] AC1: Sorting preserves the selected row.` |
-| `contracts.issues.types` | Exactly four keys: `bug`, `documentation`, `enhancement`, `engineering` | Each key lists the extra headings for that type. Choose from `Problem`, `Steps to reproduce`, `Actual behavior`, `Audience`, `Behavior to preserve`. An empty list adds no headings beyond the shared ones. Before authorization the issue needs exactly one implementation type. |
+| `contracts.issues.types` | Exactly nine keys: `feat`, `bug`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` | Each key lists the extra headings for that type. Choose from `Problem`, `Steps to reproduce`, `Actual behavior`, `Audience`, `Behavior to preserve`, `Current measurement`. An empty list adds no headings beyond the shared ones. Before authorization the issue needs exactly one implementation type. |
 | `contracts.issues.non-implementation` | Both `investigation` and `question` | Research or an answer, not an implementation assignment. Version 1 accepts no other names here; older policies that omit the field use the same pair. |
 | `contracts.pull-requests.required` | `[Summary]` or both `Summary` and `Verification` | Required sections in the implementation PR description. Explain what changed and why under `Summary` (at least 20 characters). Under `Verification`, record checks and results or say what was not verified. Dropping that heading does not disable testing or acceptance. |
 
-With the YAML above, a **bug** adds reproduction steps and actual behavior; **documentation** adds the problem and audience; an **enhancement** adds the problem; **engineering** adds the problem and the behavior to preserve. To require more detail for bugs, change `contracts.issues.types.bug`. To change whether bugs may start automatically, change `delegation.types` instead. A new tag needs no policy change; a [new work type](../docs/intent-to-acceptance.md#issue-work-types) requires framework support.
+The types match Conventional Commit prefixes, except that `bug` matches `fix`, so an issue and its PR share one work-type label. With the YAML above, **bug** adds reproduction steps and actual behavior; **docs** adds the problem and audience; **feat** and **test** add the problem; **perf** adds the problem, the current measurement and the behavior to preserve; **refactor**, **build**, **ci** and **chore** add the problem and the behavior to preserve. To require more detail for bug fixes, change `contracts.issues.types.bug`. To change whether bug fixes may start automatically, change `delegation.types` instead. A new tag needs no policy change; a [new work type](../docs/intent-to-acceptance.md#issue-work-types) requires framework support.
 
 ## How should branches, commits and PRs be written?
 

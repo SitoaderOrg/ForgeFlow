@@ -50,7 +50,7 @@ function intake(dependencies = []) {
     number: 12,
     title: 'Pause the game',
     state: 'open',
-    labels: [label, { name: 'enhancement' }],
+    labels: [label, { name: 'feat' }],
     assignees: [{ login: 'dev' }],
     body
   };
@@ -118,7 +118,7 @@ describe('repository readiness', () => {
 });
 
 const assessment = {
-  type: 'enhancement',
+  type: 'feat',
   app: 'demo',
   areas: ['gameplay'],
   priority: 'P3',
@@ -271,8 +271,8 @@ ${body}`;
   );
 
   it.each([
-    ['documentation', 'Audience', 'Players learning the controls'],
-    ['engineering', 'Behavior to preserve', 'Scoring stays unchanged']
+    ['docs', 'Audience', 'Players learning the controls'],
+    ['refactor', 'Behavior to preserve', 'Scoring stays unchanged']
   ])(
     'requires %s details even when AI reports ready',
     async (type, field, value) => {
@@ -308,7 +308,7 @@ ${body}`;
     const config = structuredClone(policy);
     config.intake['auto-classify'] = false;
     expect(triage.decision(issue, assessment, config).next).toBe('approval');
-    issue.labels.push({ name: 'enhancement' });
+    issue.labels.push({ name: 'feat' });
     expect(triage.decision(issue, assessment, config).next).toBe('automatic');
     issue.labels.push({ name: 'investigation' });
     expect(triage.decision(issue, assessment, config).next).toBe('stop');
@@ -320,13 +320,13 @@ ${body}`;
     env.issue.body +=
       '\n## Steps to reproduce\nPause during play.\n## Actual behavior\nThe clock continues.';
     await triage.route(env);
-    await env.publish({ type: 'documentation' });
+    await env.publish({ type: 'docs' });
     expect(env.issue.labels.map((l) => l.name)).toEqual([
       'bug',
       'needs-approval'
     ]);
     expect(env.github.comments(12)[0]).toContain(
-      '**Assessed work type:** `documentation`'
+      '**Assessed work type:** `docs`'
     );
     expect(env.github.comments(12)[0]).toContain('**Next:** Maintainer:');
     expect(env.github.comments(12)[0]).toContain(
@@ -341,7 +341,7 @@ ${body}`;
   it('clarifies an incomplete typed form without AI and reuses its comment after an edit', async () => {
     const env = request();
     const { issue, github, context } = env;
-    issue.labels.push({ name: 'engineering' });
+    issue.labels.push({ name: 'refactor' });
     await triage.route(env);
     await triage.route(env);
     expect(github.state.dispatches).toEqual([]);
@@ -354,11 +354,28 @@ ${body}`;
     });
     issue.body += '\n## Behavior to preserve\nKeep scoring unchanged.';
     await triage.route(env);
-    await env.publish({ type: 'engineering' });
+    await env.publish({ type: 'refactor' });
     expect(github.comments(12)).toHaveLength(2);
     expect(github.comments(12)[0]).not.toContain('Complete these sections');
     expect(contract.blockers(issue)).toEqual([]);
     expect(contract.isReady(issue)).toBe(true);
+  });
+
+  it('labels the engineering form Kind and requires a perf measurement without AI', async () => {
+    const env = request();
+    env.issue.body = `${env.issue.body}\n### Kind\nperf\n### Behavior to preserve\nScoring.`;
+    await triage.route(env);
+    expect(env.issue.labels.map((l) => l.name)).toEqual(['perf', 'needs-info']);
+    expect(env.github.comments(12)[0]).toContain('Current measurement');
+    expect(env.github.state.dispatches).toEqual([]);
+  });
+
+  it('adds a descriptive ui label without blocking authorization', async () => {
+    const env = request();
+    await triage.route(env);
+    await env.publish({ areas: ['ui', 'gameplay'] });
+    expect(env.issue.labels.map((l) => l.name)).toContain('ui');
+    expect(contract.isReady(env.issue)).toBe(true);
   });
 
   it.each(['duplicate', 'invalid', 'wontfix'])(
@@ -415,7 +432,7 @@ ${body}`;
       'issue-triage.lock.yml',
       assignment
     ]);
-    expect(issue.labels).toEqual([{ name: 'enhancement' }, label]);
+    expect(issue.labels).toEqual([{ name: 'feat' }, label]);
     expect(github.comments(12)[1]).toContain(policy.hash);
     const resume = {
       ...env,
@@ -568,24 +585,20 @@ ${body}`;
 describe('ready-for-agent handoff', () => {
   it.each([
     [['bug'], body, 'Steps to reproduce, Actual behavior'],
+    [['feat'], body.replace('The clock stops.', 'TODO'), 'Acceptance criteria'],
     [
-      ['enhancement'],
-      body.replace('The clock stops.', 'TODO'),
-      'Acceptance criteria'
-    ],
-    [
-      ['enhancement'],
+      ['feat'],
       body.replace('The user can pause.', '<!-- hidden -->'),
       'Expected outcome'
     ],
     [
-      ['engineering'],
+      ['refactor'],
       `${body}\n\`\`\`\n## Behavior to preserve\nClock\n\`\`\``,
       'Behavior to preserve'
     ],
-    [['documentation'], `${body}\n## Audience\nTBD`, 'Audience'],
-    [['enhancement'], `${body}\n## Scope\nExtra work`, 'Scope'],
-    [['enhancement', 'bug'], body, 'conflicting classification'],
+    [['docs'], `${body}\n## Audience\nTBD`, 'Audience'],
+    [['feat'], `${body}\n## Scope\nExtra work`, 'Scope'],
+    [['feat', 'bug'], body, 'conflicting classification'],
     [['investigation'], body, 'implementation label'],
     [[], body, 'implementation label']
   ])('blocks invalid manual approval: %j (%#)', async (types, text, reason) => {
@@ -603,7 +616,7 @@ describe('ready-for-agent handoff', () => {
     env.issue.body += '\n## Audience\nPlayers';
     env.context.payload.issue = structuredClone(env.issue);
     await contract.approve(env);
-    env.issue.labels[1].name = 'documentation';
+    env.issue.labels[1].name = 'docs';
     await expect(
       contract.assign({
         ...env,
@@ -1258,7 +1271,7 @@ describe('independent acceptance', () => {
       expect(github.comments(12)[0]).toContain('gate/security');
       expect(spoof.body).not.toContain('ForgeFlow delivery');
       const changed = {
-        name: action === 'labeled' ? 'investigation' : 'enhancement'
+        name: action === 'labeled' ? 'investigation' : 'feat'
       };
       if (action === 'edited') issue.title = 'Change the requested behavior';
       if (action === 'labeled') issue.labels.push(changed);

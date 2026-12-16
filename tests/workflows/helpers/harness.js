@@ -29,7 +29,7 @@ factory: { name: Example, autonomy: autonomous }
 intake: { auto-triage: true, auto-classify: true, conversational-clarification: true }
 delegation:
   trusted-authors: [write, maintain, admin]
-  types: [bug, documentation, enhancement, engineering]
+  types: [feat, bug, docs, refactor, perf, test, build, ci, chore]
   complexity: [small, medium]
   risk: [low, medium]
   require-human-approval:
@@ -47,10 +47,15 @@ contracts:
     non-implementation: [investigation, question]
     required: [Expected outcome, Scope, Acceptance criteria]
     types:
+      feat: [Problem]
       bug: [Steps to reproduce, Actual behavior]
-      documentation: [Problem, Audience]
-      enhancement: [Problem]
-      engineering: [Problem, Behavior to preserve]
+      docs: [Problem, Audience]
+      refactor: [Problem, Behavior to preserve]
+      perf: [Problem, Current measurement, Behavior to preserve]
+      test: [Problem]
+      build: [Problem, Behavior to preserve]
+      ci: [Problem, Behavior to preserve]
+      chore: [Problem, Behavior to preserve]
   pull-requests:
     required: [Summary, Verification]
 conventions:

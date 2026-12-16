@@ -40,7 +40,7 @@ async function route({ github, context, core }) {
   const reply = context.eventName === 'issue_comment' && intake['conversational-clarification'] &&
     has(issue, labels.clarification) && sender.login === issue.user.login;
   if (action !== 'opened' && !(action === 'edited' && (changes?.body || changes?.title)) && !reply) return [];
-  const { data: current } = await github.rest.issues.get({ ...context.repo, issue_number: issue.number });
+  let { data: current } = await github.rest.issues.get({ ...context.repo, issue_number: issue.number });
   if (current.state !== 'open' || contract.isReady(current) || contract.digest(current) !== contract.digest(issue)) return [];
   const graph = await contract.relationships({ github, context, issue: current });
   if (graph.subIssuesSummary.total || graph.closedByPullRequestsReferences.nodes.length || current.assignees.length) return [];
@@ -49,6 +49,12 @@ async function route({ github, context, core }) {
     const { write } = await triageComment({ github, context, issue: current });
     await write(`**No new implementation**\n\n**Why:** The issue is marked \`${disposition}\`.\n\n**Next:** Follow the existing disposition; ForgeFlow will not start a new assignment.`);
     return [];
+  }
+  // The engineering form asks for a Kind instead of carrying a static type label.
+  const kind = sections(current.body, { issue: true }).field('Kind').toLowerCase();
+  if (!contract.classification(current).length && Object.hasOwn(policy.contracts.issues.types, kind)) {
+    await github.rest.issues.addLabels({ ...context.repo, issue_number: current.number, labels: [kind] });
+    ({ data: current } = await github.rest.issues.get({ ...context.repo, issue_number: issue.number }));
   }
   // Unknown types need classification; replies can ask for help with incomplete drafts.
   const [type, conflict] = contract.classification(current);
@@ -218,6 +224,7 @@ async function publish({ github, context, core, result }) {
     add.push(report.type);
     classified.push(report.type);
   }
+  if (report.areas.includes('ui') && !has(issue, 'ui')) add.push('ui');
   if (labels[next] && !has(issue, labels[next])) add.push(labels[next]);
   if (add.length) await github.rest.issues.addLabels({ ...params, labels: add });
   const summary = report.summary.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')

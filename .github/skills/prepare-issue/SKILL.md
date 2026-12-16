@@ -4,8 +4,9 @@ description: Draft an observable, bounded implementation contract from confirmed
 ---
 
 Read the target default branch's `factory/FACTORY.md` and matching `.github/ISSUE_TEMPLATE/`
-form: `feature.yml` for enhancements, `bug.yml`, `documentation.yml`,
-`engineering.yml` for maintenance or `investigation.yml` for research.
+form: `feature.yml` (`feat`), `bug.yml` (`bug`), `documentation.yml` (`docs`),
+`engineering.yml` for `refactor`, `perf`, `test`, `build`, `ci` or `chore`
+(select it under Kind) or `investigation.yml` for research.
 Return the proposed title, form label and body. Do not publish or apply labels.
 Preserve useful details and flag conflicting classifications when refining.
 

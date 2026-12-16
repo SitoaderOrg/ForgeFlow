@@ -1,5 +1,6 @@
 const { policy } = require('./factory.cjs');
 const { sections } = require('./sections.cjs');
+const { links } = require('./delivery.cjs');
 const conventional = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9_.-]+\))?: \S/;
 const prefixes = list => list.map(p => `${p}/`).join(', ');
 
@@ -82,4 +83,28 @@ async function preflight(args) {
   return { errors, titlePass: !rules['conventional-title'] || conventional.test(pr.title.trim()) };
 }
 
-module.exports = { instructions, preflight, validBranch };
+// Descriptive only: give a PR the work type of the issue it closes, else of its title.
+// Never replaces a type someone already chose.
+async function labelWorkType({ github, context, core, pr }) {
+  try {
+    const kinds = Object.keys(policy.contracts.issues.types);
+    const names = list => list.map(l => l.name.toLowerCase());
+    const present = names(pr.labels);
+    const { local } = await links({ github, context, pr });
+    let inherited = [];
+    if (local.length === 1) {
+      const { data: issue } = await github.rest.issues.get({ ...context.repo, issue_number: local[0].number });
+      inherited = names(issue.labels);
+    }
+    const issueTypes = inherited.filter(name => kinds.includes(name));
+    const titleType = conventional.exec(pr.title.trim())?.[1]?.replace(/^fix$/, 'bug');
+    const type = issueTypes.length === 1 ? issueTypes[0] : kinds.includes(titleType) ? titleType : null;
+    const add = [!present.some(name => kinds.includes(name)) && type, inherited.includes('ui') && 'ui']
+      .filter(name => name && !present.includes(name));
+    if (add.length) await github.rest.issues.addLabels({ ...context.repo, issue_number: pr.number, labels: add });
+  } catch (error) {
+    core.warning(`Could not label the work type of PR #${pr.number}: ${error.message}`);
+  }
+}
+
+module.exports = { instructions, preflight, validBranch, labelWorkType };

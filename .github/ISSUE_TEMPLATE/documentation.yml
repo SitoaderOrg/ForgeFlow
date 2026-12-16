@@ -1,6 +1,6 @@
 name: Documentation
 description: Correct or explain something for a specific audience.
-labels: [documentation]
+labels: [docs]
 body:
   - type: textarea
     id: problem

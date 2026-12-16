@@ -29,10 +29,15 @@ const allResults = [...GATES.flatMap(gate => outcomes(gate.id)), ...lateResults]
 
 const blue = '1D76DB', green = '0E8A16', red = 'D73A4A', orange = 'D97706', purple = '8250DF';
 const descriptions = {
+  feat: 'New or improved capability',
   bug: 'Unexpected behavior with reproduction steps',
-  documentation: 'Documentation request or PR touching documentation',
-  engineering: 'Maintenance, refactoring, performance or tests',
-  enhancement: 'New or improved capability',
+  docs: 'Documentation-only change',
+  refactor: 'Restructure code without changing behavior',
+  perf: 'Measurable speed or resource improvement',
+  test: 'Add or fix tests',
+  build: 'Dependencies or build tooling',
+  ci: 'Workflows and automation',
+  chore: 'Other maintenance',
   investigation: 'Research or a decision, not implementation',
   question: 'A request for information, not implementation'
 };
@@ -44,8 +49,10 @@ function catalog() {
     [policy.labels.planning, orange, 'Resolve a design decision or split the work'],
     [policy.labels.approval, orange, 'Waiting for a maintainer decision'],
     [policy.labels.authorized, green, 'Implementation authorization requested; check the current approval record'],
+    ['ui', blue, 'User interface or user experience'],
     ['agentic-workflows', blue, 'Changes to ForgeFlow workflows, scripts or tests'],
     ['dependencies', blue, 'Dependency manifest or lockfile changes'],
+    ['docs-changed', blue, 'PR changes Markdown files'],
     ['javascript', blue, 'JavaScript or TypeScript application changes'],
     ['human-review-needed', orange, 'Requires a human review before merging'],
     ...stages.flatMap(({ id, name }) => [

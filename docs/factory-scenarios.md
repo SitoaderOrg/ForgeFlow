@@ -48,7 +48,7 @@ evidence **unverified**, not passed.
 | --- | --- | --- | --- |
 | T01 | Submit complete trusted work under assisted, selective and autonomous policies | Assisted waits; selective allows only small/low; autonomous allows explicitly listed medium work. | `implementation` |
 | T02 | Keep the bounded contract and P3 constant; vary severity and component precision, then add a protected responsibility | Unknown descriptive values alone do not block. SEV1/2, P1, protected changes and unknown change risk still require a maintainer. | `implementation` |
-| T03 | Set a form `bug` label but return a documentation assessment | Preserve the existing label, require approval and do not assign. | `implementation` |
+| T03 | Set a form `bug` label but return a `docs` assessment | Preserve the existing label, require approval and do not assign. | `implementation` |
 | T04 | Submit a question, duplicate, tracking parent, assigned issue or issue with an open implementation | No second implementation. Large work instead needs planning. | `implementation` |
 | T05 | Omit a type-specific field or outcome, repeat an ID, mix untracked criteria or put the checklist in a code sample | Neither automatic nor manual approval accepts an incomplete or example-only contract. | `implementation` |
 | T06 | Reply to clarification as an outsider, then as the author; finally edit the body | A reply alone cannot authorize. A complete author edit can clear the factory's blocker, not a maintainer's decision. | `implementation` |

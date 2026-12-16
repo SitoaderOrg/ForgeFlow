@@ -63,6 +63,16 @@ jobs:
       - if: ${{ !cancelled() && steps.pr.outputs.number }}
         id: install
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Label work type
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        with:
+          script: |
+            const { labelWorkType } = require('./.github/scripts/conventions.cjs');
+            const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: Number(process.env.PR_NUMBER) });
+            await labelWorkType({ github, context, core, pr });
       - name: Check framework-only scope
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         uses: actions/github-script@v7

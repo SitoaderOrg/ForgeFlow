@@ -8,7 +8,7 @@ ForgeFlow turns product intent into a GitHub issue, hands approved work to the n
 
 Use `/forge` to turn a request into an issue, or open one with a [GitHub issue form](.github/ISSUE_TEMPLATE). Describe the outcome, scope and how to tell it worked. ForgeFlow triages eligible issues automatically. Read **Next** in the issue comment to see whose turn it is.
 
-**Work type** describes the request. For example, `bug` means something is broken; it does **not** assign Copilot. The **next-step label** tells you what to do:
+**Work type** describes the request with a label shared by issues and pull requests. For example, `bug` means something is broken; it does **not** assign Copilot. The **next-step label** tells you what to do:
 
 | Label | Next step |
 | --- | --- |

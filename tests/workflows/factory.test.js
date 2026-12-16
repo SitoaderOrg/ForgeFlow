@@ -68,7 +68,10 @@ describe('factory definition', () => {
   it('uses the same configured prefixes in assignment and branch validation', () => {
     const config = parseFactory(
       scenarioDefinition
-        .replace('feat, fix', 'feature, repair')
+        .replace(
+          'allowed-prefixes: [feat, fix',
+          'allowed-prefixes: [feature, repair'
+        )
         .replace('sample, copilot]', 'sample, robot]')
     );
     const { branches } = config.conventions;
@@ -112,7 +115,7 @@ describe('factory definition', () => {
     ['autonomy: autonomous', 'autonomy: unchecked'],
     ['auto-classify: true', 'auto-classify: "false"'],
     ['needs-info', 'needs-planning'],
-    ['ready-for-agent', 'documentation'],
+    ['ready-for-agent', 'docs'],
     ['ready-for-agent', 'review-completed'],
     ['sample, copilot]', 'sample, fix]'],
     ['sample, copilot]', 'sample, a.*]'],
@@ -121,7 +124,7 @@ describe('factory definition', () => {
     ['max-attempts: 1', 'max-attempts: 0'],
     ['preferred-lines: 200', 'preferred-lines: 400'],
     ['risk: [low, medium]', 'risk: [high]'],
-    ['types: [bug', 'types: [investigation'],
+    ['types: [feat', 'types: [investigation'],
     ['[investigation, question]', '[investigation, bug]'],
     ['[investigation, question]', '[question]'],
     ['Scope, Acceptance criteria', 'Scope'],
