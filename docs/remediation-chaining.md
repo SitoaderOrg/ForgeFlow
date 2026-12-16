@@ -186,7 +186,7 @@ from the findings, never by adding a result label.
   gate result for a commit that is no longer the PR head never changes the `<id>-passed` labels.
   A pipeline run whose commit is no longer the PR head (e.g. a queued dispatch) checks nothing:
   it skips, and a dispatched run re-dispatches itself on the new head.
-- **Metadata repairs**: a verdict cannot reuse green Metadata and Docs results for
+- **Title and body edits**: a verdict cannot reuse green Metadata and Docs results for
   a different branch, title or body. When those stale results are the only failures,
   the verdict re-checks them and stays pending instead of failing, so an agent's
   title or body edit after the gates ran is not reported as a failure.

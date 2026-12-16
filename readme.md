@@ -31,10 +31,37 @@ After assignment, Copilot opens a pull request. Engineering checks, code review,
 4. **Automated Testing & Coverage**: Runs supported app test suites. Test selection and coverage enforcement depend on the runner; the configured coverage target defaults to 80%.
 5. **Documentation drift**: Checks whether each affected app's guides still describe its actual behavior.
 6. **Repair and recheck**: The [relay](docs/remediation-chaining.md) merges only eligible, in-scope repairs into the feature branch. Targeted checks save time during repairs, but `pr-quality` requires all five checks on the same commit.
-7. **Copilot review**: Review the current head. One automatic repair round per PR addresses comments in a single stacked PR.
+7. **Copilot review**: Review the current head. Each automatic fix round (`remediation.review-rounds`, default 2) addresses all open comments in one stacked PR, and Copilot reviews the result again; comments after the last round are left to the author.
 8. **Acceptance**: `gate/acceptance` verifies approved criteria, scope, maintainability and the review guide. A demonstrated mismatch can trigger one correction request on a Copilot PR.
 9. **[Final security](docs/security.md)**: CodeQL and Dependency Review run in parallel. GitHub supplies the native PR comparison. A security fix restarts engineering, review, acceptance and security on the new commit.
 10. **Human approval**: A maintainer reviews the evidence and merges the parent PR.
+
+```mermaid
+flowchart TD
+    PR([PR into main changing apps/]) --> Autofix[Lint autofix]
+    Autofix --> Gates
+    subgraph Gates [Engineering gates in parallel]
+        Meta[Metadata: issue link and size]
+        Lint[Lint and format]
+        Build[Build]
+        Tests[Tests and coverage]
+        Docs[Docs drift]
+    end
+    Meta & Build -->|failed| Author([Author fixes and pushes])
+    Lint & Tests & Docs -->|failed| Fixers[Fix agent per failed gate, stacked PR]
+    Fixers --> Relay[Relay merges in-scope fixes and re-checks]
+    Gates & Relay --> Verdict{pr-quality: all green on one commit?}
+    Verdict -->|yes| Review[Copilot review]
+    Review -->|comments and a round left| ReviewFix[Fix: review comments, stacked PR]
+    ReviewFix --> Relay
+    Review -->|no comments or rounds used up| Acceptance[Acceptance against the issue criteria]
+    Acceptance -->|mismatch on a Copilot PR| Correction[One correction request to Copilot]
+    Correction -->|new push| PR
+    Acceptance -->|passed or not applicable| Security[Final security: CodeQL and Dependency Review]
+    Security -->|alerts| SecFix[CodeQL or dependency fixer, stacked PR]
+    SecFix --> Relay
+    Security -->|passed| Merge([Human approval and merge])
+```
 
 ### What to review
 
@@ -108,7 +135,7 @@ Workflow files and names share a role prefix, so the Actions sidebar groups them
 - **Scan: CodeQL (`scan-codeql.yml`)**: The repository's only CodeQL configuration (GitHub's default setup stays disabled). Analyzes the PR head for the security gate and uploads the results to the PR; also scans `main` on push and weekly.
 - **Gate: Docs drift (`gate-docs.yml`)**: Checks the PR diff against each affected app's guides. Only a specific documentation mismatch triggers a docs repair; unavailable evidence blocks the gate without a repair. See [Docs gate outcomes](docs/docs-drift.md).
 - **PR scope / Auto Label**: `pr-scope.yml` signals updates targeting `main` without a checkout or token permissions. `auto-label.yml` runs on the default branch, verifies the current PR, adds path labels without removing manual labels, and reports application checks as not applicable only for verified framework-only work without an implementation contract.
-- **Review: request (`review-request.yml`)**: Requests review when engineering passes on a new head, hands the first review's comments to the fixer and posts a consolidated summary.
+- **Review: request (`review-request.yml`)**: Requests review when engineering passes on a new head (including a confirmation review after each merged review fix), hands the comments to the fixer while a round is left and posts a consolidated summary.
 - **Review: Copilot intake (`review-intake.yml`)**: When Copilot submits a review, hands all of its open comments to the review-comments fixer in one batch (see [Copilot review comments](docs/remediation-chaining.md#copilot-review-comments)).
 - **Relay: merge stacked fixes (`relay.yml`)**: Consolidates eligible repairs on the feature branch. The last repair and any review or security fix restart the full pipeline. A conflicting repair may be regenerated once.
 - **Verdict & watchdog (`verdict.yml`)**: Recomputes `pr-quality` after a gate recheck. Its hourly sweep also checks for missed dependency completions, stalled handoffs and stale acceptance.
