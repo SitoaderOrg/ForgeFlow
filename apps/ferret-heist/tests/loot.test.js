@@ -6,7 +6,7 @@ describe('Loot System', () => {
     const sock = new Loot('l1', 'sock', 200, 300);
     expect(sock.id).toBe('l1');
     expect(sock.type).toBe('sock');
-    expect(sock.points).toBe(15);
+    expect(sock.points).toBe(20);
     expect(sock.isCarried).toBe(false);
     expect(sock.isStashed).toBe(false);
   });

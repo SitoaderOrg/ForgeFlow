@@ -15,6 +15,8 @@ describe('Couch Stash Management', () => {
     const sock = new Loot('1', 'sock', 100, 100);
     const earned1 = stash.deposit(sock);
 
+    expect(earned1).toBe(20);
+    expect(stash.totalScore).toBe(20);
     expect(earned1).toBe(sock.points);
     expect(stash.stashedItems.length).toBe(1);
     expect(sock.isStashed).toBe(true);
