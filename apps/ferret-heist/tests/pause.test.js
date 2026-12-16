@@ -8,11 +8,13 @@ describe('pause controls', () => {
   let frame;
   let engine;
 
-  const key = (type, code, repeat = false) => {
+  const key = (type, code, repeat = false, keyValue) => {
     const event = new Event(type);
-    Object.assign(event, { code, repeat });
+    Object.assign(event, { code, repeat, key: keyValue ?? code });
     windowTarget.dispatchEvent(event);
   };
+
+  const pressP = (repeat = false) => key('keydown', 'KeyP', repeat, 'p');
 
   beforeEach(async () => {
     vi.resetModules();
@@ -27,10 +29,20 @@ describe('pause controls', () => {
         'btn-dance',
         'btn-pause',
         'btn-restart'
-      ].map((id) => [id, new EventTarget()])
+      ].map((id) => {
+        const el = new EventTarget();
+        el.setAttribute = (name, value) => {
+          el.attributes = el.attributes || {};
+          el.attributes[name] = value;
+        };
+        return [id, el];
+      })
     );
+    const statusEl = { textContent: '' };
     vi.stubGlobal('window', windowTarget);
-    vi.stubGlobal('document', { getElementById: (id) => buttons[id] });
+    vi.stubGlobal('document', {
+      getElementById: (id) => (id === 'game-status' ? statusEl : buttons[id])
+    });
     vi.stubGlobal('requestAnimationFrame', (callback) => {
       frame = callback;
     });
@@ -68,8 +80,8 @@ describe('pause controls', () => {
       timer: engine.messageTimer
     });
 
-    key('keydown', 'KeyP');
-    key('keydown', 'KeyP', true);
+    pressP();
+    pressP(true);
     key('keydown', 'ArrowRight');
     buttons['btn-up'].dispatchEvent(
       new Event('mousedown', { cancelable: true })
@@ -88,7 +100,7 @@ describe('pause controls', () => {
 
     key('keyup', 'ArrowRight');
     buttons['btn-up'].dispatchEvent(new Event('mouseup', { cancelable: true }));
-    key('keydown', 'KeyP');
+    pressP();
     expect(engine.state).toBe(GAME_STATES.PLAYING);
     expect(engine.messageTimer).toBe(20);
     frame(performance.now() + 200);
@@ -111,7 +123,7 @@ describe('pause controls', () => {
       engine.state = state;
       buttons['btn-pause'].dispatchEvent(new Event('click'));
       expect(engine.state).toBe(state);
-      key('keydown', 'KeyP');
+      pressP();
       expect(engine.state).not.toBe(GAME_STATES.PAUSED);
     }
   );
