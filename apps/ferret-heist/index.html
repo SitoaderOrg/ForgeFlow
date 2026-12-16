@@ -50,7 +50,11 @@
           <button id="btn-dance" class="control-btn btn-dance">
             🐾 War Dance
           </button>
-          <button id="btn-pause" class="control-btn btn-secondary">
+          <button
+            id="btn-pause"
+            class="control-btn btn-secondary"
+            aria-pressed="false"
+          >
             Pause
           </button>
           <button id="btn-restart" class="control-btn btn-secondary">
@@ -58,6 +62,13 @@
           </button>
         </div>
       </div>
+
+      <p
+        id="game-status"
+        class="visually-hidden"
+        role="status"
+        aria-live="polite"
+      ></p>
     </div>
 
     <script type="module" src="./src/main.js"></script>
