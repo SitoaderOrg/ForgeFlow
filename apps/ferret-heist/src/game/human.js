@@ -70,7 +70,7 @@ export class Human {
       (ferret.vx !== 0 || ferret.vy !== 0)
     ) {
       const dist = Math.hypot(ferret.x - this.x, ferret.y - this.y);
-      if (dist < 260 && this.state === HUMAN_STATES.SLEEPING) {
+      if (dist < 200 && this.state === HUMAN_STATES.SLEEPING) {
         this.alert(HUMAN_STATES.SUSPICIOUS);
       }
     }
