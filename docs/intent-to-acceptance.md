@@ -85,7 +85,7 @@ recheck existing approvals against the deployed definition.
 | `contracts.issues.non-implementation` | `investigation` and `question`: request findings or an answer, not a coding assignment. |
 | `delegation.types` | Which implementation types can start automatically when all other checks pass. Remove a type here to require a maintainer's decision without losing its classification. |
 
-Pull requests reuse the same labels: the auto-label workflow copies the type and area labels from the single issue a PR closes, otherwise it uses the PR title's Conventional prefix. It never replaces an existing type label, and a title edit is relabeled on the next push. Area labels such as `frontend`, `db` or `accessibility` say which part of the system the work touches, independent of its type. Triage picks them from the `areas` list in the [label catalog](../factory/labels.yml), and `.github/labeler.yml` adds `factory` and `dependencies` to PRs by changed path. Each project edits that list to match its architecture. Areas are descriptive, except that an area named like a protected topic in `delegation.require-human-approval`, such as `security` or `factory`, blocks automatic authorization. For a **new work type** with different required fields or routing, the [v1 schema](../factory/factory.schema.json) must support it first. Deploy compatible schema support before using the name in policy. Update the [triage instructions](../.github/workflows/issue-triage.md), the [label catalog](../factory/labels.yml), authoring guidance and workflow tests together. Add an [issue form](../.github/ISSUE_TEMPLATE) if people should be able to select it in GitHub. Include the type in `delegation.types` only if automatic implementation is intended.
+Pull requests reuse the same labels: the auto-label workflow copies the type and area labels from the single issue a PR closes, otherwise it uses the PR title's Conventional prefix. It never replaces an existing type label, and a title edit is relabeled on the next push. Area labels such as `frontend`, `db`, `security` or `factory` say which part of the system the work touches, independent of its type. Triage picks them from the `areas` list in the [label catalog](../factory/labels.yml), and `.github/labeler.yml` adds `factory` and `dependencies` to PRs by changed path. Each project edits that list to match its architecture. An area matching a topic in `delegation.require-human-approval` blocks automatic authorization; `security` and `factory` are optional topics, both configured in the active policy. For a **new work type** with different required fields or routing, the [v1 schema](../factory/factory.schema.json) must support it first. Deploy compatible schema support before using the name in policy. Update the [triage instructions](../.github/workflows/issue-triage.md), the [label catalog](../factory/labels.yml), authoring guidance and workflow tests together. Add an [issue form](../.github/ISSUE_TEMPLATE) if people should be able to select it in GitHub. Include the type in `delegation.types` only if automatic implementation is intended.
 
 ## Changing the factory
 
@@ -320,11 +320,13 @@ the exact PR SHA for an isolated reviewer. A separate trusted step re-reads
 the PR and issue and checks approval, IDs and evidence before publishing the
 report. The final three rows assess **Scope**, **Maintainability** and the
 **Review guide** for the actual diff, including automated fixes. Passing all
-numbered criteria alone is insufficient. The reviewer identifies protected
+numbered criteria alone is insufficient. The reviewer identifies configured protected
 responsibilities changed by the diff. Automatic issue approval never covers
 such changes, even if the scope row otherwise passes. A maintainer must have the
 change removed or explicitly authorize the protected scope and recheck. Missing
 evidence or a protected-scope hold does not start an automatic repair.
+Omitting an optional topic changes this scope check and intake routing, not final
+security checks or the independent review required for policy PRs.
 The publisher never executes PR code
 with the assignment token. AI assessment does not replace deterministic tests
 or human judgment.
