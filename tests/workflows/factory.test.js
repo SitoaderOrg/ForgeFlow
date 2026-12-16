@@ -166,7 +166,8 @@ describe('factory definition', () => {
         if (!optional.includes(area))
           definition = definition.replace(`    - ${area}\n`, '');
       }
-      const areas = parseFactory(definition).delegation['require-human-approval'];
+      const areas =
+        parseFactory(definition).delegation['require-human-approval'];
       for (const area of ['security', 'factory'])
         expect(areas.includes(area)).toBe(optional.includes(area));
     }
