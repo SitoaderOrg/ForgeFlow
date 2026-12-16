@@ -926,18 +926,24 @@ describe('pr-quality.cjs gate revisions', () => {
     );
     tests.description = tests.description.replace(/\.[0-9a-f]{12}\]$/, ']');
     const verdict = await quality.evaluateVerdict({ ...w, prNumber: 20 });
-    expect(verdict.state).toBe('failure');
-    expect((await recheck(w)).recheck).toEqual(['tests']);
+    expect(verdict.state).toBe('pending');
+    expect(dispatched(w.github)).toEqual(['gate-tests.yml']);
   });
 
-  it('never hands off a green verdict after an unchecked title edit on the same SHA', async () => {
+  it('re-checks instead of failing or handing off after an unchecked title edit on the same SHA', async () => {
     const w = gateWorld();
     await recordAll(w, w.pr.head.sha, w.pr, ALL_PASSED);
     w.github.pr(20).title = 'Changed after metadata passed';
     const verdict = await quality.evaluateVerdict({ ...w, prNumber: 20 });
-    expect(verdict.failed).toEqual(['Metadata', 'Docs']);
-    expect(dispatched(w.github)).toEqual([]);
-    expect(w.github.comments(20)[0]).toContain('metadata changed');
+    expect(verdict.state).toBe('pending');
+    expect(verdict.summary).toContain(
+      'Re-checking after a PR or policy change: Metadata, Docs'
+    );
+    expect(dispatched(w.github)).toEqual([
+      'gate-metadata.yml',
+      'gate-docs.yml'
+    ]);
+    expect(w.github.comments(20)).toEqual([]);
   });
 
   it('re-checks Metadata and Docs when the PR metadata changed since they ran', async () => {

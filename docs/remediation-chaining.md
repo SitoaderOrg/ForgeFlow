@@ -186,9 +186,9 @@ from the findings, never by adding a result label.
   A pipeline run whose commit is no longer the PR head (e.g. a queued dispatch) checks nothing:
   it skips, and a dispatched run re-dispatches itself on the new head.
 - **Metadata repairs**: a verdict cannot reuse green Metadata and Docs results for
-  a different branch, title or body. They are re-checked by the next relay
-  or watchdog, so a PR metadata repair is not lost when its relay run is
-  replaced in the relay's concurrency queue.
+  a different branch, title or body. When those stale results are the only failures,
+  the verdict re-checks them and stays pending instead of failing, so an agent's
+  title or body edit after the gates ran is not reported as a failure.
 - **Repair scope**: before marking a draft ready, the relay checks the live contract
   when applicable, the complete parent and repair file lists (both sides of renames),
   and the repair's author, repository and label. Only same-repository Actions repairs

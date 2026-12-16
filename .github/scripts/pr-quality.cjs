@@ -460,6 +460,8 @@ async function evaluateVerdict({ github, context, core, prNumber, reported, excl
   const waiting = names((s) => !s || s.state === 'pending');
   const failed = names((s, id) => s && (s.state === 'failure' || s.state === 'error' ||
     (s.state === 'success' && outdated(id, s, rev))));
+  // Passed on an earlier title, body or policy: re-check instead of failing.
+  const stale = GATES.filter(({ id }) => statuses[id]?.state === 'success' && outdated(id, statuses[id], rev));
   const carried = names((s) => s && s.state === 'success' && s.carriedFrom);
   const invalid = GATES.filter(({ id }) => {
     const s = statuses[id];
@@ -474,6 +476,10 @@ async function evaluateVerdict({ github, context, core, prNumber, reported, excl
   if (waiting.length) {
     state = 'pending';
     summary = `Checking: ${waiting.join(', ')}${failed.length ? `; failed: ${failed.join(', ')}` : ''}`;
+  } else if (stale.length && stale.length === failed.length) {
+    await recheckGates({ github, context, core, prNumber, branch: pr.head.ref, before: sha, sha, reason: 'a PR or policy change' });
+    state = 'pending';
+    summary = `Re-checking after a PR or policy change: ${stale.map((g) => g.name).join(', ')}`;
   } else if (failed.length) {
     repairing = await remediationInProgress({ github, context, branch: pr.head.ref, excludeRunIds: [context.runId, ...excludeRunIds] });
     state = repairing.length ? 'pending' : 'failure';
