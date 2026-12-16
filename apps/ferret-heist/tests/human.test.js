@@ -59,6 +59,21 @@ describe('Human AI & Awareness Cycle', () => {
     expect(human.state).toBe(HUMAN_STATES.SUSPICIOUS);
   });
 
+  it.each([
+    [199, 2, HUMAN_STATES.SUSPICIOUS],
+    [200, 2, HUMAN_STATES.SLEEPING],
+    [201, 2, HUMAN_STATES.SLEEPING],
+    [199, 0, HUMAN_STATES.SLEEPING]
+  ])('hears keys at %i pixels with velocity %i: %s', (distance, vx, state) => {
+    const human = new Human(0, 0);
+    const ferret = new Ferret(distance, 0);
+    ferret.pickUp(new Loot('k', 'keys', distance, 0));
+    ferret.vx = vx;
+
+    human.update(ferret, 1);
+    expect(human.state).toBe(state);
+  });
+
   it('progresses through state transitions over time', () => {
     const human = new Human(680, 140);
     const ferret = new Ferret(100, 500); // Far away
