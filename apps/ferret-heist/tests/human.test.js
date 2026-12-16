@@ -47,9 +47,10 @@ describe('Human AI & Awareness Cycle', () => {
 
   it('becomes suspicious when hearing noisy keys being carried', () => {
     const human = new Human(680, 140);
-    // Ferret is within hearing range (dist ~240px) but outside human vision angle
-    const ferret = new Ferret(550, 340);
-    const keys = new Loot('k', 'keys', 550, 340);
+    // Ferret is within hearing range (dist ~141px, under the 200px threshold)
+    // but outside the human's sleeping vision angle
+    const ferret = new Ferret(580, 240);
+    const keys = new Loot('k', 'keys', 580, 240);
     ferret.pickUp(keys);
     ferret.vx = 2; // Moving
 
