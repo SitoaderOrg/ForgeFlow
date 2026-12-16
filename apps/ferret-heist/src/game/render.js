@@ -46,7 +46,7 @@ export class GameRenderer {
     // 9. Draw HUD
     this.drawHUD(ctx, engine);
 
-    // 10. Draw Screen Overlays for Menu, Victory, Caught
+    // 10. Draw Screen Overlays for Menu, Pause, Victory, Caught
     this.drawOverlays(ctx, engine);
   }
 
@@ -461,6 +461,21 @@ export class GameRenderer {
         '👉 CLICK OR PRESS ANY KEY TO START 👈',
         CANVAS_WIDTH / 2,
         450
+      );
+      ctx.textAlign = 'left';
+    } else if (engine.state === GAME_STATES.PAUSED) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffb74d';
+      ctx.font = 'bold 40px sans-serif';
+      ctx.fillText('Paused', CANVAS_WIDTH / 2, 270);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '20px sans-serif';
+      ctx.fillText(
+        'Press P or the Pause button to resume',
+        CANVAS_WIDTH / 2,
+        320
       );
       ctx.textAlign = 'left';
     } else if (engine.state === GAME_STATES.LEVEL_CLEARED) {

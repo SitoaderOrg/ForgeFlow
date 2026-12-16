@@ -19,6 +19,11 @@ Run from this folder after `npm ci`:
 
 Linting uses the shared configs at the repository root: run `npm run lint` there.
 
+## Controls
+
+Move with Arrow keys, WASD, or the on-screen directions. Use Space or War Dance
+to dance, and press P or Pause to pause or resume a run. Restart resets the run.
+
 ## Layout
 
 - `index.html`, `style.css` — page shell and styles.

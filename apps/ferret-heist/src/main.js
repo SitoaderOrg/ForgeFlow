@@ -39,9 +39,47 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const renderer = new GameRenderer(canvas);
   const keys = {};
+  const statusEl = document.getElementById('game-status');
+  const pauseBtnEl = document.getElementById('btn-pause');
+
+  const announce = (text) => {
+    if (statusEl) statusEl.textContent = text;
+  };
+
+  const syncPauseState = () => {
+    const paused = engine.state === GAME_STATES.PAUSED;
+    if (pauseBtnEl) pauseBtnEl.setAttribute('aria-pressed', String(paused));
+  };
+
+  const announcePauseState = (state) => {
+    if (state === GAME_STATES.PAUSED) {
+      announce('Paused. Press P or activate the Pause button to resume.');
+    } else {
+      announce('Resumed.');
+    }
+    syncPauseState();
+  };
 
   // Keyboard handlers
   window.addEventListener('keydown', (e) => {
+    if (
+      e.key &&
+      e.key.toLowerCase() === 'p' &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey
+    ) {
+      if (e.repeat) return;
+      if (
+        engine.state === GAME_STATES.PLAYING ||
+        engine.state === GAME_STATES.PAUSED
+      ) {
+        engine.pause();
+        announcePauseState(engine.state);
+        return;
+      }
+    }
+
     keys[e.code] = true;
 
     if (engine.state === GAME_STATES.MENU) {
@@ -97,11 +135,28 @@ window.addEventListener('DOMContentLoaded', () => {
   bindButton('btn-right', 'ArrowRight');
   bindButton('btn-dance', 'Space');
 
+  if (pauseBtnEl) {
+    pauseBtnEl.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.stopPropagation();
+        if (e.code === 'Enter' && e.repeat) e.preventDefault();
+      }
+    });
+    pauseBtnEl.addEventListener('mousedown', (e) => {
+      if (e.button === 0) e.preventDefault();
+    });
+    pauseBtnEl.addEventListener('click', () => {
+      engine.pause();
+      announcePauseState(engine.state);
+    });
+  }
+
   const restartBtn = document.getElementById('btn-restart');
   if (restartBtn) {
     restartBtn.addEventListener('click', () => {
       sfx.init();
       engine.restart();
+      syncPauseState();
     });
   }
 

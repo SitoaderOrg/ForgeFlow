@@ -24,6 +24,7 @@
         <div class="instructions-guide">
           <p>🐾 <span>Arrow Keys / WASD</span>: Slither around</p>
           <p>⚡ <span>SPACE</span>: Weasel War Dance (Speed &amp; Chaos!)</p>
+          <p>⏸️ <span>P / Pause</span>: Pause or resume</p>
           <p>🛋️ Drag stolen items to the Couch at bottom-left</p>
         </div>
 
@@ -49,11 +50,25 @@
           <button id="btn-dance" class="control-btn btn-dance">
             🐾 War Dance
           </button>
+          <button
+            id="btn-pause"
+            class="control-btn btn-secondary"
+            aria-pressed="false"
+          >
+            Pause
+          </button>
           <button id="btn-restart" class="control-btn btn-secondary">
             🔄 Restart
           </button>
         </div>
       </div>
+
+      <p
+        id="game-status"
+        class="visually-hidden"
+        role="status"
+        aria-live="polite"
+      ></p>
     </div>
 
     <script type="module" src="./src/main.js"></script>
