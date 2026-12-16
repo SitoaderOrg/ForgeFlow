@@ -27,6 +27,21 @@ describe('Couch Stash Management', () => {
     expect(stash.totalScore).toBe(earned1 + earned2);
   });
 
+  it('does not score or count a repeated deposit of the same item', () => {
+    const stash = new Stash(3);
+    const sock = new Loot('1', 'sock', 100, 100);
+    const firstEarned = stash.deposit(sock);
+    const countAfterFirst = stash.stashedItems.length;
+    const scoreAfterFirst = stash.totalScore;
+
+    expect(firstEarned).toBe(sock.points);
+    expect(countAfterFirst).toBe(1);
+    expect(scoreAfterFirst).toBe(firstEarned);
+    expect(stash.deposit(sock)).toBe(0);
+    expect(stash.stashedItems.length).toBe(countAfterFirst);
+    expect(stash.totalScore).toBe(scoreAfterFirst);
+  });
+
   it('tracks level clear condition when target reached', () => {
     const stash = new Stash(2);
     expect(stash.isCleared()).toBe(false);
