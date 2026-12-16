@@ -1,5 +1,5 @@
 const { execFileSync } = require('node:child_process');
-const { policy, types } = require('./factory.cjs');
+const { policy, types, labelCatalog } = require('./factory.cjs');
 
 const GATES = [
   { id: 'metadata', name: 'Metadata', workflow: 'gate-metadata.yml' },
@@ -27,56 +27,28 @@ const securityResults = outcomes('security');
 const lateResults = [...reviewLabels, ...outcomes('acceptance'), ...securityResults, ...alerts];
 const allResults = [...GATES.flatMap(gate => outcomes(gate.id)), ...lateResults];
 
-const blue = '1D76DB', green = '0E8A16', red = 'D73A4A', orange = 'D97706', purple = '8250DF';
-const descriptions = {
-  feat: 'New or improved capability',
-  bug: 'Unexpected behavior with reproduction steps',
-  docs: 'Documentation-only change',
-  refactor: 'Restructure code without changing behavior',
-  perf: 'Measurable speed or resource improvement',
-  test: 'Add or fix tests',
-  build: 'Dependencies or build tooling',
-  ci: 'Workflows and automation',
-  chore: 'Other maintenance',
-  investigation: 'Research or a decision, not implementation',
-  question: 'A request for information, not implementation'
-};
-
+// Definitions live in factory/labels.yml; lifecycle names come from the policy.
 function catalog() {
+  const { lifecycle, ...groups } = labelCatalog;
   const entries = [
-    ...types.map(name => [name, blue, descriptions[name]]),
-    [policy.labels.clarification, orange, 'Update the issue body with missing requirements or answers'],
-    [policy.labels.planning, orange, 'Resolve a design decision or split the work'],
-    [policy.labels.approval, orange, 'Waiting for a maintainer decision'],
-    [policy.labels.authorized, green, 'Implementation authorization requested; check the current approval record'],
-    ['ui', blue, 'User interface or user experience'],
-    ['agentic-workflows', blue, 'Changes to ForgeFlow workflows, scripts or tests'],
-    ['dependencies', blue, 'Dependency manifest or lockfile changes'],
-    ['docs-changed', blue, 'PR changes Markdown files'],
-    ['javascript', blue, 'JavaScript or TypeScript application changes'],
-    ['human-review-needed', orange, 'Requires a human review before merging'],
-    ...stages.flatMap(({ id, name }) => [
-      [passedLabel(id), green, `${name} passed on the current PR revision`],
-      [failedLabel(id), red, `${name} failed on the current PR revision`]
-    ]),
-    [reviewLabels[0], green, 'Copilot reviewed this commit; not a human approval'],
-    [reviewLabels[1], orange, 'Copilot review needs attention or has unresolved feedback'],
-    [alerts[0], red, 'CodeQL reported findings on this PR'],
-    [alerts[1], red, 'Dependency Review reported findings on this PR'],
-    [docsExemption, blue, 'Legacy documentation decision; does not bypass the Docs gate'],
-    ...repairs.map(name => [name, purple, `Stacked ${name.split('-')[0]} repair handled by the ForgeFlow relay`]),
-    [blocked, orange, 'A stacked repair needs human intervention'],
-    [superseded, purple, 'The relay closed this stale repair and requested a recheck']
+    ...Object.entries(lifecycle).map(([role, entry]) => ({ name: policy.labels[role], ...entry })),
+    ...Object.values(groups).flat()
   ];
-  return entries.map(([name, color, description]) => ({ name, color, description }));
+  return entries.map(({ name, color, description, 'renamed-from': renamedFrom = [] }) =>
+    ({ name, color: color.toUpperCase(), description, renamedFrom }));
 }
+
+// The work-type label for a Conventional Commit type, if any.
+const workType = commit => labelCatalog.types.find(t => (t.commit ?? t.name) === commit && types.includes(t.name))?.name;
 
 function changes(installed) {
   const current = new Map(installed.map(label => [label.name.toLowerCase(), label]));
   const actions = [];
-  for (const label of catalog()) {
+  for (const { renamedFrom, ...label } of catalog()) {
     const existing = current.get(label.name);
-    if (!existing) actions.push({ action: 'create', ...label });
+    const previous = !existing && renamedFrom.map(name => current.get(name.toLowerCase())).find(Boolean);
+    if (previous) actions.push({ action: 'rename', from: previous.name, ...label });
+    else if (!existing) actions.push({ action: 'create', ...label });
     else if (existing.color.toUpperCase() !== label.color || existing.description !== label.description) {
       actions.push({ action: 'edit', ...label });
     }
@@ -91,14 +63,15 @@ if (require.main === module) {
   const plan = changes(read());
   const apply = process.argv.length === 3 && process.argv[2] === '--apply';
   console.log(`${repo}: ${apply ? 'synchronizing' : 'preview only'}, ${plan.length} label changes`);
-  for (const { action, name, color, description } of plan) {
-    console.log(`${action} ${name} #${color} - ${description}`);
-    if (apply) gh('label', action, name, '--repo', repo, '--color', color, '--description', description);
+  for (const { action, from, name, color, description } of plan) {
+    console.log(`${action} ${from ? `${from} -> ` : ''}${name} #${color} - ${description}`);
+    const target = action === 'rename' ? ['edit', from, '--name', name] : [action, name];
+    if (apply) gh('label', ...target, '--repo', repo, '--color', color, '--description', description);
   }
   if (apply && changes(read()).length) throw new Error('Label drift remains. Preview changes again.');
 }
 
 module.exports = {
   GATES, repairs, repairLabels, canonicalRepair, passedLabel, failedLabel, reviewLabels, blocked, superseded,
-  docsExemption, outcomes, securityResults, lateResults, allResults, catalog, changes
+  docsExemption, outcomes, securityResults, lateResults, allResults, catalog, changes, workType
 };

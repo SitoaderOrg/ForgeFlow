@@ -1,6 +1,7 @@
 const { policy } = require('./factory.cjs');
 const { sections } = require('./sections.cjs');
 const { links } = require('./delivery.cjs');
+const { workType } = require('./labels.cjs');
 const conventional = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9_.-]+\))?: \S/;
 const prefixes = list => list.map(p => `${p}/`).join(', ');
 
@@ -97,7 +98,7 @@ async function labelWorkType({ github, context, core, pr }) {
       inherited = names(issue.labels);
     }
     const issueTypes = inherited.filter(name => kinds.includes(name));
-    const titleType = conventional.exec(pr.title.trim())?.[1]?.replace(/^fix$/, 'bug');
+    const titleType = workType(conventional.exec(pr.title.trim())?.[1]);
     const type = issueTypes.length === 1 ? issueTypes[0] : kinds.includes(titleType) ? titleType : null;
     const add = [!present.some(name => kinds.includes(name)) && type, inherited.includes('ui') && 'ui']
       .filter(name => name && !present.includes(name));

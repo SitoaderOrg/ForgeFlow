@@ -2,7 +2,7 @@ const { createHash } = require('node:crypto');
 const delivery = require('./delivery.cjs');
 const { approvalFor } = delivery;
 
-const { policy, types } = require('./factory.cjs');
+const { policy, types, labelCatalog } = require('./factory.cjs');
 const { sections, placeholder } = require('./sections.cjs');
 const { authorized: READY, clarification, planning, approval } = policy.labels;
 const COPILOT = 'copilot-swe-agent[bot]';
@@ -126,7 +126,7 @@ async function eligibility({ github, context, issue }) {
   }).map(d => `#${d.number}`);
   const ids = dependencyIds(live);
   const blockerNames = [clarification, planning, policy.labels.approval, ...types];
-  if (automatic) blockerNames.push('duplicate', 'invalid', 'wontfix', ...policy.delegation['require-human-approval']);
+  if (automatic) blockerNames.push(...labelCatalog.dispositions.map(({ name }) => name), ...policy.delegation['require-human-approval']);
   const blockerEvents = blockerNames.map(name => live.timelineItems.nodes.findLast(e => e?.label?.name.toLowerCase() === name)?.id);
   return {
     ids,

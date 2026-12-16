@@ -14,31 +14,12 @@ import {
   runScript
 } from './helpers/harness.js';
 
-const existingLabels = new Set([
-  'accessibility',
-  'agentic-workflows',
-  'bug',
-  'build',
-  'chore',
-  'ci',
-  'dependencies',
-  'docs',
-  'docs-changed',
-  'duplicate',
-  'feat',
-  'good first issue',
-  'help wanted',
-  'invalid',
-  'javascript',
-  'needs-approval',
-  'needs-info',
-  'needs-planning',
-  'perf',
-  'question',
-  'refactor',
-  'test',
-  'ui'
-]);
+const require = createRequire(import.meta.url);
+const existingLabels = new Set(
+  require('../../.github/scripts/labels.cjs')
+    .catalog()
+    .map((l) => l.name)
+);
 
 describe('issue triage', () => {
   const frontmatter = loadAgentFrontmatter('issue-triage.md');

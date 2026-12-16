@@ -19,9 +19,10 @@ function assess({ workflows, deployed, actions, installedLabels, token, agent, r
     `Review differences between local and default-branch ${policyPath} before activation.`);
   const plan = installedLabels && changes(installedLabels);
   for (const action of ['create', 'edit']) {
-    const names = plan?.filter(item => item.action === action).map(item => item.name);
+    const names = plan?.filter(item => (item.action === 'edit') === (action === 'edit'))
+      .map(item => item.from ? `rename ${item.from} -> ${item.name}` : `${action} ${item.name}`);
     check(action === 'create' ? 'Managed labels' : 'Label colors and descriptions',
-      names && !names.length, `${action}: ${names?.join(', ')}. Preview with node .github/scripts/labels.cjs`);
+      names && !names.length, `${names?.join(', ')}. Preview with node .github/scripts/labels.cjs`);
   }
   check('Assignment secret name', token, 'Configure COPILOT_ASSIGNMENT_TOKEN; never paste its value into chat.');
   check('Copilot assignable for current user', agent, 'Enable Copilot cloud agent and check access.');

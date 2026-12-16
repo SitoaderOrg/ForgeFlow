@@ -48,14 +48,21 @@ descriptions. From a trusted checkout run `node .github/scripts/labels.cjs`
 to preview the exact target and changes using your signed-in GitHub CLI.
 Only after reviewing them, run `node .github/scripts/labels.cjs --apply`.
 It creates missing labels, updates managed colors and descriptions and reads
-them back. It never renames or deletes labels or assigns them to work.
+them back. It never deletes labels or assigns them to work.
 If an operation fails, preview again before applying the remaining changes.
-When moving from the earlier `enhancement` and `documentation` labels,
-rename them to `feat` and `docs` in GitHub first so existing issues keep
-their type, then apply. Retype `engineering` issues by hand.
 
-[Factory policy](../factory/FACTORY.md) defines issue classifications and configurable lifecycle names.
-The [shared catalog](../.github/scripts/labels.cjs) uses blue for classification,
+Every managed label's name, color and description is defined once in
+[factory/labels.yml](../factory/labels.yml). To rename a label, change its
+`name` and list the old name under `renamed-from`: the next apply renames
+the existing label in place, so issues and PRs keep it. This is how the earlier
+`enhancement` and `documentation` labels become `feat` and `docs`.
+Apply after the renamed names are deployed to the default branch, because
+running workflows still use the names they were built with. Retype
+`engineering` issues by hand.
+[Factory policy](../factory/FACTORY.md) still owns issue classifications and
+lifecycle names; the catalog supplies their colors and descriptions, and
+workflow tests fail if policy, issue forms, `.github/labeler.yml` or triage
+use a label the catalog does not define. It uses blue for classification,
 green for positive results, red for failures, orange for attention and purple
 for repairs. Unrelated repository labels are outside its scope.
 
@@ -76,7 +83,7 @@ recheck existing approvals against the deployed definition.
 | `contracts.issues.non-implementation` | `investigation` and `question`: request findings or an answer, not a coding assignment. |
 | `delegation.types` | Which implementation types can start automatically when all other checks pass. Remove a type here to require a maintainer's decision without losing its classification. |
 
-Pull requests reuse the same labels: the auto-label workflow copies the type and `ui` labels from the single issue a PR closes, otherwise it uses the PR title's Conventional prefix. It never replaces an existing type label, and a title edit is relabeled on the next push. `ui` is an area label that triage adds for user-facing changes; it does not change routing. For an extra tag such as `security`, use an ordinary GitHub label alongside the work type. That does not change routing either. For a **new work type** with different required fields or routing, the [v1 schema](../factory/factory.schema.json) must support it first. Deploy compatible schema support before using the name in policy. Update the [triage instructions](../.github/workflows/issue-triage.md), the [label description](../.github/scripts/labels.cjs), authoring guidance and workflow tests together. Add an [issue form](../.github/ISSUE_TEMPLATE) if people should be able to select it in GitHub. Include the type in `delegation.types` only if automatic implementation is intended.
+Pull requests reuse the same labels: the auto-label workflow copies the type and `ui` labels from the single issue a PR closes, otherwise it uses the PR title's Conventional prefix. It never replaces an existing type label, and a title edit is relabeled on the next push. `ui` is an area label that triage adds for user-facing changes; it does not change routing. For an extra tag such as `security`, use an ordinary GitHub label alongside the work type. That does not change routing either. For a **new work type** with different required fields or routing, the [v1 schema](../factory/factory.schema.json) must support it first. Deploy compatible schema support before using the name in policy. Update the [triage instructions](../.github/workflows/issue-triage.md), the [label catalog](../factory/labels.yml), authoring guidance and workflow tests together. Add an [issue form](../.github/ISSUE_TEMPLATE) if people should be able to select it in GitHub. Include the type in `delegation.types` only if automatic implementation is intended.
 
 ## Changing the factory
 

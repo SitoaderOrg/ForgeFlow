@@ -1,10 +1,10 @@
-const { policy, types, nonImplementation } = require('./factory.cjs');
+const { policy, types, nonImplementation, labelCatalog } = require('./factory.cjs');
 const contract = require('./contract.cjs');
 const delivery = require('./delivery.cjs');
 const { sections } = require('./sections.cjs');
 const { labels, intake } = policy;
 const marker = '<!-- forgeflow:triage -->';
-const dispositions = ['duplicate', 'invalid', 'wontfix'];
+const dispositions = labelCatalog.dispositions.map(({ name }) => name);
 const stopLabels = [...dispositions, ...nonImplementation];
 const fingerprint = (issue, ids) => contract.digest(issue, issue.updated_at, ids, policy.hash);
 const has = (issue, label) => issue.labels.some(l => l.name.toLowerCase() === label);

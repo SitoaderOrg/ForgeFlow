@@ -32,7 +32,8 @@ For missing labels or differences in colors or descriptions, preview with
 `node .github/scripts/labels.cjs`. Show the target repository and changes.
 Offer to synchronize just these labels as a separate, explicitly approved
 action (`node .github/scripts/labels.cjs --apply`), never as part of this
-read-only check. Do not delete or rename labels or change issue assignments.
+read-only check. Apply renames only those listed under `renamed-from` in
+`factory/labels.yml`. Do not delete labels or change issue assignments.
 Stop after reporting; do not silently onboard the only app.
 
 ## Explicit app: identify the project

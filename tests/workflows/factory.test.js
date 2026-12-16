@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
 import {
   ROOT,
   createContext,
@@ -12,8 +12,14 @@ import {
 } from './helpers/harness.js';
 
 const require = createRequire(import.meta.url);
-const { parseFactory, policy } = require('../../.github/scripts/factory.cjs');
-const { catalog, changes } = require('../../.github/scripts/labels.cjs');
+const {
+  parseFactory,
+  policy,
+  labelCatalog,
+  types
+} = require('../../.github/scripts/factory.cjs');
+const labels = require('../../.github/scripts/labels.cjs');
+const { catalog, changes } = labels;
 const readiness = require('../../.github/scripts/readiness.cjs');
 const {
   instructions,
@@ -34,6 +40,67 @@ describe('factory definition', () => {
     expect(
       rows.find((r) => r.name === 'Label colors and descriptions').state
     ).toBe('Unknown');
+  });
+
+  it('defines every label once and keeps forms, labeler and triage on catalog names', () => {
+    const { allResults, repairs, blocked, superseded, docsExemption } = labels;
+    const names = catalog().map((l) => l.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const { name, color, description, renamedFrom } of catalog()) {
+      expect(color, name).toMatch(/^[0-9A-F]{6}$/);
+      expect(description.length, name).toBeGreaterThan(0);
+      expect(description.length, name).toBeLessThanOrEqual(100);
+      for (const old of renamedFrom) expect(names).not.toContain(old);
+    }
+    expect(labelCatalog.types.map((t) => t.name).sort()).toEqual(
+      [...types].sort()
+    );
+    expect(Object.keys(labelCatalog.lifecycle).sort()).toEqual(
+      Object.keys(policy.labels).sort()
+    );
+    const legacy = /^(needs-metadata|test-required|docs-required)$/;
+    const used = [
+      ...allResults.filter((n) => !legacy.test(n)),
+      ...repairs,
+      blocked,
+      superseded,
+      docsExemption,
+      'ui',
+      'human-review-needed',
+      ...Object.keys(
+        parse(readFileSync(join(ROOT, '.github/labeler.yml'), 'utf8'))
+      )
+    ];
+    const forms = join(ROOT, '.github', 'ISSUE_TEMPLATE');
+    for (const file of readdirSync(forms).filter((f) => f !== 'config.yml')) {
+      const form = parse(readFileSync(join(forms, file), 'utf8'));
+      used.push(...(form.labels ?? []));
+      const kind = form.body.find(({ id }) => id === 'kind');
+      used.push(...(kind?.attributes.options ?? []));
+    }
+    for (const name of used) expect(names, name).toContain(name);
+    const prompt = readFileSync(
+      join(ROOT, '.github/workflows/issue-triage.md'),
+      'utf8'
+    );
+    for (const type of types)
+      expect(prompt).toMatch(new RegExp(`\\b${type}\\b`));
+  });
+
+  it('renames an earlier label in place instead of creating a duplicate', () => {
+    const installed = catalog().filter((l) => l.name !== 'feat');
+    installed.push({
+      name: 'Enhancement',
+      color: 'a2eeef',
+      description: 'Old'
+    });
+    const [rename] = changes(installed);
+    expect(rename).toMatchObject({
+      action: 'rename',
+      from: 'Enhancement',
+      name: 'feat'
+    });
+    expect(changes([...installed, { ...rename }])).toEqual([]);
   });
 
   it('plans only missing or drifted managed labels and converges after provisioning', () => {

@@ -2,10 +2,14 @@ const { createHash } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const Ajv = require('ajv');
-const { parseDocument } = require('yaml');
+const { parse, parseDocument } = require('yaml');
 
 const ajv = new Ajv({ allErrors: true, ownProperties: true });
 const policyPath = 'factory/FACTORY.md';
+const labelCatalog = parse(readFileSync(path.resolve(__dirname, '../../factory/labels.yml'), 'utf8'));
+// Lifecycle entries take their names from the policy; every other group lists names.
+const catalogNames = Object.entries(labelCatalog).filter(([group]) => group !== 'lifecycle')
+  .flatMap(([, entries]) => entries.map(({ name }) => name));
 const validate = ajv.compile(require('../../factory/factory.schema.json'));
 // Older v1 policies predate the explicit list. Keep their original approval hash.
 const nonImplementationTypes = policy => policy.contracts.issues['non-implementation'] ?? ['investigation', 'question'];
@@ -22,9 +26,8 @@ function parseFactory(text) {
   const policy = doc.toJS({ maxAliasCount: 0 });
   if (!validate(policy)) throw new Error(`Invalid FACTORY.md: ${ajv.errorsText(validate.errors)}`);
   const labels = Object.values(policy.labels);
-  const reserved = [...classifications(policy), 'duplicate', 'invalid', 'wontfix', 'help wanted', 'good first issue',
-    'agentic-workflows', 'dependencies', 'javascript', 'accessibility', 'human-review-needed',
-    'remediation-blocked', 'remediation-superseded', 'review-completed', ...policy.delegation['require-human-approval']];
+  const reserved = [...classifications(policy), ...catalogNames, 'help wanted', 'good first issue', 'accessibility',
+    ...policy.delegation['require-human-approval']];
   if (new Set(labels).size !== labels.length || labels.some(l => reserved.includes(l) ||
     /-(passed|failed|remediation|alert|required)$/.test(l) || l === 'needs-metadata')) {
     throw new Error('FACTORY.md lifecycle labels must be distinct from each other and classification or gate labels.');
@@ -49,4 +52,6 @@ if (require.main === module) {
   console.log(`${policy.factory.name}: ${policy.factory.autonomy} (policy v${policy.version}, ${policy.hash.slice(0, 12)})`);
 }
 
-module.exports = { policy, policyPath, parseFactory, types: classifications(policy), nonImplementation: nonImplementationTypes(policy) };
+module.exports = {
+  policy, policyPath, parseFactory, labelCatalog, types: classifications(policy), nonImplementation: nonImplementationTypes(policy)
+};

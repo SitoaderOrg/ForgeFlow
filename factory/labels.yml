@@ -1,0 +1,178 @@
+# Every label ForgeFlow creates or reads. Preview with `node .github/scripts/labels.cjs`,
+# then apply with `--apply`. Descriptions are at most 100 characters.
+# `renamed-from` renames an earlier label in place, so issues and PRs keep it.
+# Issue forms, .github/labeler.yml and the triage prompt name labels directly;
+# workflow tests fail if they use a label that is not defined here.
+
+# Work types shared by issues and PRs. Names must match `contracts.issues.types`
+# and `contracts.issues.non-implementation` in FACTORY.md. `commit` is the
+# Conventional Commit type of a PR title when it differs from the label.
+types:
+  - name: feat
+    color: 1D76DB
+    description: New or improved capability
+    renamed-from: [enhancement]
+  - name: bug
+    color: 1D76DB
+    description: Unexpected behavior with reproduction steps
+    commit: fix
+  - name: docs
+    color: 1D76DB
+    description: Documentation-only change
+    renamed-from: [documentation]
+  - name: refactor
+    color: 1D76DB
+    description: Restructure code without changing behavior
+  - name: perf
+    color: 1D76DB
+    description: Measurable speed or resource improvement
+  - name: test
+    color: 1D76DB
+    description: Add or fix tests
+  - name: build
+    color: 1D76DB
+    description: Dependencies or build tooling
+  - name: ci
+    color: 1D76DB
+    description: Workflows and automation
+  - name: chore
+    color: 1D76DB
+    description: Other maintenance
+  - name: investigation
+    color: 1D76DB
+    description: 'Research or a decision, not implementation'
+  - name: question
+    color: 1D76DB
+    description: 'A request for information, not implementation'
+
+# Lifecycle labels, keyed by their role in `labels` in FACTORY.md, which sets the names.
+lifecycle:
+  clarification:
+    color: D97706
+    description: Update the issue body with missing requirements or answers
+  planning:
+    color: D97706
+    description: Resolve a design decision or split the work
+  approval:
+    color: D97706
+    description: Waiting for a maintainer decision
+  authorized:
+    color: 0E8A16
+    description: Implementation authorization requested; check the current approval record
+
+# A maintainer's decision not to implement an issue. Triage explains it and never assigns.
+dispositions:
+  - name: duplicate
+    color: CFD3D7
+    description: This issue or pull request already exists
+  - name: invalid
+    color: E4E669
+    description: "This doesn't seem right"
+  - name: wontfix
+    color: FFFFFF
+    description: This will not be worked on
+
+# Descriptive labels. They never change routing.
+areas:
+  - name: ui
+    color: 1D76DB
+    description: User interface or user experience
+  - name: agentic-workflows
+    color: 1D76DB
+    description: 'Changes to ForgeFlow workflows, scripts or tests'
+  - name: dependencies
+    color: 1D76DB
+    description: Dependency manifest or lockfile changes
+  - name: docs-changed
+    color: 1D76DB
+    description: PR changes Markdown files
+  - name: javascript
+    color: 1D76DB
+    description: JavaScript or TypeScript application changes
+
+# Pull request gate results on the current revision.
+results:
+  - name: human-review-needed
+    color: D97706
+    description: Requires a human review before merging
+  - name: metadata-passed
+    color: 0E8A16
+    description: Metadata passed on the current PR revision
+  - name: metadata-failed
+    color: D73A4A
+    description: Metadata failed on the current PR revision
+  - name: lint-passed
+    color: 0E8A16
+    description: Lint passed on the current PR revision
+  - name: lint-failed
+    color: D73A4A
+    description: Lint failed on the current PR revision
+  - name: build-passed
+    color: 0E8A16
+    description: Build passed on the current PR revision
+  - name: build-failed
+    color: D73A4A
+    description: Build failed on the current PR revision
+  - name: tests-passed
+    color: 0E8A16
+    description: Tests passed on the current PR revision
+  - name: tests-failed
+    color: D73A4A
+    description: Tests failed on the current PR revision
+  - name: docs-passed
+    color: 0E8A16
+    description: Docs passed on the current PR revision
+  - name: docs-failed
+    color: D73A4A
+    description: Docs failed on the current PR revision
+  - name: acceptance-passed
+    color: 0E8A16
+    description: Acceptance passed on the current PR revision
+  - name: acceptance-failed
+    color: D73A4A
+    description: Acceptance failed on the current PR revision
+  - name: security-passed
+    color: 0E8A16
+    description: Security passed on the current PR revision
+  - name: security-failed
+    color: D73A4A
+    description: Security failed on the current PR revision
+  - name: review-completed
+    color: 0E8A16
+    description: Copilot reviewed this commit; not a human approval
+  - name: review-action-required
+    color: D97706
+    description: Copilot review needs attention or has unresolved feedback
+  - name: codeql-alert
+    color: D73A4A
+    description: CodeQL reported findings on this PR
+  - name: dependency-alert
+    color: D73A4A
+    description: Dependency Review reported findings on this PR
+  - name: docs-not-required
+    color: 1D76DB
+    description: Legacy documentation decision; does not bypass the Docs gate
+
+# Stacked repair PRs handled by the ForgeFlow relay.
+repairs:
+  - name: lint-remediation
+    color: 8250DF
+    description: Stacked lint repair handled by the ForgeFlow relay
+  - name: tests-remediation
+    color: 8250DF
+    description: Stacked tests repair handled by the ForgeFlow relay
+  - name: security-remediation
+    color: 8250DF
+    description: Stacked security repair handled by the ForgeFlow relay
+  - name: docs-remediation
+    color: 8250DF
+    description: Stacked docs repair handled by the ForgeFlow relay
+  - name: review-remediation
+    color: 8250DF
+    description: Stacked review repair handled by the ForgeFlow relay
+  - name: remediation-blocked
+    color: D97706
+    description: A stacked repair needs human intervention
+  - name: remediation-superseded
+    color: 8250DF
+    description: The relay closed this stale repair and requested a recheck
