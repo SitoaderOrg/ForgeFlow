@@ -128,7 +128,8 @@ jobs:
           RUN_ID: ${{ steps.assessment.outputs.run_id }}
         run: |
           while true; do
-            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq 'if .status == "completed" then .conclusion else "pending" end')
+            # A just-dispatched run can 404 briefly; the step timeout bounds retries.
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq 'if .status == "completed" then .conclusion else "pending" end') || state=pending
             case "$state" in
               success) break ;;
               pending) sleep 20 ;;
