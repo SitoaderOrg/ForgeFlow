@@ -41,7 +41,7 @@ rather than monitoring it after release.
 
 ## Try it
 
-1. Set up the repository with the [prerequisites](prereqs.md).
+1. Follow the [factory setup guide](factory-setup.md) to configure the repository.
 2. In Copilot (CLI or app), run `/forge-onboard` to check the repository is
    ready. It doesn't change anything.
 3. Run `/forge` and describe a small change to the sample game in

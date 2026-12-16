@@ -96,7 +96,7 @@ Use `/forge-insights` to measure actual lead time, manual interventions, first-p
 
 ### Documentation & Implemented Modules
 
-- [Prerequisites & Repository Settings](../prereqs.md)
+- [Factory setup & repository settings](../factory-setup.md)
 - [Pre-Flight Gate: PR metadata & Validation](metadata.md)
 - [Agentic Workflows Compilation & Verification](agentic-workflows-compilation.md)
 - [Polyglot Linters & Fix: Lint & format](lint.md)
@@ -132,7 +132,7 @@ Workflow files and names share a role prefix, so the Actions sidebar groups them
 - **Gate: Lint & format (`gate-lint.yml`)**: Polyglot linting using Super-Linter (reusable; also `workflow_dispatch`).
 - **Gate: Build (`gate-build.yml`)**: Compiles and builds each changed app in `apps/<app>/` (reusable; also `workflow_dispatch`).
 - **Gate: Tests & coverage (`gate-tests.yml`)**: Polyglot test runner with policy-defined coverage where supported, run inside each changed app in `apps/<app>/` (reusable; also `workflow_dispatch`).
-- **Gate: Security (`gate-security.yml`)**: Dispatched on the default branch for the reviewed and accepted head. [Configure the native check threshold and required statuses](../prereqs.md) before rollout.
+- **Gate: Security (`gate-security.yml`)**: Dispatched on the default branch for the reviewed and accepted head. [Configure the native check threshold and required statuses](../factory-setup.md) before rollout.
 - **Scan: CodeQL (`scan-codeql.yml`)**: The repository's only CodeQL configuration (GitHub's default setup stays disabled). Analyzes the PR head for the security gate and uploads the results to the PR; also scans `main` on push and weekly.
 - **Gate: Docs drift (`gate-docs.yml`)**: Checks the PR diff against each affected app's guides. Only a specific documentation mismatch triggers a docs repair; unavailable evidence blocks the gate without a repair. See [Docs gate outcomes](docs-drift.md).
 - **PR scope / Auto Label**: `pr-scope.yml` signals updates targeting `main` without a checkout or token permissions. `auto-label.yml` runs on the default branch, verifies the current PR, adds path labels without removing manual labels, and reports application checks as not applicable only for verified framework-only work without an implementation contract.

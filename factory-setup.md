@@ -1,6 +1,6 @@
-# Prerequisites & Configuration Guide
+# ForgeFlow factory setup
 
-To ensure all gates, GitHub Actions, and autonomous `gh-aw` remediation loops run smoothly without unexpected errors or fallback issues, verify the following configurations in your repository.
+Use this guide to configure GitHub, Copilot, and local tooling for ForgeFlow. To add a workflow to an already configured repository, see [Create a workflow](docs/agentic-workflows-compilation.md#create-a-workflow).
 
 ---
 

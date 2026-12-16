@@ -15,7 +15,7 @@ that the check could not run. Confirm organization-level secrets separately.
 An active workflow name does not prove the latest local edits are deployed.
 
 1. Install the repository changes on the default branch, including generated
-   workflow lockfiles. Follow [prerequisites](../prereqs.md) for Actions and
+   workflow lockfiles. Follow the [factory setup guide](../factory-setup.md) for Actions and
    `gh-aw`. Enable Copilot coding agent and Copilot code review.
 2. Preview and provision the [repository labels](#repository-labels) before enabling intake.
 
@@ -27,9 +27,9 @@ An active workflow name does not prove the latest local edits are deployed.
    requests read/write. Arrange rotation. Never paste it into issues or commits.
    Only the assignment step and the one correction request use this token and
    act as that user. Neither agent receives it.
-4. Keep GitHub's [default Code Scanning threshold](../prereqs.md#static-analysis--secret-protection)
+4. Keep GitHub's [default Code Scanning threshold](../factory-setup.md#static-analysis--secret-protection)
    for security alerts (High and Critical). After the [live pilot](#first-live-pilot),
-   [configure and verify the `main` branch ruleset](../prereqs.md#5-branch-ruleset-for-main).
+   [configure and verify the `main` branch ruleset](../factory-setup.md#5-branch-ruleset-for-main).
    Require `pr-quality`, `gate/acceptance` and `gate/security` from GitHub Actions
    and at least one human approval.
    For ordinary framework-only PRs the labeling workflow confirms the diff

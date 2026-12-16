@@ -1,6 +1,19 @@
 # Agentic Workflows Compilation & Automated Remediation
 
-This workflow ensures that human-authored agentic workflow markdown files (`.github/workflows/*.md`) and their compiled GitHub Actions specifications (`.github/workflows/*.lock.yml`) remain completely synchronized.
+Edit the workflow Markdown (`.github/workflows/*.md`); GitHub Actions runs the compiled `.lock.yml`. The compilation check looks for differences between the generated and committed lockfiles.
+
+## Create a workflow
+
+1. Install the [pinned `gh-aw` compiler](../factory-setup.md#6-local-developer-tooling).
+2. Open a coding agent in the repository. Describe **when** the workflow should run, **what** it should do, **where** the result should go, and **which permissions** it needs. For example: “Create `.github/workflows/weekly-summary.md` following an existing workflow. Every Monday, summarize last week's merged PRs in a new issue. Read PRs and create the summary issue; don't modify code.”
+3. Review the generated Markdown, especially its trigger and permissions. From the repository root, compile and stage both files (substitute your workflow's name):
+
+   ```bash
+   gh aw compile --validate --no-check-update
+   git add .github/workflows/weekly-summary.md .github/workflows/weekly-summary.lock.yml
+   ```
+
+   Commit the source and lockfile together in the same PR. If they disagree, edit the Markdown and recompile; don't edit the lockfile by hand.
 
 ---
 
@@ -12,7 +25,7 @@ GitHub Agentic Workflows (`gh-aw`) uses a two-tier architecture:
 
 If a developer or agent edits `.github/workflows/<name>.md` but forgets to run `gh aw compile`, the repository enters a desynchronized state where changes in the markdown are not reflected in actual GitHub Actions execution.
 
-This CI check guarantees that every change to an agentic workflow is recompiled before merging.
+CI recompiles the workflows and checks for drift in tracked lockfiles.
 
 ---
 
@@ -49,9 +62,9 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
-  workflows: write
+  actions: write
 ```
-> **Note**: `workflows: write` is strictly required for the action to push branch updates that touch `.github/workflows/*` files.
+If GitHub blocks the automated push to `.github/workflows/`, the job logs a warning instead of opening a repair PR. In that case, recompile locally and include the updated lockfiles in your PR.
 
 ### Verification & Automated Remediation Steps
 The repository's [compiler settings](../.github/workflows/aw.json) disable automatic maintenance generation to keep failure issues from expiring and avoid adding a daily cleanup workflow.
@@ -75,7 +88,7 @@ The [action lock](../.github/aw/actions-lock.json) records the commit behind the
 
 If you prefer to compile locally before pushing:
 
-1. Follow the [local tooling instructions](../prereqs.md#6-local-developer-tooling) and confirm `gh aw version` reports `v0.89.21`.
+1. Follow the [local tooling instructions](../factory-setup.md#6-local-developer-tooling) and confirm `gh aw version` reports `v0.89.21`.
 2. Run the compiler:
    ```bash
    gh aw compile --validate --no-check-update
