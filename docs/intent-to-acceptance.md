@@ -306,8 +306,9 @@ ready for review even if engineering already passed.
 Use the [PR template](../.github/pull_request_template.md). Explain what changed
 and why under `## Summary` and record actual results or gaps under `## Verification`.
 For approved work, close one issue in this repository (`Closes #12`) and map each
-criterion to evidence (`AC1: ...`). Include a
-[review guide and size justification when required](metadata.md#reviewability).
+criterion to evidence (`AC1: ...`) and add a review guide. The metadata gate
+enforces only the closing link and a
+[size justification when required](metadata.md#reviewability).
 Report unrelated discoveries under **Additional observations**, not in the
 implementation. If a necessary change expands scope, pause for a new decision.
 The gate uses GitHub's closing links, not incidental mentions. Human PRs with no

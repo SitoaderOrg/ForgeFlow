@@ -32,7 +32,6 @@ const REPAIRED_GATE = {
   'tests-remediation': 'tests',
   'docs-remediation': 'docs',
   'Lint auto-fix': 'lint',
-  'Fix: PR metadata': 'metadata',
   'Fix: Lint & format': 'lint',
   'Fix: Tests': 'tests',
   'Fix: Docs': 'docs'
@@ -56,7 +55,6 @@ const REVIEW_WORKFLOW = 'review-request.yml';
 const CARRIED = /^carried from ([0-9a-f]{7}): /;
 
 const REMEDIATION_WORKFLOWS = [
-  'fix-metadata.lock.yml',
   'fix-lint.lock.yml',
   'fix-tests.lock.yml',
   'fix-codeql.lock.yml',

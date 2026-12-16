@@ -13,14 +13,14 @@ flowchart TD
     end
 
     subgraph Remediation ["Parallel Remediation: one agent per failed gate"]
-        Gate -->|metadata-failed| FixMeta[🤖 Fix: PR metadata\nDirect API Update]
+        Gate -->|metadata-failed| BlockMeta[❌ No agent: link the issue or split the PR]
         Lint -->|lint-failed| FixLint[🤖 Fix: Lint & format]
         Tests -->|tests-failed| AgentTest[🤖 Fix: Tests]
         Security -->|alerts| AgentSec[🤖 PR Security Fixers]
         DocEval -->|docs-failed| AgentDoc[🤖 PR Doc Updater]
         Build -->|build-failed| BlockBuild[❌ No agent: manual fix]
         FixLint & AgentTest & AgentSec & AgentDoc --> StackedPRs[Stacked PRs targeting feature branch]
-        StackedPRs & FixMeta --> Relay[7. Relay: merge stacked fixes\nrelay.yml\nSquash-merge & audit comment]
+        StackedPRs --> Relay[7. Relay: merge stacked fixes\nrelay.yml\nSquash-merge & audit comment]
         Relay -->|other repairs in flight: re-check only\nthe repaired gate, carry the rest over| Recheck[Standalone gate run\ne.g. gate-lint.yml]
     end
     Relay -->|last repair or review fix:\nall gates together| Pipeline

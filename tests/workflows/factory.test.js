@@ -21,10 +21,7 @@ const {
 const labels = require('../../.github/scripts/labels.cjs');
 const { catalog, changes } = labels;
 const readiness = require('../../.github/scripts/readiness.cjs');
-const {
-  instructions,
-  validBranch
-} = require('../../.github/scripts/conventions.cjs');
+const { instructions } = require('../../.github/scripts/conventions.cjs');
 const {
   checkPolicyChange,
   assess
@@ -130,35 +127,23 @@ describe('factory definition', () => {
     expect(changes([...installed, ...plan])).toEqual([]);
   });
 
-  it('uses the same configured prefixes in assignment and branch validation', () => {
+  it('gives the coding agent the configured limits and closing link', () => {
     const config = parseFactory(
-      scenarioDefinition
-        .replace(
-          'allowed-prefixes: [feat, fix',
-          'allowed-prefixes: [feature, repair'
-        )
-        .replace('sample, copilot]', 'sample, robot]')
+      scenarioDefinition.replace('preferred-lines: 200', 'preferred-lines: 150')
     );
-    const { branches } = config.conventions;
-    expect(instructions(12, config)).toContain('feature/, repair/');
-    expect(instructions(12, config)).toContain('robot/');
-    expect(validBranch('feature/cart', branches)).toBe(true);
-    expect(validBranch('feat/cart', branches)).toBe(false);
-    expect(validBranch('robot/fix-cart', branches)).toBe(true);
-    expect(validBranch('copilot/fix-cart', branches)).toBe(false);
+    expect(instructions(12, config)).toContain('Closes #12');
+    expect(instructions(12, config)).toContain('Aim for 150');
   });
 
-  it('reads legacy v1 prefixes until the single-list policy lands', () => {
-    const config = parseFactory(
-      scenarioDefinition.replace(
-        'sample, copilot]',
-        'sample]\n    agent-prefixes: [robot]'
+  it('rejects the removed PR conventions block', () => {
+    expect(() =>
+      parseFactory(
+        scenarioDefinition.replace(
+          'quality:',
+          'conventions:\n  commits: { conventional: true }\nquality:'
+        )
       )
-    );
-    expect(validBranch('robot/fix-cart', config.conventions.branches)).toBe(
-      true
-    );
-    expect(instructions(12, config)).toContain('robot/');
+    ).toThrow();
   });
 
   it('binds policy to validated settings, not prose, line endings or map order', () => {
@@ -184,9 +169,6 @@ describe('factory definition', () => {
     ['agent-approved', 'review-completed'],
     ['agent-approved', 'frontend'],
     ['agent-approved', 'duplicate'],
-    ['sample, copilot]', 'sample, fix]'],
-    ['sample, copilot]', 'sample, a.*]'],
-    ['conventional: true', 'conventional: "true"'],
     ['coverage-threshold: 80', 'coverage-threshold: 101'],
     ['max-attempts: 1', 'max-attempts: 0'],
     ['preferred-lines: 200', 'preferred-lines: 400'],
@@ -196,7 +178,6 @@ describe('factory definition', () => {
     ['[investigation, question]', '[question]'],
     ['Scope, Acceptance criteria', 'Scope'],
     ['Problem, Audience', 'Problem, Problem'],
-    ['Summary, Verification', 'Summary, Unknown'],
     ['- authentication', '- optional'],
     ['max-depth: 4', '']
   ])('rejects invalid or ambiguous %s', (original, invalid) => {
@@ -293,7 +274,6 @@ describe('factory definition', () => {
       context: createContext(),
       limits
     });
-    expect(result.missingGuide).toBe(true);
     expect(result.errors[0]).toContain('Size justification');
     const js = 'function f(x) { if (x) { if (x.a) return 1; } }';
     const strict = { 'max-complexity': 2, 'max-depth': 1 };

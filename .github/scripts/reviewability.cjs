@@ -64,22 +64,7 @@ async function assess({ github, context, pr, limits = require('./factory.cjs').p
   const { 'preferred-lines': small, 'justification-above': justify, 'approval-above': approve } = limits;
   const size = total <= small ? 'Small' : total <= justify ? 'Medium' : total <= approve ? 'Large' : 'Excessive';
   const details = `${size}: ${total} handwritten lines (${counts.code} code, ${counts.tests} tests, ${counts.docs} docs), ${counts.generated} generated; ${files.length} files, ${apps.size} apps.`;
-  const { policy } = require('./factory.cjs');
-  const { field, text } = sections(pr.body);
-  const guide = field('Review guide');
-  const brief = files.length === 1 && total <= small && !files[0].previous_filename &&
-    /^apps\/[^/]+\/(?:README|docs\/.+)\.(md|rst|adoc)$/i.test(files[0].filename);
-  const missingGuide = policy.conventions['pull-requests']['require-review-guide'] &&
-    !brief && (guide.length < 20 || !files.some(f => guide.includes(f.filename)));
-  const description = [];
-  for (const name of policy.contracts['pull-requests'].required) {
-    if (field(name).length < (name === 'Summary' ? 20 : 1)) {
-      description.push(name === 'Summary' ? 'Explain what changed and why under ## Summary (20+ characters).' :
-        'Include ## Verification with checks and results, or state what was not verified and why.');
-    }
-  }
-  if (/todo|fill this out/i.test(text)) description.push('Replace placeholder text.');
-  if (missingGuide) description.push('Include a ## Review guide (20+ characters) naming a changed repository-relative path, risk and manual check.');
+  const { field } = sections(pr.body);
   const errors = [];
   if (total > justify && field('Size justification').length < 20) {
     errors.push('Split the PR or explain why it must ship together under ## Size justification (20+ characters).');
@@ -87,7 +72,7 @@ async function assess({ github, context, pr, limits = require('./factory.cjs').p
   if (total > approve && !await approved({ github, context, pr }, /^ForgeFlow: allow large PR[ \t]*$/im)) {
     errors.push('Split the PR or obtain a write-level human approval on this SHA with the line "ForgeFlow: allow large PR", then force a pipeline recheck.');
   }
-  return { details, missingGuide, description, errors };
+  return { details, errors };
 }
 
 module.exports = { assess, checkPolicyChange, FactoryReviewRequired };

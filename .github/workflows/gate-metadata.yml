@@ -59,8 +59,7 @@ jobs:
           HEAD_SHA: ${{ inputs.head_sha }}
         with:
           script: |
-            const helpers = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/remediation.cjs`);
-            // Fetch live PR data to ensure latest title and description are validated
+            // Fetch live PR data so the latest description and links are checked.
             const { data: pr } = await github.rest.pulls.get({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -69,70 +68,26 @@ jobs:
             if (process.env.HEAD_SHA && process.env.HEAD_SHA !== pr.head.sha) {
               return core.setFailed('PR head changed before checking reviewability.');
             }
-            const { revision } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-quality.cjs`);
+            const scripts = `${process.env.GITHUB_WORKSPACE}/.github/scripts`;
+            const { revision } = require(`${scripts}/pr-quality.cjs`);
             core.setOutput('revision', revision(pr));
-            const { isAgentPR } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/contract.cjs`);
-            const { preflight } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/conventions.cjs`);
+            const { isAgentPR } = require(`${scripts}/contract.cjs`);
+            const { preflight } = require(`${scripts}/conventions.cjs`);
+            const { assess } = require(`${scripts}/reviewability.cjs`);
             const agent = await isAgentPR({ github, context, pr });
-            const { errors: violations, titlePass } = await preflight({ github, context, pr, agent });
-            const results = [{
-              check: 'Branch, commits and implementation contract',
-              status: violations.length ? '❌ FAIL' : '✅ PASS',
-              details: violations.join(' ') || 'Matches factory/FACTORY.md'
-            }];
-            const repairable = [];
-            if (titlePass) {
-              results.push({ check: 'PR Title', status: '✅ PASS', details: `\`${pr.title.trim()}\`` });
-            } else {
-              const msg = 'PR title must follow Conventional Commits format (e.g. `feat: summary` or `fix(core): summary`).';
-              repairable.push(msg);
-              results.push({ check: 'PR Title', status: '❌ FAIL', details: msg });
-            }
-
-            const { assess } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/reviewability.cjs`);
+            const contract = await preflight({ github, context, pr, agent });
             const budget = await assess({ github, context, pr });
-            const description = budget.description.join(' ');
-            if (description) repairable.push(description);
-            results.push({ check: 'PR Description', status: description ? '❌ FAIL' : '✅ PASS', details: description || 'Required sections present' });
-
-            results.push({ check: 'Review budget', status: budget.errors.length ? '❌ FAIL' : '✅ PASS', details: [budget.details, ...budget.errors].join(' ') });
-            const errors = [...violations, ...repairable, ...budget.errors];
-            // A fixer may explain the diff, but cannot grant or invent an exception.
-            const metadataNeedsHelp = repairable.length > 0 && !budget.errors.length;
-            const deferFixer = metadataNeedsHelp && agent && pr.draft;
-            let remediation = 'not-needed';
-            if (metadataNeedsHelp && !deferFixer) {
-              remediation = await helpers.dispatchRemediation({
-                github, context, core,
-                prNumber: pr.number,
-                headRef: process.env.HEAD_REF || pr.head.ref,
-                workflow: 'fix-metadata.lock.yml',
-                findings: repairable.join('\n')
-              });
-            }
-            // Write to Job Summary
-            let summaryTable = '### Gate: PR metadata results\n\n| Check | Status | Details |\n|---|---|---|\n';
+            const results = [
+              { check: 'Approved issue', errors: contract.errors, details: 'Linked approval is current, or no contract applies' },
+              { check: 'Review budget', errors: budget.errors, details: budget.details }
+            ];
+            let summary = '### Gate: PR metadata results\n\n| Check | Status | Details |\n|---|---|---|\n';
             for (const r of results) {
-              summaryTable += `| **${r.check}** | ${r.status} | ${r.details} |\n`;
+              const details = r.check === 'Review budget' ? [r.details, ...r.errors].join(' ') : r.errors.join(' ') || r.details;
+              summary += `| **${r.check}** | ${r.errors.length ? '❌ FAIL' : '✅ PASS'} | ${details} |\n`;
             }
-
-            if (deferFixer) {
-              summaryTable += '\n\n> Metadata still fails. The implementing agent owns this draft; the pipeline checks it again when it is marked ready for review.\n';
-            } else if (metadataNeedsHelp) {
-              summaryTable += `\n\n> 🤖 **Autonomous Remediation**: PR metadata fixer dispatch status: **${remediation}**. ` +
-                (remediation === 'disabled' ? 'Update the PR manually.\n' :
-                  'It updates the PR title and description from the code diff, then the pipeline is re-run automatically.\n');
-            }
-
-            if (errors.length > 0) {
-              summaryTable += '\n\n---\n\n### 💡 Manual Resolution (if needed)\n\n' +
-                '- **Conventions**: Check `factory/FACTORY.md` on the default branch. Keep GitHub-generated agent branches intact.\n' +
-                '- **PR Description**: Use `.github/pull_request_template.md` and complete the required sections listed above.\n';
-            }
-
-            await core.summary.addRaw(summaryTable).write();
-
-            // Fail job if any check failed
+            await core.summary.addRaw(summary).write();
+            const errors = [...contract.errors, ...budget.errors];
             if (errors.length > 0) {
               core.setFailed(`Gate: PR metadata failed with ${errors.length} error(s):\n- ` + errors.join('\n- '));
             }

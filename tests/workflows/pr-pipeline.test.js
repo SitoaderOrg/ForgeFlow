@@ -325,7 +325,7 @@ describe('pr-pipeline.yml context job (Check entry point)', () => {
 
   it.each([
     ['title', { title: 'fix(app): corrected title' }],
-    ['body', { body: 'Rewritten description by fix-metadata.' }]
+    ['body', { body: 'Rewritten description by the author.' }]
   ])('re-checks the same commit when the %s changed', async (_, change) => {
     const pr = makePR({ number: 28 });
     const { github, context } = setupContext({ pr });

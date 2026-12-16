@@ -1,11 +1,11 @@
 ## Summary
-<!-- What changed and why? Use at least 20 visible characters. -->
+<!-- What changed and why? -->
 
 ## Linked issue
-<!-- For approved work, link one implementation issue using Closes #123. -->
+<!-- For approved work, link one implementation issue using Closes #123. Required for agent PRs. -->
 
 ## Review guide
-<!-- Start with a changed repository-relative path. Explain the flow, risk and manual check. Optional for one non-renamed app README or docs page within factory/FACTORY.md's preferred-lines limit. -->
+<!-- Start with a changed repository-relative path. Explain the flow, risk and manual check. -->
 
 ## Acceptance evidence
 <!-- For approved work, map every criterion to a test or observation (AC1: ...). Flag unverified outcomes. -->

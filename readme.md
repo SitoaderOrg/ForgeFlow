@@ -25,7 +25,7 @@ After assignment, Copilot opens a pull request. Engineering checks, code review,
 
 ### End-to-End PR Quality Flow
 
-1. **Gate: PR metadata**: Checks required description sections, naming conventions, applicable issue links, acceptance evidence and reviewability. The first five gates run in parallel after lint autofix.
+1. **Gate: PR metadata**: Checks that agent and approved work links its current approved issue, and that the PR stays within the size budget. The first five gates run in parallel after lint autofix.
 2. **Linters & Static Formatters**: Prettier, ESLint, Stylelint, `gofmt` (runs standard linters).
 3. **Build Verification**: Runs recognized build or compilation commands in changed apps. Confirm the actual commands during onboarding.
 4. **Automated Testing & Coverage**: Runs supported app test suites. Test selection and coverage enforcement depend on the runner; the configured coverage target defaults to 80%.
@@ -100,7 +100,7 @@ Workflow files and names share a role prefix, so the Actions sidebar groups them
 ### 1. Standard GitHub Actions Workflows
 
 - **PR Pipeline (`pr-pipeline.yml`)**: Single entry point orchestrating individual modular workflows as parallel gates (after an autofix job) and publishes the `pr-quality` verdict. Runs on `pull_request` for PRs into `main` that change files under `apps/` (framework-only PRs are not checked) and on `workflow_dispatch(pr_number, force)` (manual re-checks and the final check after repairs).
-- **Gate: PR metadata (`gate-metadata.yml`)**: Validates branch names, PR templates, and Conventional Commit titles (reusable; also `workflow_dispatch`).
+- **Gate: PR metadata (`gate-metadata.yml`)**: Checks the approved-issue link and the PR size budget (reusable; also `workflow_dispatch`).
 - **Gate: Lint & format (`gate-lint.yml`)**: Polyglot linting using Super-Linter (reusable; also `workflow_dispatch`).
 - **Gate: Build (`gate-build.yml`)**: Compiles and builds each changed app in `apps/<app>/` (reusable; also `workflow_dispatch`).
 - **Gate: Tests & coverage (`gate-tests.yml`)**: Polyglot test runner with policy-defined coverage where supported, run inside each changed app in `apps/<app>/` (reusable; also `workflow_dispatch`).
@@ -124,7 +124,6 @@ validation. Stacked-fix conflict recovery remains automatic and bounded
 
 - **Issue Triage (`issue-triage.md`)**: Assesses new issues, title/body edits and eligible clarification replies. The model stages data only; trusted code manages labels and [delegation](docs/intent-to-acceptance.md#intake-and-authorization).
 - **Gate: Acceptance criteria (`gate-acceptance.md`)**: Checks approved criteria against a pinned PR head. A trusted publisher verifies the contract and evidence shape before posting a commit status and PR report.
-- **Fix: PR metadata (`fix-metadata.md`)**: Dispatched by the PR metadata gate (`metadata-failed`). Summarizes broad diffs into clean, template-compliant PR descriptions and Conventional Commit titles when missing.
 - **Fix: Lint & format (`fix-lint.md`)**: Dispatched by the lint gate (`lint-failed`) with the per-linter Super-Linter output. Automatically formats and resolves linter errors and opens a stacked PR (`lint-remediation`) that is auto-merged into the PR branch.
 - **Fix: Tests (`fix-tests.md`)**: Dispatched by the test gate (`tests-failed`) with failing tests and coverage. Drafts missing unit tests and boundary cases in a stacked PR.
 - [Fix: CodeQL alerts, Fix: Dependencies, Fix: Secrets (`fix-codeql.md`, `fix-dependencies.md`, `fix-secrets.md`)](.github/workflows/fix-codeql.md): Remediates vulnerabilities and alerts via stacked PRs.

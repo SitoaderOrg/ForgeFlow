@@ -25,22 +25,16 @@
 - For framework changes use `npm run factory:check` and `npm run test:workflows`. Recompile modified
   `.github/workflows/*.md` with `gh aw compile --validate` and include the
   matching generated lockfiles. Never hand edit generated lockfiles.
-- For changes touching `apps/`, read `conventions` in the default branch's
-  `factory/FACTORY.md`. Use an `allowed-prefixes` entry followed by `/` and a short
-  slug. Keep GitHub's native agent branch. Branch naming is the same for all
-  authors and does not establish agent identity. Follow `commits.conventional`
-  for implementation commits and `pull-requests.conventional-title` for titles.
-- For an app implementation PR, use the repository template. Follow
-  `contracts.pull-requests.required`: explain what changed and why under
-  `## Summary` (20+ characters); report commands, results and gaps under
-  `## Verification`. Include `Closes #N`
-  for the approved issue. Map each AC ID to a command, test or observation
-  (`AC1: ...`). Flag unverified behavior. When `require-review-guide` is on,
-  keep the Review guide current with the final diff:
-  explain the path through the code, key files, risks and manual check.
-  Use the `reviewability` limits in `factory/FACTORY.md`. For a single non-renamed
-  app README or docs page with up to `preferred-lines` changed
-  lines, a clear summary may replace the separate guide.
+- For changes touching `apps/`, keep GitHub's native agent branch. Prefer
+  Conventional Commits for commit messages and the PR title.
+- For an app implementation PR, use the repository template. Explain what
+  changed and why under `## Summary` and report commands, results and gaps
+  under `## Verification`. Include `Closes #N` for the approved issue; the
+  metadata gate blocks agent PRs without it. Map each AC ID to a command, test
+  or observation (`AC1: ...`) and flag unverified behavior. Keep the Review
+  guide current with the final diff: the path through the code, key files,
+  risks and manual check.
+  Use the `reviewability` limits in `factory/FACTORY.md`.
   Aim for `preferred-lines` or fewer. Propose a split before exceeding
   `justification-above`; if inseparable, explain why under Size justification.
   Above `approval-above` requires

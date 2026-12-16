@@ -41,18 +41,6 @@ contracts:
       build: [Problem, Behavior to preserve]
       ci: [Problem, Behavior to preserve]
       chore: [Problem, Behavior to preserve]
-  pull-requests:
-    required: [Summary, Verification]
-conventions:
-  branches:
-    allowed-prefixes: [feat, fix, docs, test, refactor, perf, build, chore, ci, sample, copilot]
-  commits:
-    conventional: true
-  pull-requests:
-    conventional-title: true
-    require-linked-issue: true
-    require-acceptance-evidence: true
-    require-review-guide: true
 quality:
   coverage-threshold: 80
   max-complexity: 12
@@ -77,7 +65,7 @@ remediation:
 | Who decides whether coding can start? | [Autonomy](#who-decides) and [delegation](#which-issues-can-start-automatically) |
 | What happens when I open an issue? What do the labels mean? | [Intake and labels](#issue-lifecycle) |
 | What should I put in an issue or PR? | [Contracts](#what-must-the-issue-or-pr-contain) |
-| What will be checked or repaired? | [Conventions](#how-should-branches-commits-and-prs-be-written) and [quality, size and repairs](#what-happens-during-verification) |
+| What will be checked or repaired? | [Quality, size and repairs](#what-happens-during-verification) |
 | How do I safely change a setting? | [Changing policy](#how-to-change-policy) |
 
 ## Who decides?
@@ -138,22 +126,10 @@ The **contract** is what the agent must deliver and what the independent accepta
 | `contracts.issues.required` | Any subset of `Expected outcome`, `Scope`, `Acceptance criteria`, `Context` that includes `Acceptance criteria` | Headings shared by implementation issues. Describe the observable result, boundaries and exclusions. Give each criterion a distinct checkbox such as `- [ ] AC1: Sorting preserves the selected row.` |
 | `contracts.issues.types` | Exactly nine keys: `feat`, `bug`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` | Each key lists the extra headings for that type. Choose from `Problem`, `Steps to reproduce`, `Actual behavior`, `Audience`, `Behavior to preserve`, `Current measurement`. An empty list adds no headings beyond the shared ones. Before authorization the issue needs exactly one implementation type. |
 | `contracts.issues.non-implementation` | Both `investigation` and `question` | Research or an answer, not an implementation assignment. Version 1 accepts no other names here; older policies that omit the field use the same pair. |
-| `contracts.pull-requests.required` | `[Summary]` or both `Summary` and `Verification` | Required sections in the implementation PR description. Explain what changed and why under `Summary` (at least 20 characters). Under `Verification`, record checks and results or say what was not verified. Dropping that heading does not disable testing or acceptance. |
 
 The types match Conventional Commit prefixes, except that `bug` matches `fix`, so an issue and its PR share one work-type label. With the YAML above, **bug** adds reproduction steps and actual behavior; **docs** adds the problem and audience; **feat** and **test** add the problem; **perf** adds the problem, the current measurement and the behavior to preserve; **refactor**, **build**, **ci** and **chore** add the problem and the behavior to preserve. To require more detail for bug fixes, change `contracts.issues.types.bug`. To change whether bug fixes may start automatically, change `delegation.types` instead. A new tag needs no policy change; a [new work type](../docs/intent-to-acceptance.md#issue-work-types) requires framework support.
 
-## How should branches, commits and PRs be written?
-
-These settings give the coding agent instructions and tell the [PR metadata check](../docs/metadata.md) what to look for.
-
-| Field | Allowed values | What it controls |
-| --- | --- | --- |
-| `conventions.branches.allowed-prefixes` | Nonempty list of distinct prefixes (1-32 characters; start with a lowercase letter, then lowercase letters, digits or `-`) | Branch names for **all** PR authors. Use `fix` or `copilot` without `/` in YAML to allow `fix/sort-order` or `copilot/document-controls`. A branch name never grants agent identity or authorizes work. |
-| `conventions.commits.conventional` | `true` / `false` | Require implementation commit messages such as `fix: preserve sort order` when on. |
-| `conventions.pull-requests.conventional-title` | `true` / `false` | Apply that naming convention to the PR **title**, independently of commit messages. |
-| `conventions.pull-requests.require-linked-issue` | `true` / `false` | Check the implementation PR's closing link to its approved issue, e.g. `Closes #42`. The acceptance-evidence check also needs the issue to know its criteria. |
-| `conventions.pull-requests.require-acceptance-evidence` | `true` / `false` | Check that the PR maps each criterion to evidence, e.g. `AC1: sort-order regression test passes`. A written claim is not independent proof; acceptance still verifies the outcome. |
-| `conventions.pull-requests.require-review-guide` | `true` / `false` | Require a `Review guide` naming a changed path and explaining risk and a manual check. A clear summary suffices for one non-renamed app README or docs page within `preferred-lines`. |
+An implementation PR closes its approved issue, e.g. `Closes #42`. The [PR metadata check](../docs/metadata.md) verifies that link and the PR size; the [PR template](../.github/pull_request_template.md) is guidance for reviewers, not a gate.
 
 ## What happens during verification?
 
@@ -162,7 +138,7 @@ These settings give the coding agent instructions and tell the [PR metadata chec
 | `quality.coverage-threshold` | Integer `1`-`100` (percent) | Test coverage target, currently `80`. Raising it tightens the threshold for runners that enforce it; it does not add coverage support to a runner. |
 | `quality.max-complexity` | Integer `1`-`100` | Limit on decision paths through a JavaScript function, currently `12`. Lint flags new or worsened violations, not unchanged older ones. |
 | `quality.max-depth` | Integer `1`-`50` | Limit on nested JavaScript blocks, currently `4`. Lower it to flag deeply nested new or worsened code sooner. |
-| `reviewability.preferred-lines` | Integer `1`-`100000` | Target review size, currently `200`. Exceeding it **alone** does not block a PR; it also sets the ceiling for the single-doc review-guide exception. |
+| `reviewability.preferred-lines` | Integer `1`-`100000` | Target review size, currently `200`. Exceeding it **alone** does not block a PR. |
 | `reviewability.justification-above` | Integer `1`-`100000` | Above this size, split the PR or explain under `Size justification` why it must ship together. With `400`, the requirement starts at **401**, not 400. |
 | `reviewability.approval-above` | Integer `1`-`100000` | Above this size (`800` today), justification alone is not enough. Split the PR or obtain an independent write-level human exception on the current commit. |
 | `remediation.enabled` | `true` / `false` | Allow eligible automated repairs. Set `false` to leave fixes to people; failed checks still fail. |

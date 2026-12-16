@@ -115,7 +115,7 @@ of one full pipeline per repair round.
 
 | Gate (`gate/<id>`) | Label | Agent | Fix delivery |
 | :--- | :--- | :--- | :--- |
-| Metadata (`gate/metadata`) | `metadata-failed` | `fix-metadata.lock.yml` | Edits PR title/body |
+| Metadata (`gate/metadata`) | `metadata-failed` | None: link the approved issue, split the PR or obtain a size exception | — |
 | Lint (`gate/lint`) | `lint-failed` | Pipeline autofix (before the gates), then `fix-lint.lock.yml` for what autofix cannot fix | Stacked PR (`lint-remediation`) |
 | Tests & Coverage (`gate/tests`) | `tests-failed` | `fix-tests.lock.yml` | Stacked PR (`tests-remediation`) |
 | Security — CodeQL (`gate/security`) | `codeql-alert` | `fix-codeql.lock.yml` | Stacked PR (`security-remediation`) |

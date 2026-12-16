@@ -456,14 +456,15 @@ describe('relay.yml relay: parallel repairs', () => {
 });
 
 describe('relay.yml relay: repairs without a new commit', () => {
-  it('re-checks both metadata-dependent gates after Fix: PR metadata rewrote the PR', async () => {
+  it('re-checks both metadata-dependent gates after the PR description changed', async () => {
     const { github, parent } = world({ parentLabels: ['needs-metadata'] });
     await seedGates(github, parent.head.sha, {
       ...ALL_PASSED,
       metadata: 'failure'
     });
-    parent.title = 'feat(app): add a sample feature';
-    await relay(github, { SOURCE: 'Fix: PR metadata (run 1000)' });
+    parent.body =
+      'Closes #1\n## Size justification\nSchema and client change together.';
+    await relay(github, { SOURCE: '' });
     expect(gateDispatches(github)).toEqual([
       'gate-metadata.yml',
       'gate-docs.yml'

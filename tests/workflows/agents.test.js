@@ -177,7 +177,6 @@ describe.each(AGENTS)('%s', (md) => {
 
 describe('agent / gate wiring', () => {
   const gateDispatches = {
-    'gate-metadata.yml': ['fix-metadata.lock.yml'],
     'gate-lint.yml': ['fix-lint.lock.yml'],
     'gate-tests.yml': ['fix-tests.lock.yml'],
     'gate-docs.yml': ['fix-docs.lock.yml'],
@@ -204,7 +203,6 @@ describe('agent / gate wiring', () => {
   );
 
   it.each([
-    'gate-metadata.yml',
     'gate-lint.yml',
     'gate-tests.yml',
     'gate-docs.yml',

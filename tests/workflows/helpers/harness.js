@@ -56,17 +56,6 @@ contracts:
       build: [Problem, Behavior to preserve]
       ci: [Problem, Behavior to preserve]
       chore: [Problem, Behavior to preserve]
-  pull-requests:
-    required: [Summary, Verification]
-conventions:
-  branches:
-    allowed-prefixes: [feat, fix, docs, test, refactor, chore, ci, sample, copilot]
-  commits: { conventional: true }
-  pull-requests:
-    conventional-title: true
-    require-linked-issue: true
-    require-acceptance-evidence: true
-    require-review-guide: true
 quality:
   coverage-threshold: 80
   max-complexity: 12

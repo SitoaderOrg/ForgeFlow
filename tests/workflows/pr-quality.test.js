@@ -188,9 +188,7 @@ describe('pr-quality.cjs pendingRemediationRuns', () => {
 
   it('excludes the run that dispatched the relay', async () => {
     const github = createGitHub({
-      runs: [
-        makeAgentRun({ id: 42, workflow: 'fix-metadata.lock.yml', branch })
-      ]
+      runs: [makeAgentRun({ id: 42, workflow: 'fix-docs.lock.yml', branch })]
     });
     expect(await pending(github, 42)).toEqual([]);
     expect(await pending(github, 43)).toHaveLength(1);
@@ -226,7 +224,7 @@ describe('pr-quality.cjs pendingRemediationRuns', () => {
   });
 
   it('lists every remediation agent workflow', () => {
-    expect(quality.REMEDIATION_WORKFLOWS).toHaveLength(8);
+    expect(quality.REMEDIATION_WORKFLOWS).toHaveLength(7);
   });
 });
 
@@ -276,7 +274,6 @@ describe('pr-quality.cjs repairedGate', () => {
     ['doc-remediation', 'docs'],
     ['docs-remediation', 'docs'],
     ['Lint auto-fix (run 7)', 'lint'],
-    ['Fix: PR metadata (run 12)', 'metadata'],
     ['Fix: Lint & format (run 3)', 'lint'],
     ['Fix: Tests', 'tests'],
     ['Fix: Docs (run 9)', 'docs']

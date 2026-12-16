@@ -4,7 +4,6 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  ROOT,
   createContext,
   createCore,
   createGitHub,
@@ -134,24 +133,15 @@ describe('gate workflows: Resolve PR context', () => {
 // ---------------------------------------------------------------------------
 
 describe('gate-metadata.yml (Metadata gate)', () => {
-  const description =
-    '## Summary\nShow the basket total before checkout.\n## Verification\nBasket tests passed.\n';
-  const guide =
-    description +
-    '## Review guide\nStart at apps/shop/main.js and verify the basket total.';
   const reason =
-    '\n## Size justification\nThe versioned schema and client must change together.';
+    '## Size justification\nThe versioned schema and client must change together.';
   function metadata(overrides = {}, initial = {}) {
-    const { github, pr } = world({ body: guide, ...overrides }, initial);
+    const { github, pr } = world({ body: '', ...overrides }, initial);
     const files = [
       { filename: 'apps/shop/main.js', additions: 10, deletions: 2 }
     ];
     pr.changed_files = files.length;
     pr.user = { login: 'author' };
-    pr.commits = 1;
-    github.rest.pulls.listCommits = async () => ({
-      data: [{ sha: pr.head.sha, commit: { message: 'feat: add basket' } }]
-    });
     github.graphql = async () => ({
       repository: {
         pullRequest: { closingIssuesReferences: { nodes: [], pageInfo: {} } }
@@ -172,8 +162,12 @@ describe('gate-metadata.yml (Metadata gate)', () => {
       env: { PR_NUMBER: '20', HEAD_REF: BRANCH }
     });
 
-  it('passes valid metadata and clears needs-metadata', async () => {
-    const { github } = metadata({ labels: ['needs-metadata'] });
+  it('passes a human PR without a contract whatever its title, body or branch', async () => {
+    const { github } = metadata({
+      labels: ['needs-metadata'],
+      title: '[WIP] Added a basket',
+      branch: 'my_random_branch'
+    });
     const { core } = await run(github);
     expect(core.failed).toEqual([]);
     await record(github, 'metadata', 'success');
@@ -181,54 +175,6 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     expect(github.state.dispatches).toEqual([]);
     expect(core.summaryText).toContain('✅ PASS');
   });
-
-  it('rejects the untouched PR template and accepts visible answers without optional sections', async () => {
-    const template = fs.readFileSync(
-      path.join(ROOT, '.github', 'pull_request_template.md'),
-      'utf8'
-    );
-    const { github, pr } = metadata({ body: template });
-    const { core } = await run(github);
-    expect(core.failed[0]).toContain('## Summary');
-    expect(core.failed[0]).toContain('## Verification');
-    expect(core.failed[0]).toContain('## Review guide');
-    pr.body = template
-      .replace(
-        '## Summary',
-        '## Summary\nShow the basket total before checkout.'
-      )
-      .replace(
-        '## Review guide',
-        '## Review guide\nRead apps/shop/main.js and verify the total.'
-      )
-      .replace(
-        '## Verification',
-        '## Verification\nUnverified: checkout service unavailable.'
-      );
-    expect((await run(github)).core.failed).toEqual([]);
-  });
-
-  it.each([
-    ['Summary', 'Too short'],
-    ['Summary', '<!-- This is only template guidance. -->'],
-    ['Verification', 'TBD'],
-    ['Verification', '```\nTests passed\n```']
-  ])(
-    'does not count filler in %s as a completed field: %s',
-    async (name, filler) => {
-      const { github } = metadata({
-        body: guide.replace(
-          new RegExp(`## ${name}\\n.*`),
-          `## ${name}\n${filler}`
-        )
-      });
-      const { core } = await run(github);
-      expect(core.failed[0]).toContain(`## ${name}`);
-      expect(
-        dispatched(github, 'fix-metadata.lock.yml')[0].inputs.findings
-      ).toContain(`## ${name}`);
-    }
-  );
 
   it('cannot stamp a new title with the earlier preflight result', async () => {
     const { github, pr } = metadata();
@@ -252,134 +198,14 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     expect(github.labels(20)).not.toContain('metadata-passed');
   });
 
-  it.each([
-    ['a non-conventional title', { title: 'Added a sample feature' }],
-    ['an empty description', { body: '' }],
-    ['a short description', { body: 'too short' }],
-    ['placeholder text', { body: 'TODO: describe this change properly later' }],
-    [
-      'template text',
-      { body: 'Please fill this out before merging the change.' }
-    ]
-  ])(
-    'fails %s, labels the PR and dispatches Fix: PR metadata',
-    async (_, change) => {
-      const { github } = metadata(change);
-      const { core } = await run(github);
-      expect(core.failed[0]).toContain(
-        'Gate: PR metadata failed with 1 error(s)'
-      );
-      await record(github, 'metadata', 'failure');
-      expect(github.labels(20)).toContain('metadata-failed');
-      expect(dispatched(github, 'fix-metadata.lock.yml')).toHaveLength(1);
-      expect(dispatched(github, 'fix-metadata.lock.yml')[0].ref).toBe(BRANCH);
-      expect(core.summaryText).toContain('dispatch status: **dispatched**');
-    }
-  );
-
-  it('accepts a copilot branch for any author but still requires an approved issue for an agent', async () => {
-    const { github, pr } = metadata({ branch: 'copilot/add-controls' });
-    expect((await run(github)).core.failed).toEqual([]);
+  it('fails an agent PR without an approved issue and dispatches no repair', async () => {
+    const { github, pr } = metadata();
     pr.user = { login: 'copilot-swe-agent[bot]' };
     const { core } = await run(github);
-    expect(core.failed[0]).not.toContain('Branch name');
     expect(core.failed[0]).toContain('Link the approved issue');
-  });
-
-  it('reports unfinished metadata on a native agent draft without starting a second writer until handoff', async () => {
-    const { github, pr } = metadata({ title: '[WIP] Add basket', draft: true });
-    const { owner, repo } = gateContext().repo;
-    pr.head.repo = { full_name: `${owner}/${repo}` };
-    github.rest.issues.listEventsForTimeline = async () => ({
-      data: [
-        {
-          event: 'copilot_work_started',
-          performed_via_github_app: { slug: 'copilot-swe-agent' }
-        }
-      ]
-    });
-    const { core } = await run(github);
-    expect(core.failed[0]).toContain('PR title');
-    expect(dispatched(github, 'fix-metadata.lock.yml')).toHaveLength(0);
-    expect(core.summaryText).toContain('ready for review');
-    pr.draft = false;
-    expect((await run(github)).core.failed[0]).toContain('PR title');
-    expect(dispatched(github, 'fix-metadata.lock.yml')).toHaveLength(1);
-  });
-
-  it('checks the full commit list and never asks a metadata fixer to rewrite history', async () => {
-    const { github, pr } = metadata();
-    pr.commits = 2;
-    await expect(run(github)).rejects.toThrow('verify all PR commits');
-    github.rest.pulls.listCommits = async () => ({
-      data: [
-        { sha: 'bad1234', commit: { message: 'Initial plan' } },
-        { sha: pr.head.sha, commit: { message: 'fix: correct total' } }
-      ]
-    });
-    expect((await run(github)).core.failed[0]).toContain('bad1234');
-    expect(github.state.dispatches).toEqual([]);
-  });
-
-  it('fails a bad branch name without dispatching an agent (agents cannot rename branches)', async () => {
-    const { github } = metadata({ branch: 'my_random_branch' });
-    const { core } = await run(github);
-    expect(core.failed[0]).toContain('Branch name');
-    expect(github.state.dispatches).toEqual([]);
     await record(github, 'metadata', 'failure');
-    expect(github.labels(20)).toEqual(['metadata-failed']);
-  });
-
-  it.each([
-    'feat/x',
-    'fix/y-1',
-    'user/docs/readme',
-    'alice-chore-cleanup',
-    'ci/pipeline.v2'
-  ])('accepts the branch name %s', async (branch) => {
-    const { github } = metadata({ branch });
-    const { core } = await run(github);
-    expect(core.failed).toEqual([]);
-  });
-
-  it.each([
-    'feat(api): add auth',
-    'fix: bug',
-    'chore(deps-dev): bump',
-    'revert: undo'
-  ])('accepts the title %s', async (title) => {
-    const { github } = metadata({ title });
-    expect((await run(github)).core.failed).toEqual([]);
-  });
-
-  it('reports every failing check', async () => {
-    const { github } = metadata({ branch: 'bad', title: 'bad', body: '' });
-    const { core } = await run(github);
-    expect(core.failed[0]).toContain('3 error(s)');
-    const [repair] = dispatched(github, 'fix-metadata.lock.yml');
-    expect(repair.inputs.findings).toContain('PR title');
-    expect(repair.inputs.findings).not.toContain('Branch name');
-  });
-
-  it('requires a guide naming a file from the final diff, not just a placeholder', async () => {
-    const { github, pr } = metadata();
-    pr.body =
-      '## Review guide\n<!-- Start at apps/shop/main.js -->\n## Size justification\nJustification for apps/shop/main.js';
-    expect((await run(github)).core.failed[0]).toContain('Review guide');
-    expect(dispatched(github, 'fix-metadata.lock.yml')).toHaveLength(1);
-  });
-
-  it('allows a brief single-page docs change, but not a renamed source or large guide', async () => {
-    const { github, files } = metadata({
-      body: '## Summary\nCorrect the documented checkout steps.\n## Verification\nFollowed the steps locally.'
-    });
-    files[0].filename = 'apps/shop/docs/checkout.md';
-    expect((await run(github)).core.failed).toEqual([]);
-    files[0].previous_filename = 'apps/shop/payment.js';
-    expect((await run(github)).core.failed[0]).toContain('Review guide');
-    delete files[0].previous_filename;
-    files[0].additions = 201;
-    expect((await run(github)).core.failed[0]).toContain('Review guide');
+    expect(github.labels(20)).toContain('metadata-failed');
+    expect(github.state.dispatches).toEqual([]);
   });
 
   it.each([
@@ -406,7 +232,7 @@ describe('gate-metadata.yml (Metadata gate)', () => {
   });
 
   it('accepts only an explicit independent human exception on the current commit', async () => {
-    const { github, pr, files } = metadata({ body: guide + reason });
+    const { github, pr, files } = metadata({ body: reason });
     files[0].additions = 1000;
     const review = {
       user: { login: 'maintainer', type: 'User' },
@@ -429,17 +255,6 @@ describe('gate-metadata.yml (Metadata gate)', () => {
     }
     github.state.reviews = { 20: [review] };
     expect((await run(github)).core.failed).toEqual([]);
-  });
-
-  it('respects the remediation budget', async () => {
-    const runs = [1, 2].map((id) =>
-      makeRun({ id, workflow: 'fix-metadata.lock.yml', branch: BRANCH })
-    );
-    const { github } = metadata({ title: 'bad title' }, { runs });
-    const { core } = await run(github);
-    expect(github.state.dispatches).toEqual([]);
-    expect(core.summaryText).toContain('**exhausted**');
-    expect(core.failed).toHaveLength(1);
   });
 });
 
