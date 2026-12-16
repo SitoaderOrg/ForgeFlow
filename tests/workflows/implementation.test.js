@@ -1582,6 +1582,16 @@ describe('independent acceptance', () => {
     expect(args.github.comments(42)[0]).not.toContain('**Approve**');
   });
 
+  it('waits for the first change on an empty agent plan commit', async () => {
+    const { args, pr, state } = await delivery();
+    args.github.rest.pulls.listFiles = async () => ({ data: [] });
+    pr.changed_files = 0;
+    await acceptance.framework(args);
+    expect(state()).toBeUndefined();
+    pr.changed_files = 1;
+    await expect(acceptance.framework(args)).rejects.toThrow('framework-only');
+  });
+
   it('limits not-applicable statuses to a complete framework-only diff with no contract', async () => {
     const { args, pr, state, links } = await delivery();
     const { github } = args;

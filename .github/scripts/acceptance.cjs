@@ -137,7 +137,9 @@ async function framework({ github, context, core, prNumber, headSha }) {
   const files = await github.paginate(github.rest.pulls.listFiles, { ...params, per_page: 100 });
   const { data: pr } = await github.rest.pulls.get(params);
   if (pr.state !== 'open' || pr.head.sha !== headSha || pr.base.ref !== context.payload.repository.default_branch) return;
-  if (!files.length || pr.changed_files !== files.length) throw new Error('Cannot confirm framework-only diff.');
+  if (pr.changed_files !== files.length) throw new Error('Cannot confirm framework-only diff.');
+  // An empty diff, e.g. Copilot's "Initial plan" commit, has no scope yet; the next push re-checks it.
+  if (!files.length) return;
   const args = { github, context, core, pr };
   const appChanges = files.some(f => [f.filename, f.previous_filename].some(name => name?.startsWith('apps/')));
   if (!appChanges) await quality.clearResults(args);
