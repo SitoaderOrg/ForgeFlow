@@ -42,6 +42,17 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // Keyboard handlers
   window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyP') {
+      if (e.repeat) return;
+      if (
+        engine.state === GAME_STATES.PLAYING ||
+        engine.state === GAME_STATES.PAUSED
+      ) {
+        engine.pause();
+        return;
+      }
+    }
+
     keys[e.code] = true;
 
     if (engine.state === GAME_STATES.MENU) {
@@ -96,6 +107,14 @@ window.addEventListener('DOMContentLoaded', () => {
   bindButton('btn-left', 'ArrowLeft');
   bindButton('btn-right', 'ArrowRight');
   bindButton('btn-dance', 'Space');
+
+  const pauseBtn = document.getElementById('btn-pause');
+  if (pauseBtn) {
+    pauseBtn.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation();
+    });
+    pauseBtn.addEventListener('click', () => engine.pause());
+  }
 
   const restartBtn = document.getElementById('btn-restart');
   if (restartBtn) {
