@@ -1,6 +1,6 @@
 # ForgeFlow factory setup
 
-Use this guide to configure GitHub, Copilot, and local tooling for ForgeFlow. To add a workflow to an already configured repository, see [Create a workflow](docs/agentic-workflows-compilation.md#create-a-workflow).
+This guide assumes the [ForgeFlow files, including generated workflow lockfiles, are on the destination repository's default branch](docs/intent-to-acceptance.md#setup). Configure GitHub Actions and code security below, then [configure Copilot access](#configure-access), [provision labels](#register-labels), and [add your first app](#add-an-app). To author a new workflow, see [Create a workflow](docs/agentic-workflows-compilation.md#create-a-workflow).
 
 ---
 
@@ -45,22 +45,32 @@ Navigate to **Settings → Advanced Security** (formerly **Code security and ana
 
 ## 3. GitHub Copilot & AI Access
 
-For issue intake and delivery, follow [ForgeFlow setup](docs/intent-to-acceptance.md#setup) to provision [managed labels](docs/intent-to-acceptance.md#repository-labels), enable Copilot coding agent and code review, and configure the assignment token. These are separate from the inference permissions below.
+### Configure access
 
-All `gh-aw` workflows use GitHub Copilot as their default reasoning engine via GitHub Actions permissions:
-- Ensure the repository belongs to an organization or account with an active **GitHub Copilot** subscription (Copilot Business, Enterprise, or Pro).
-- Workflows declare `permissions: copilot-requests: write`, which authorizes the workflow to use Copilot inference without requiring personal API keys or third-party secrets.
-- Agents read their model from the `GH_AW_AGENT_MODEL` repository variable (fallback `gpt-4.1`). It must be a model enabled for the organization's Copilot inference — the available list is written to `sandbox/firewall/logs/api-proxy-logs/models.json` in every agent run's `agent` artifact. Avoid `auto` (it can resolve to models that reject Copilot CLI tools). Switch models (e.g. when one hits its rate limit / `429 Too Many Requests`) by updating the variable — no recompilation needed. Observed with gh-aw v0.89.21 / Copilot CLI 1.0.87: `gpt-4.1` works; `auto` (→ `gpt-5.6-luna-utility`) and `gpt-4o` fail with `Unsupported Responses custom tool`, and `gpt-5.3-codex` fails after its first edit with `Invalid 'input[n].id' ... Expected an ID that begins with 'fc'`.
+| What the factory does | What to enable in the new repository |
+| :--- | :--- |
+| Triage issues, assess PRs, and run fixers | Allow Copilot inference for GitHub Actions under your account or organization plan. The agent workflows declare `copilot-requests: write`; no personal API key is needed for inference. |
+| Assign an approved issue to Copilot | Enable **Copilot cloud agent** (coding agent) for this repository. The account used for assignment needs Copilot access and repository write access. Configure its user token below. |
+| Request a PR review | Enable **Copilot code review** for the repository under the applicable Copilot policy. Confirm Copilot is available as a reviewer on a ready-for-review PR. This is separate from issue assignment and from human merge approval. |
+| Push stacked repairs under a bot identity (optional) | The relay works with `GITHUB_TOKEN` by default. To use native push-triggered rechecks, install a dedicated GitHub App on this repository only. Grant **Contents** and **Pull requests** read/write; set `PR_BOT_CLIENT_ID` and `PR_BOT_PRIVATE_KEY` as described below. This App does not replace the assignment token. |
+
+**Set the assignment secret.** ForgeFlow uses it to assign an issue and, if acceptance finds a mismatch, to request one correction. GitHub's [assignment API](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api#using-the-issues-api) needs a **user** token, not `GITHUB_TOKEN` or a GitHub App installation token.
+
+1. In your personal **Settings → Developer settings → Personal access tokens → Fine-grained tokens**, generate a token. Choose the destination repository's owner, select **Only select repositories**, and select only the new repository.
+2. Grant **Metadata: read** and **Actions, Contents, Issues, Pull requests: read and write**. Set an expiration, arrange rotation, and obtain organization approval if required.
+3. In the destination repository, open **Settings → Secrets and variables → Actions → Secrets → New repository secret** and save it as `COPILOT_ASSIGNMENT_TOKEN`. Do not put its value in a variable, issue, workflow, or commit.
+
+**Verify access.** On a fresh checkout, run `npm ci` from the repository root to install the factory tools. Then run `node .github/scripts/readiness.cjs` with `gh` signed in. It validates the local policy and checks the secret **name** and Copilot assignability for the signed-in `gh` user, not whether the stored token is valid. For organization secrets, verify separately that the repository is granted access. Once the labels and app are in place, use the [first live pilot](docs/intent-to-acceptance.md#first-live-pilot) to confirm actual assignment and review.
+
+**Model selection.** Agents read their model from `GH_AW_AGENT_MODEL` (fallback `gpt-4.1`). Use a model enabled for your organization's Copilot inference; the available list is in `sandbox/firewall/logs/api-proxy-logs/models.json` in each run's `agent` artifact. To switch after a `429 Too Many Requests`, update the variable without recompiling. Avoid `auto`: with gh-aw v0.89.21 / Copilot CLI 1.0.87, `gpt-4.1` worked, but `auto` (resolving to `gpt-5.6-luna-utility`) and `gpt-4o` failed with `Unsupported Responses custom tool`. `gpt-5.3-codex` failed after its first edit with `Invalid 'input[n].id' ... Expected an ID that begins with 'fc'`.
 
 ---
 
 ## 4. Factory policy, GitHub Actions secrets and variables
 
-Install root dependencies with `npm ci` and run `npm run factory:check`.
+When editing the policy, use `npm run factory:check` for a local check without contacting GitHub.
 Review [the factory policy](factory/FACTORY.md) before activation: trusted authors may start
-billable coding sessions by publishing complete issues. Create the mapped
-labels and configure [assignment and merge requirements](docs/intent-to-acceptance.md#setup)
-separately. The old `COVERAGE_THRESHOLD` and `MAX_REMEDIATION_ATTEMPTS` repository
+billable coding sessions by publishing complete issues. The old `COVERAGE_THRESHOLD` and `MAX_REMEDIATION_ATTEMPTS` repository
 variables no longer override `quality.coverage-threshold` or `remediation.max-attempts`.
 
 Navigate to **Settings → Secrets and variables → Actions**:
@@ -70,12 +80,37 @@ Navigate to **Settings → Secrets and variables → Actions**:
 - `PIPELINE_WAIT_MINUTES`: (Default: `30`) How long the remediation relay waits for a running pipeline before re-checking gates.
 - `REVIEW_WAIT_MINUTES`: (Default: `15`, max `30`) How long `review-request.yml` waits for each requested Copilot review (the first and each confirmation) before leaving the hand-over to the watchdog. It checks every 20 seconds and stops as soon as the review arrives, so the full wait is only billed when no review comes.
 - `STALE_VERDICT_MINUTES`: (Default: `30`) How long `pr-quality` may stay pending (with no pipeline or relay running) before the watchdog re-evaluates it.
-- `PR_BOT_CLIENT_ID`: *(Recommended)* Client ID of the GitHub App used for bot pushes (autofix commits and stacked-PR merges). Set it with `PR_BOT_PRIVATE_KEY`.
+- `PR_BOT_CLIENT_ID`: **Required if using the GitHub App for bot pushes; otherwise leave unset.** Use the App's client ID, not its App ID.
 
 ### Secrets (Repository Secrets)
-- `COPILOT_ASSIGNMENT_TOKEN`: Required for native issue assignment and one follow-up correction request. Use a repository-scoped user token for an eligible Copilot user, not an installation token. See [setup and permissions](docs/intent-to-acceptance.md#setup).
-- `PR_BOT_PRIVATE_KEY`: *(Recommended)* Private key of that GitHub App. The App needs **Contents: Read and write** and **Pull requests: Read and write** and is installed on this repository only. Without it, every bot push also leaves an approval-held "Action required" run, because PR events created with `GITHUB_TOKEN` are held for approval (see [GitHub App for bot pushes](docs/remediation-chaining.md#recommended-github-app-for-bot-pushes)).
-- `GH_AW_CI_TRIGGER_TOKEN`: *(Not recommended)* The framework chains every gate → agent → relay → pipeline hop with `workflow_dispatch` (see [Remediation Chaining](docs/remediation-chaining.md)). A PAT here would also make agent-created stacked PRs start `pull_request` runs, which only adds noise.
+- `COPILOT_ASSIGNMENT_TOKEN`: **Required for assignment.** Use the [user token configured above](#configure-access).
+- `PR_BOT_PRIVATE_KEY`: **Required if using the GitHub App for bot pushes; otherwise leave unset.** Store the [App's private key](docs/remediation-chaining.md#recommended-github-app-for-bot-pushes) as a secret and its client ID as the `PR_BOT_CLIENT_ID` variable.
+- `GH_AW_CI_TRIGGER_TOKEN`: Leave unset for normal operation. The compilation workflow can use it instead of `GITHUB_TOKEN` for lockfile repairs; ordinary gate-to-agent handoffs use `workflow_dispatch`. Do not reuse the assignment token here.
+
+### Register labels
+
+Run these commands from a **trusted checkout of the destination repository**, after deploying the policy and [label catalog](factory/labels.yml) to the default branch. Sign in with `gh` as someone who can manage issue labels. First confirm the target and preview what will change:
+
+```bash
+gh repo view --json nameWithOwner --jq .nameWithOwner
+node .github/scripts/labels.cjs
+```
+
+The preview prints `OWNER/REPO: preview only` and lists each create, edit, or rename. If the repository and changes are correct, apply them and preview again:
+
+```bash
+node .github/scripts/labels.cjs --apply
+node .github/scripts/labels.cjs
+```
+
+The second preview should report `0 label changes`. The script only renames labels listed under `renamed-from`; it never deletes labels or applies them to issues or PRs. If a sync fails, preview again before retrying. See [repository labels](docs/intent-to-acceptance.md#repository-labels) for how the policy and catalog determine the names.
+
+### Add an app
+
+Put each application in `apps/<app>/`. **There is no app registry** and you don't need a new workflow per app. The root `package.json` belongs to ForgeFlow; keep the app's manifest, lockfile (where applicable), source, tests, and README in the app directory. The gates look for supported manifests **at that directory's root**. For example, put a Node app's `package.json` and `package-lock.json` in `apps/storefront/`, not just in `apps/storefront/src/`.
+
+1. In a Copilot client with repository skills, run `/forge-onboard apps/storefront` (replace `storefront` with your app). Review its findings and proposed app instructions, product guide, and architecture guide. This documents the app; it doesn't enable a runtime or change CI. See the [app onboarding guide](apps/README.md) for what each file should contain.
+2. Verify the app locally using its own documented build and test commands from its directory. On the first small **code** PR for the app, inspect the **Build** and **Tests & coverage** logs: they should name the app and show its build and tests actually ran. A skipped step or a README-only PR does not establish that the gates support your stack.
 
 ---
 
@@ -132,7 +167,7 @@ When developing and compiling workflows locally:
 | :--- | :--- | :--- | :--- |
 | **Actions** | Read and write permissions | Settings → Actions → General | Auto-merging & labeling PRs |
 | **Actions** | Allow Actions to create & approve PRs | Settings → Actions → General | Stacked remediation PRs |
-| **Actions** | `PR_BOT_CLIENT_ID` variable + `PR_BOT_PRIVATE_KEY` secret (GitHub App) | Settings → Secrets and variables → Actions | No "Action required" runs after bot pushes (recommended) |
+| **Actions** | `PR_BOT_CLIENT_ID` variable + `PR_BOT_PRIVATE_KEY` secret | Settings → Secrets and variables → Actions | Both required for GitHub App bot pushes; omit both to use the relay's `GITHUB_TOKEN` fallback |
 | **Branches** | Require `pr-quality` status (source: GitHub Actions) + "Require branches to be up to date before merging" on `main`, enforcement Active, empty bypass list | Settings → Rules → Rulesets (or Branches) | No merge on a failed, pending, stale or conflicting verdict (recommended) |
 | **Branches** | Require PR + 1 approval, dismiss stale approvals, require approval of the most recent push on `main` | Settings → Rules → Rulesets (or Branches) | Human approval of the merged commit (optional) |
 | **Branches** | Require conversation resolution, block force pushes & deletions on `main` | Settings → Rules → Rulesets (or Branches) | Protected `main` (optional) |
