@@ -121,6 +121,7 @@ jobs:
             core.setOutput('run_id', data.workflow_run_id);
 
       - name: Wait for the requested assessment
+        id: wait
         if: steps.assessment.outputs.run_id
         timeout-minutes: 30
         env:
@@ -138,6 +139,7 @@ jobs:
           done
 
       - name: Download evidence from that run only
+        id: download
         if: steps.assessment.outputs.run_id
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -160,26 +162,37 @@ jobs:
             const helpers = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/remediation.cjs`);
             const prNumber = Number(process.env.PR_NUMBER);
             const apps = JSON.parse(process.env.APPS);
-            const { parseEvidence } = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/docs-assessment.cjs`);
-            const rows = apps.length ? parseEvidence(
-              require('fs').readFileSync(`${process.env.RUNNER_TEMP}/docs-assessment/docs-evidence.json`, 'utf8'),
-              { apps, head: process.env.HEAD_SHA, base: process.env.BASE_SHA }
-            ) : [];
+            const { parseEvidence, DocsEvidenceError } = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/docs-assessment.cjs`);
+            const reject = reason => {
+              core.setOutput('detail', reason);
+              core.setFailed(reason);
+            };
+            let rows = [];
+            if (apps.length) {
+              const raw = require('fs').readFileSync(`${process.env.RUNNER_TEMP}/docs-assessment/docs-evidence.json`, 'utf8');
+              try {
+                rows = parseEvidence(raw, { apps, head: process.env.HEAD_SHA, base: process.env.BASE_SHA });
+              } catch (error) {
+                if (error instanceof DocsEvidenceError) return reject(error.message);
+                if (error instanceof SyntaxError) return reject('Docs report rejected: the assessment was not valid JSON.');
+                throw error;
+              }
+            }
             for (const row of rows.filter(r => r.outcome === 'accurate')) {
               const { data } = await github.rest.repos.getContent({
                 ...context.repo, path: row.guide, ref: process.env.HEAD_SHA
               });
-              if (data.type !== 'file') return core.setFailed('Documentation unverified: cited guide is not a file.');
+              if (data.type !== 'file') return reject('Documentation unverified: cited guide is not a file.');
             }
             const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });
             if (pr.state !== 'open' || pr.head.sha !== process.env.HEAD_SHA || pr.base.sha !== process.env.BASE_SHA ||
-                pr.head.ref !== process.env.HEAD_REF) return core.setFailed('PR changed during documentation assessment. Re-run the gate.');
+                pr.head.ref !== process.env.HEAD_REF) return reject('PR changed during documentation assessment. Re-run the gate.');
             const { revision } = require(`${process.env.GITHUB_WORKSPACE}/.gate-scripts/.github/scripts/pr-quality.cjs`);
             core.setOutput('revision', revision(pr));
             const describe = row => `${row.app} (${row.outcome}): ${row.outcome === 'accurate' ? row.guide + ': ' : ''}${row.evidence}`;
             const escape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             await core.summary.addRaw(`### Docs assessment for ${pr.head.sha}\n\n<pre>${escape(rows.map(describe).join('\n') || 'No affected apps.')}</pre>\n`).write();
-            if (rows.some(r => r.outcome === 'unverified')) return core.setFailed('Documentation unverified; inspect the evidence and re-run. No repair dispatched.');
+            if (rows.some(r => r.outcome === 'unverified')) return reject('The assessor could not verify every affected app. See the run summary.');
             const gaps = rows.filter(r => r.outcome === 'drift');
             if (gaps.length) {
               core.setOutput('drift', 'true');
@@ -203,6 +216,7 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_SHA: ${{ inputs.head_sha || github.sha }}
           GATE_RESULT: ${{ job.status == 'failure' && steps.decision.outputs.drift != 'true' && 'unverified' || job.status }}
+          GATE_DETAIL: ${{ steps.decision.outputs.detail || steps.scope.outcome == 'failure' && 'Could not verify the affected apps at this revision.' || steps.assessment.outcome == 'failure' && 'Could not start the docs assessment.' || steps.wait.outcome == 'failure' && 'The docs assessment did not complete successfully.' || steps.download.outcome == 'failure' && 'Could not download the docs assessment report.' || '' }}
           CHECKED_REVISION: ${{ steps.decision.outputs.revision }}
           NOT_APPLICABLE: ${{ steps.scope.outputs.apps == '[]' }}
         with:
@@ -214,7 +228,8 @@ jobs:
               checkedRevision: process.env.CHECKED_REVISION,
               prNumber: Number(process.env.PR_NUMBER),
               sha: process.env.HEAD_SHA,
-              result: process.env.GATE_RESULT
+              result: process.env.GATE_RESULT,
+              detail: process.env.GATE_DETAIL
             });
 
   # Re-checked alone after a repair: update the pr-quality verdict.

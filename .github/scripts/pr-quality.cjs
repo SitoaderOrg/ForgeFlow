@@ -255,7 +255,7 @@ async function setGateStatus({ github, context, core, prNumber, sha, gate, state
 }
 
 /** Record the outcome of a gate job (`job.status`: success, failure or cancelled). */
-async function recordGate({ github, context, core, prNumber, sha, gate, result, checkedRevision, applicable = true }) {
+async function recordGate({ github, context, core, prNumber, sha, gate, result, detail, checkedRevision, applicable = true }) {
   const { name } = gateById(gate);
   const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: prNumber });
   const current = revision({ ...pr, head: { ...pr.head, sha } });
@@ -267,7 +267,8 @@ async function recordGate({ github, context, core, prNumber, sha, gate, result, 
   const description = {
     success: applicable ? `${name} passed` : `${name} not applicable`,
     failure: `${name} failed`,
-    error: `${name} did not finish (${result || 'unknown'})`
+    error: result === 'unverified' ? (detail || `${name} did not produce a verified result.`) :
+      `${name} did not finish (${result || 'unknown'})`
   }[state];
   await setGateStatus({ github, context, core, prNumber, sha, gate, state, description, applicable: state !== 'success' || applicable,
     targetUrl: runUrl(context), rev: checkedRevision || current });
@@ -423,6 +424,32 @@ async function recheckGates({ github, context, core, prNumber, branch, before, s
   return plan;
 }
 
+function gateBlocker({ id, name, workflow }, status, rev, prNumber) {
+  const run = `[Gate run](${status.targetUrl})`;
+  const retry = `\`gh workflow run ${workflow} --ref "$(gh pr view ${prNumber} --json headRefName --jq .headRefName)" -f pr_number=${prNumber}\``;
+  if (status.state === 'success') {
+    const [, metadata, policy] = status.revision?.split('.') || [];
+    const changes = [];
+    if (metadata && METADATA_GATES.includes(id) && metadata !== rev.split('.')[1]) changes.push('The PR title, description or branch changed after that check.');
+    if (policy !== policyRevision) changes.push(policy ? 'The factory policy has changed.' : 'That pass has no recorded policy version.');
+    const why = changes.join(' ');
+    return `- **${name} — recheck needed.** The previous check passed. ${why} No code edit is needed to recheck. ${run} · ${retry}`;
+  }
+  if (status.state === 'error') {
+    const next = id === 'docs' ? 'A docs fix needs a verified finding. Rerun the Docs gate; if this repeats, ask a factory maintainer to inspect the assessment.' :
+      'Inspect the failed step, then rerun this gate.';
+    return `- **${name} — unverified.** ${status.description} ${next} ${run} · ${retry}`;
+  }
+  const next = {
+    metadata: 'Check the approved issue link and PR size in the run summary.',
+    build: 'Fix the build error shown in the run.',
+    lint: 'Correct the reported lint violations.',
+    tests: 'Inspect the failed assertions or coverage result.',
+    docs: 'Check the cited guide against the changed behavior and correct the documented mismatch.'
+  }[id];
+  return `- **${name} — failed.** ${next} ${run}`;
+}
+
 /**
  * Derive the `pr-quality` verdict for the PR head commit from its gate statuses.
  * `reported` ({ sha, results: { gate: job result } }) first marks gates that finished
@@ -483,7 +510,9 @@ async function evaluateVerdict({ github, context, core, prNumber, reported, excl
   } else if (failed.length) {
     repairing = await remediationInProgress({ github, context, branch: pr.head.ref, excludeRunIds: [context.runId, ...excludeRunIds] });
     state = repairing.length ? 'pending' : 'failure';
-    summary = `${repairing.length ? 'Repairing' : 'Failed'}: ${failed.join(', ')}`;
+    summary = repairing.length ? `Repairing: ${failed.join(', ')}` :
+      [['Failed', names(s => s?.state === 'failure')], ['Unverified', names(s => s?.state === 'error')], ['Recheck', stale.map(g => g.name)]]
+        .filter(([, gates]) => gates.length).map(([label, gates]) => `${label}: ${gates.join(', ')}`).join('; ');
   } else if (carried.length) {
     state = 'pending';
     summary = 'Final check: re-running all gates together after the repairs';
@@ -523,23 +552,19 @@ async function evaluateVerdict({ github, context, core, prNumber, reported, excl
       core.setFailed(`Could not dispatch ${REVIEW_WORKFLOW}: ${e.message}`);
     }
   } else if (state === 'failure' && announce) {
-    const links = GATES.filter(g => failed.includes(g.name)).map(({ id, name }) => {
-      const reason = statuses[id].state === 'success' ? 'Policy or PR metadata changed; re-run the gate' : statuses[id].description;
-      return `- **${name}**: ${reason} ([run](${statuses[id].targetUrl}))`;
-    });
+    const blockers = GATES.filter(g => failed.includes(g.name)).map(g => gateBlocker(g, statuses[g.id], rev, prNumber));
     await helpers().commentOnce({
       github,
       context,
       prNumber,
       marker: `<!-- pr-quality-failed:${rev} -->`,
+      refresh: true,
       body: [
-        '### ❌ Quality gates still failing after remediation',
+        `### Engineering checks blocked on \`${sha.slice(0, 7)}\``,
         '',
-        ...links,
+        ...blockers,
         '',
-        'No remediation agent is working on this PR any more. Please fix the remaining issues manually ' +
-          '(pushing a commit re-runs every gate), or re-check with ' +
-          `\`gh workflow run ${PIPELINE_WORKFLOW} --ref ${pr.head.ref} -f pr_number=${prNumber} -f force=true\`.`
+        'No automatic repair is currently in progress.'
       ].join('\n')
     });
   }

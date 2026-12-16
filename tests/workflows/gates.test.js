@@ -723,21 +723,42 @@ describe('gate-docs.yml (Documentation drift gate)', () => {
       },
       gap
     ]);
-    expect(core.failed[0]).toContain('unverified');
+    expect(core.failed[0]).toContain('could not verify every affected app');
     for (const rows of [
       [gap],
       [gap, gap],
       [accurate, { ...gap, outcome: 'pass' }],
       [{ ...accurate, guide: readme }, gap]
     ]) {
-      await expect(assess(rows)).rejects.toThrow();
+      expect((await assess(rows)).core.failed).not.toEqual([]);
     }
-    await expect(assess([accurate, gap], { head: 'old' })).rejects.toThrow(
-      'revision'
-    );
-    await expect(assess([accurate, gap], { base: 'old' })).rejects.toThrow(
-      'revision'
-    );
+    for (const stale of [{ head: 'old' }, { base: 'old' }]) {
+      expect((await assess([accurate, gap], stale)).core.failed[0]).toContain(
+        'revision'
+      );
+    }
+    expect(github.state.dispatches).toEqual([]);
+  });
+
+  it('publishes the rejection reason on the gate without dispatching a partial finding', async () => {
+    const { github, pr, assess } = scenario();
+    const { core } = await assess([
+      accurate,
+      { ...gap, evidence: 'x'.repeat(641) }
+    ]);
+    expect(core.failed[0]).toContain('641 characters (maximum 500)');
+    await record(github, 'docs', 'unverified', {
+      GATE_DETAIL: core.outputs.detail
+    });
+    const statuses = await quality.getGateStatuses({
+      github,
+      context: createContext(),
+      sha: pr.head.sha
+    });
+    expect(statuses.docs).toMatchObject({
+      state: 'error',
+      description: core.failed[0]
+    });
     expect(github.state.dispatches).toEqual([]);
   });
 

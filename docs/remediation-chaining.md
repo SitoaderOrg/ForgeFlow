@@ -70,8 +70,10 @@ flowchart LR
    - a gate still checking → `pr-quality` stays **pending**;
    - a gate failed while another agent, stacked PR or relay is still working on the branch →
      **pending** ("Repairing: …");
-   - a gate failed and nothing is repairing it any more → **failure**, with a single comment listing
-     the failed gates and the re-run command.
+   - a gate blocks progress and no repair is active → **failure**. The PR comment separates
+     a failed check (correct the reported problem), an unverified result (inspect the run and
+     retry that gate), and an earlier pass invalidated by PR details or policy changes
+     (recheck without a code edit). A retry on the same revision updates the bot's comment.
    Agents never remove gate labels or set statuses: an agent reporting "fixed" is never a substitute
    for a passing gate.
 

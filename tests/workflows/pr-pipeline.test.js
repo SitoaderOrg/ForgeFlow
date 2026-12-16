@@ -636,7 +636,7 @@ describe('pr-pipeline.yml verdict job', () => {
       expect(gates.tests.state).toBe('error');
       expect(gates.tests.description).toContain(`(${result})`);
       expect(status.state).toBe('failure');
-      expect(status.description).toMatch(/^Failed: Tests/);
+      expect(status.description).toMatch(/^Unverified: Tests/);
     }
   );
 
@@ -652,7 +652,7 @@ describe('pr-pipeline.yml verdict job', () => {
       }
     });
     expect(gates.docs.state).toBe('error');
-    expect(status.description).toMatch(/^Failed: Docs/);
+    expect(status.description).toMatch(/^Unverified: Docs/);
   });
 });
 

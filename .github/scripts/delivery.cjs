@@ -60,7 +60,7 @@ async function engineering(args, state, summary) {
   try {
     const { local, truncated } = await links(args);
     if (truncated || local.length !== 1) return;
-    const next = state === 'failure' ? 'Author: address the failed checks on the PR, then push a correction.' :
+    const next = state === 'failure' ? 'Author: see the blocked checks on the PR for what to fix or recheck.' :
       pr.draft ? 'Review the draft when Copilot finishes. Approve required Actions runs and mark it ready for review.' :
         state === 'success' ? 'Waiting for Copilot review and independent acceptance.' : 'Wait for engineering checks and any automated repairs.';
     await update({ ...args, issue: local[0] }, `Engineering: ${summary}`, next);

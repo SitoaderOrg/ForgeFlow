@@ -518,9 +518,9 @@ describe('relay.yml relay: repairs without a new commit', () => {
     expect(comment).toContain(
       `<!-- pr-quality-failed:${quality.revision(parent)} -->`
     );
-    expect(comment).toContain('**Build**: build failure');
+    expect(comment).toContain('**Build — failed.** Fix the build error');
     expect(comment).toContain(
-      'gh workflow run pr-pipeline.yml --ref feat/sample -f pr_number=20 -f force=true'
+      'https://github.com/octo/demo/actions/runs/build'
     );
     expect(core.summaryText).toContain('pr-quality: **failure**');
   });
@@ -569,7 +569,7 @@ describe('relay.yml relay: agent runs that repaired nothing', () => {
       // Re-checking an unchanged commit would only spend another remediation attempt
       expect(gateDispatches(github)).toEqual([]);
       expect(github.qualityStatuses(parent.head.sha)[0].state).toBe('failure');
-      expect(github.comments(20)[0]).toContain('**Lint**');
+      expect(github.comments(20)[0]).toContain('**Lint — failed.**');
       expect(core.summaryText).toContain(`(${agentResult})`);
     }
   );

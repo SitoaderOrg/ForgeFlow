@@ -48,7 +48,7 @@ async function removeLabel({ github, context, core, prNumber, label }) {
   }
 }
 
-async function commentOnce({ github, context, prNumber, marker, body }) {
+async function commentOnce({ github, context, prNumber, marker, body, refresh = false }) {
   const { owner, repo } = context.repo;
   const comments = await github.paginate(github.rest.issues.listComments, {
     owner,
@@ -56,14 +56,21 @@ async function commentOnce({ github, context, prNumber, marker, body }) {
     issue_number: prNumber,
     per_page: 100
   });
-  if (comments.some((c) => (c.body || '').includes(marker))) {
+  const text = `${marker}\n${body}`;
+  const previous = refresh
+    ? comments.findLast(c => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(`${marker}\n`))
+    : comments.find(c => c.body?.includes(marker));
+  if (previous) {
+    if (refresh && previous.body !== text) {
+      await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body: text });
+    }
     return false;
   }
   await github.rest.issues.createComment({
     owner,
     repo,
     issue_number: prNumber,
-    body: `${marker}\n${body}`
+    body: text
   });
   return true;
 }

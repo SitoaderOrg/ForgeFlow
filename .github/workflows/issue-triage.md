@@ -138,7 +138,13 @@ object matching this example (no Markdown):
   and why it fits the delegation rules. A missing descriptive label alone is
   not a blocker. If you cannot bound the risk or exclude a relevant protected
   change, use `approval` and name the decision. Use `clarification` for a
-  missing product decision that would change the implementation. Verified
+  missing product decision that would change the implementation. Judge the
+  acceptance criteria on the **completed PR**, not its first draft commit.
+  For example, a draft with an outdated guide followed by an in-scope docs
+  repair on the same PR does not conflict with a requirement for accurate
+  final docs. Do not assume a fixer will succeed or that a failing check may
+  be skipped. If the **final** requirements disagree, or the repair needs work
+  outside the stated scope, still ask for clarification or approval. Verified
   same-repository dependencies can wait for delivery without a human decision.
 - `complete` is true only if the **body itself** contains a clear problem,
   target, expected result, observable numbered criteria, boundaries, and

@@ -22,3 +22,7 @@ base, head and affected apps. Its Actions summary shows the reason for each app.
 Every affected app must be accounted for. If any app is unverified, the gate
 does not dispatch repairs for a partial report. Framework-only changes are not
 app assessments. No label or comment bypasses verification. See [repair budgets and rechecks](remediation-chaining.md).
+
+If a finding exceeds 500 characters, the gate reports its length and rejects
+the whole report rather than truncating a mismatch. Rerun **Gate: Docs drift**
+on the current PR head branch for a fresh assessment, not the fixer directly.

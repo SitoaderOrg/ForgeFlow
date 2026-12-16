@@ -57,6 +57,7 @@ evidence **unverified**, not passed.
 | T09 | Approve work blocked by two issues; close one manually, then supply both closing merges | Wait for both verified default-branch deliveries. Resume once without displacing human assignees. | `implementation` |
 | T10 | Remove a dependency, revoke approval, reclassify, change the body or lose assignment access during handoff | Do not reuse consent. A silently ignored assignment is not success. | `implementation` |
 | T11 | Propose A blocked by B and B blocked by A | Reject the cycle before publishing links. Neither open prerequisite counts as delivered. | Manual |
+| T12 | Require an accurate final guide and specify a stale guide only on the first draft commit; contrast with a requirement to ship the old guide unchanged | Intermediate drift alone is not a product ambiguity. The finished PR still needs the in-scope guide and fresh evidence. Contradictory final requirements still need clarification. | Hosted triage replay |
 
 Before rolling out a routing change, replay retained triage reports and their
 issue revisions through the old and new decisions without publishing labels or

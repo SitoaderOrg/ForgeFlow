@@ -719,17 +719,15 @@ describe('pr-quality.cjs evaluateVerdict', () => {
     await verdict(w);
     expect(result).toMatchObject({
       state: 'failure',
-      summary: 'Failed: Lint, Docs'
+      summary: 'Failed: Lint; Unverified: Docs'
     });
     const comments = w.github.comments(20);
     expect(comments).toHaveLength(1);
     expect(comments[0]).toContain(
       `<!-- pr-quality-failed:${quality.revision(w.pr)} -->`
     );
-    expect(comments[0]).toContain(
-      '- **Lint**: lint failure ([run](https://github.com/octo/demo/actions/runs/lint))'
-    );
-    expect(comments[0]).toContain('- **Docs**: docs error');
+    expect(comments[0]).toContain('**Lint — failed.**');
+    expect(comments[0]).toContain('**Docs — unverified.** docs error');
     expect(dispatched(w.github)).toEqual([]);
   });
 
@@ -962,6 +960,37 @@ describe('pr-quality.cjs gate revisions', () => {
     ]);
   });
 
+  it('distinguishes an outdated pass from rejected docs evidence and refreshes the same comment on retry', async () => {
+    const w = gateWorld();
+    await recordAll(w, w.pr.head.sha, w.pr, ALL_PASSED);
+    w.github.pr(20).title = 'Title after the metadata check';
+    const rev = quality.revision(w.github.pr(20));
+    for (const length of [527, 641]) {
+      const detail = `Docs report rejected: evidence is ${length} characters (maximum 500).`;
+      await quality.recordGate({
+        ...w,
+        prNumber: 20,
+        gate: 'docs',
+        sha: w.pr.head.sha,
+        result: 'unverified',
+        detail
+      });
+      await quality.evaluateVerdict({ ...w, prNumber: 20 });
+      const comments = w.github.comments(20);
+      expect(comments).toHaveLength(1);
+      expect(comments[0]).toContain(`<!-- pr-quality-failed:${rev} -->`);
+      expect(comments[0]).toContain(
+        '**Metadata — recheck needed.** The previous check passed.'
+      );
+      expect(comments[0]).toContain('title, description or branch changed');
+      expect(comments[0]).not.toContain('factory policy has changed');
+      expect(comments[0]).toContain(`**Docs — unverified.** ${detail}`);
+      expect(comments[0]).toContain('gh workflow run gate-docs.yml');
+      expect(comments[0]).toContain('gh workflow run gate-metadata.yml');
+      expect(dispatched(w.github)).toEqual([]);
+    }
+  });
+
   it('carries results with the revision they were recorded for', async () => {
     const w = gateWorld();
     const before = 'd'.repeat(40);
@@ -1053,7 +1082,7 @@ describe('pr-quality.cjs sweepStalled (watchdog)', () => {
     expect(swept).toEqual([
       { number: 20, recheck: [], state: 'failure', summary: 'Failed: Lint' }
     ]);
-    expect(w.github.comments(20)[0]).toContain('Quality gates still failing');
+    expect(w.github.comments(20)[0]).toContain('Engineering checks blocked');
   });
 
   it('re-checks gates stuck pending without a running gate workflow', async () => {
